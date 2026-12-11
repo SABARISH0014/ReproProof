@@ -28,6 +28,20 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install --require-hashes -r requirements-ci.txt
       - run: python -m pip install --no-build-isolation --no-deps -e ".[dev]"
+      - run: python -m pip check
+      - name: Check CI dependency lock
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          UV_CUSTOM_COMPILE_COMMAND: >-
+            printf '%s\n' hatchling editables | uv pip compile pyproject.toml - --extra dev --universal --python-version 3.12 --generate-hashes --no-annotate --quiet -o "${LOCK_OUTPUT:-requirements-ci.txt}"
+        run: |
+          python -m pip install --no-deps uv==0.13.14
+          export LOCK_OUTPUT="$(mktemp)"
+          trap 'rm -f "$LOCK_OUTPUT"' EXIT
+          cp requirements-ci.txt "$LOCK_OUTPUT"
+          bash -e -o pipefail -c "$UV_CUSTOM_COMPILE_COMMAND"
+          diff -u requirements-ci.txt "$LOCK_OUTPUT"
       - run: python -m ruff check .
       - run: python -m mypy src tests scripts
       - run: python -m pytest
