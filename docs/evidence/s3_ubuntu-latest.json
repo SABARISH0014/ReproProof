@@ -1,0 +1,21 @@
+{
+  "requested_label": "ubuntu-latest",
+  "observed_profile": {
+    "os": "Linux",
+    "architecture": "x86_64",
+    "python_version": "3.12.16"
+  },
+  "execution": "native",
+  "run_id": 48758091859,
+  "conclusion": "success",
+  "queue_seconds": 5.0,
+  "run_seconds": 24.0,
+  "checksum_verified": true,
+  "exit_status": 0,
+  "fixture_timings": {
+    "install_seconds": 0.518615718999996,
+    "check_seconds": 0.0356895489999971
+  },
+  "error": null,
+  "timestamp_utc": "2026-12-11T09:52:18.096529+00:00"
+}
