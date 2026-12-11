@@ -1,0 +1,33 @@
+# Golden cases
+
+Each case has a `benchmarks/cases/<case_id>/case.json`, a `project/` directory containing the original source, and the independent oracle files next to `case.json`. Keep positive and negative patches in a private directory outside the repository and inaccessible to agents and discovery code. Pass the directory to the independent verifier with `--fixes-dir` or `REPROPROOF_GOLDEN_FIXES`. The repository stores only `benchmarks/fixes-manifest.json`, an object keyed by case ID whose values map patch filenames to lowercase SHA-256 hashes. The positive patch is named `<case_id>.patch`. Both patch files are checked before Docker is invoked.
+
+## Case metadata
+
+Every field below is required except `negative_patch` for non-repair cases. Use JSON `null` only for fields explicitly marked nullable.
+
+| Field | Contents |
+| --- | --- |
+| `id` | Lowercase ID matching the case directory. Use letters, digits, hyphens, and underscores, starting with a letter or digit. |
+| `ecosystem` | `python`, `node`, `rust`, `go`, `maven`, or `cpp`. |
+| `outcome_class` | `repair`, `compatible`, or `unrepairable`. |
+| `target` | `os` (`linux`, `windows`, or `macos`), `cpu`, `runtime`, `label` (Docker platform or runner label), and `image` (Docker image reference for Linux, nullable). |
+| `failure_description` | What the baseline does and why it matters. |
+| `expected_failure_class` | Baseline class identifier, or `null` when no baseline failure is expected. |
+| `allowed_edits` | Exact project-relative file paths with forward slashes. Edits to oracle files are forbidden. |
+| `executable_files` | Project-relative executable paths with forward slashes. Use an empty array when there are none. |
+| `oracle` | `files` lists the case-local filenames. `command` is a nonempty argv array that references a declared file, for example `["python", "{oracle}/oracle.py"]`. `expected_exit_status` is an integer from 0 to 255. |
+| `pins` | `source_tree_sha256`, `oracle_sha256` (a filename-to-SHA-256 map covering exactly the declared oracle files), `dependency_artifacts` (array of filename and nullable SHA-256 pairs), and `runner_image_digest` (a `sha256:` digest required for repairs, nullable otherwise). Artifact entries use `filename` and `sha256`. |
+| `negative_patch` | A distinct patch filename from the private directory, required for repairs, nullable otherwise. |
+| `synthetic` | Boolean identifying a constructed case. |
+| `notes` | Provenance, limitations, or other case notes. |
+
+Compute the source tree hash over the regular files in `project/`. Sort by relative path using forward slashes. For each file, write its lowercase SHA-256, two spaces, `0755` if it is listed in `executable_files` or `0644` otherwise, two spaces, and its path, followed by LF. Hash those UTF-8 lines with SHA-256. The case list supplies the executable bit on Windows, Linux, and macOS. Hash file bytes as stored, including the original line endings. Symlinks, junctions, and paths containing line breaks are rejected.
+
+## Verification
+
+S5a verifies Linux `repair` cases with five fresh copies. Both baselines must fail with the expected class. Both positive-patch runs must return the oracle's expected status, and the negative-patch run must fail. On baseline failure, the oracle must exit nonzero and emit one line of the form `REPROPROOF_FAILURE_CLASS=ClassName` on stdout or stderr. A failing run must differ from the expected status for a repaired copy. The verifier checks the oracle hashes before Docker, pre-pulls the pinned image, and copies the project and oracle separately into each bounded container. A verification error or interrupt stops subsequent runs.
+
+Use dispatch (S5b) for Windows and macOS. The metadata can describe compatible and unrepairable cases, which use different acceptance criteria from the S5a known-fix verifier.
+
+The wheel-gap finder reports release candidates from PyPI metadata. Linux matching uses `--libc glibc` by default and caps manylinux tags at `--max-glibc 2.36`. Use `--libc musl` for musllinux tags. Untagged Linux libc families are excluded. macOS matching defaults to `--max-macos 15.0` and includes applicable universal2 tags. `--include-prereleases` opts in to pre-release and development versions. `--include-yanked` independently opts in to yanked files and all-yanked releases. Invalid version strings appear in `skipped_releases` for the affected package.

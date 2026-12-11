@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = ["typer", "rich", "pydantic"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "pytest-socket", "ruff", "mypy", "google-genai", "groq", "python-dotenv", "httpx", "httpx2"]
+dev = ["pytest", "pytest-cov", "pytest-socket", "ruff", "mypy", "google-genai", "groq", "python-dotenv", "httpx", "httpx2", "packaging"]
 
 [project.scripts]
 reproproof = "reproproof.cli:app"

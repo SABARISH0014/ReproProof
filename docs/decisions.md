@@ -64,3 +64,11 @@ The toolchain images are for approved fixtures only. The probe stages only the s
 - Toolchain probe: 11 of 12 cells passed (Python, Node, Go, Maven, C++ on arm64 native and amd64 emulated; Rust on arm64).
 - Rust on linux/amd64 under QEMU failed in about 1 s per attempt with CalledProcessError; rustc did not report a version while cargo did. Recorded as an unavailable local cell. Native amd64 Rust will be validated on GitHub-hosted ubuntu-latest.
 - Emulated amd64 is about 7-13x slower than native arm64 (Python 11x, Node 11x, Go 13x, Maven 8x, C++ 7x; trivial Go fixture 435 s). Plan: run arm64 locally, dispatch amd64 jobs to native ubuntu-latest runners, and use ppc64le (QEMU) for a small number of cases only. Feed these figures into the Day 31 budget check.
+
+## Day 0 S5a golden-case format
+
+- Cases pin the original source, target, allowed edits, and approved oracle. Keep oracle files outside the project tree. Store positive and negative patches outside the repository and out of agents' discovery context. The verifier checks them against the repository's SHA-256 manifest before Docker.
+- Linux repairs require a pinned image, two matching baseline failures, two successful repair runs, and a failing negative control. Native Windows and macOS verification is reserved for S5b.
+- The wheel-gap finder uses PyPI metadata and the direct dev dependency `packaging` to rank candidate gaps under explicit platform, libc, and release rules.
+- The per-run marker token is readable inside the container. For approved fixtures, a forged line alongside the genuine result can only make a repaired run fail validation. The token is a framing mechanism and supplies no isolation from hostile code.
+- Running the oracle as non-root with a read-only oracle directory is deferred to v0.6, when agent-written patches will be run. Keeping fixes outside the repository is the primary isolation measure. The name-based scan is a secondary guard that can be bypassed by splitting a string.
