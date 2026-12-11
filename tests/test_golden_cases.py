@@ -1,0 +1,720 @@
+import copy
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from reproproof.cases import CaseSpec
+from scripts import find_wheel_gaps as finder
+from scripts import verify_case as verifier
+
+DIGEST = "sha256:" + "a" * 64
+
+
+def case_data() -> dict[str, object]:
+    return {
+        "id": "sample-case",
+        "ecosystem": "python",
+        "outcome_class": "repair",
+        "target": {
+            "os": "linux",
+            "cpu": "ppc64le",
+            "runtime": "3.12",
+            "label": "linux/ppc64le",
+            "image": "python:3.12.16-slim",
+        },
+        "failure_description": "No compatible wheel",
+        "expected_failure_class": "NoWheel",
+        "allowed_edits": ["requirements.txt"],
+        "executable_files": [],
+        "oracle": {
+            "files": ["oracle.py"],
+            "command": ["python", "{oracle}/oracle.py"],
+            "expected_exit_status": 0,
+        },
+        "pins": {
+            "source_tree_sha256": "0" * 64,
+            "oracle_sha256": {"oracle.py": hashlib.sha256(b"independent").hexdigest()},
+            "dependency_artifacts": [{"filename": "example.whl", "sha256": None}],
+            "runner_image_digest": DIGEST,
+        },
+        "negative_patch": "negative.patch",
+        "synthetic": True,
+        "notes": "",
+    }
+
+
+def test_case_requires_every_field() -> None:
+    data = case_data()
+    assert CaseSpec.model_validate(data).synthetic
+    for field in data:
+        with pytest.raises(ValidationError):
+            CaseSpec.model_validate(
+                {key: value for key, value in data.items() if key != field}
+            )
+    for key in ("target", "oracle", "pins"):
+        nested = data[key]
+        assert isinstance(nested, dict)
+        for field in nested:
+            incomplete = copy.deepcopy(data)
+            incomplete[key] = {
+                name: value for name, value in nested.items() if name != field
+            }
+            with pytest.raises(ValidationError):
+                CaseSpec.model_validate(incomplete)
+    for field, invalid in (
+        ("id", "../sample"),
+        ("outcome_class", "unknown"),
+        ("synthetic", "true"),
+    ):
+        with pytest.raises(ValidationError):
+            CaseSpec.model_validate({**data, field: invalid})
+
+
+def test_product_source_cannot_reference_known_fixes() -> None:
+    root = Path(__file__).resolve().parents[1]
+    exempt = {Path(verifier.__file__).resolve(), Path(__file__).resolve()}
+    offenders = [
+        path.relative_to(root).as_posix()
+        for directory in ("src", "tests", "scripts")
+        for path in (root / directory).rglob("*")
+        if path.is_file()
+        and "__pycache__" not in path.parts
+        and path.resolve() not in exempt
+        and any(
+            needle in path.read_bytes().lower()
+            for needle in (b"golden_fixes", b"fixes-dir")
+        )
+    ]
+    assert offenders == []
+
+
+@pytest.mark.parametrize(
+    ("target", "platform"),
+    [
+        ("linux ppc64le", "manylinux2014_ppc64le"),
+        ("linux s390x", "manylinux_2_17_s390x"),
+        ("linux riscv64", "manylinux_2_31_riscv64"),
+        ("linux armv7", "manylinux_2_17_armv7l"),
+        ("windows arm64", "win_arm64"),
+        ("macos x86_64", "macosx_10_9_x86_64"),
+        ("macos arm64", "macosx_10_9_universal2"),
+        ("linux x86_64", "manylinux1_x86_64"),
+        ("linux aarch64", "manylinux_2_17_aarch64"),
+    ],
+)
+def test_compatible_wheel_tags(target: str, platform: str) -> None:
+    assert finder.wheel_matches(f"demo-1.0-cp312-cp312-{platform}.whl", target, "cp312")
+    assert finder.wheel_matches(f"demo-1.0-cp310-abi3-{platform}.whl", target, "cp312")
+    assert finder.wheel_matches("demo-1.0-py3-none-any.whl", target, "cp312")
+    assert not finder.wheel_matches(
+        f"demo-1.0-cp313-cp313-{platform}.whl", target, "cp312"
+    )
+
+
+def test_manylinux_legacy_policy_and_cpu_edges() -> None:
+    target = "linux ppc64le"
+    assert not finder.wheel_matches(
+        "demo-1.0-cp312-cp312-manylinux2010_ppc64le.whl", target, "cp312"
+    )
+    assert not finder.wheel_matches(
+        "demo-1.0-cp312-cp312-manylinux_2_16_ppc64le.whl", target, "cp312"
+    )
+    assert not finder.wheel_matches(
+        "demo-1.0-cp312-cp312-manylinux_2_17_x86_64.whl", target, "cp312"
+    )
+    assert not finder.wheel_matches(
+        "demo-1.0-cp312-cp312-win_amd64.whl", "windows arm64", "cp312"
+    )
+
+
+def artifact(filename: str, *, yanked: bool = False) -> dict[str, object]:
+    return {
+        "packagetype": "bdist_wheel",
+        "filename": filename,
+        "digests": {"sha256": "a" * 64},
+        "yanked": yanked,
+    }
+
+
+def test_rank_candidates_uses_latest_and_newest_older_compatible_release() -> None:
+    old = artifact("demo-1.9-cp312-cp312-manylinux2014_ppc64le.whl")
+    latest = artifact("demo-1.11-cp312-cp312-win_amd64.whl")
+    candidates = finder.rank_candidates(
+        {
+            "one-gap": {
+                "info": {"version": "1.11"},
+                "releases": {"1.11": [latest], "1.9": [old]},
+            },
+            "two-gaps": {
+                "info": {"version": "1.11"},
+                "releases": {
+                    "1.8": [artifact("demo-1.8-py3-none-any.whl")],
+                    "1.9": [old],
+                    "1.10": [
+                        artifact("demo-1.10-py3-none-any.whl", yanked=True),
+                        {"packagetype": "sdist"},
+                    ],
+                    "1.11": [latest],
+                },
+            },
+            "compatible": {"info": {"version": "1.9"}, "releases": {"1.9": [old]}},
+            "no-old-wheel": {
+                "info": {"version": "1.11"},
+                "releases": {"1.11": [latest]},
+            },
+        },
+        "linux ppc64le",
+        "cp312",
+    )
+    assert [item["package"] for item in candidates] == ["two-gaps", "one-gap"]
+    first = candidates[0]
+    assert first["newest_older_version_with_wheel"] == "1.9"
+    assert first["versions_in_gap"] == ["1.10", "1.11"]
+    assert first["gap_range"] == ">1.9,<=1.11"
+    assert first["older_compatible_wheels"] == [
+        {"filename": old["filename"], "sha256": "a" * 64}
+    ]
+    assert first["latest_wheels"] == [
+        {"filename": latest["filename"], "sha256": "a" * 64}
+    ]
+
+
+def test_metadata_fetch_uses_one_get_per_normalized_package(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"info": {"version": "1.0"}, "releases": {}})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        finder.httpx,
+        "Client",
+        lambda **kwargs: real_client(
+            **{**kwargs, "transport": httpx.MockTransport(respond)}
+        ),
+    )
+    packages, errors = finder.read_metadata(["PyYAML", "pyyaml", "numpy"])
+    assert set(packages) == {"pyyaml", "numpy"} and not errors
+    assert [(request.method, str(request.url)) for request in requests] == [
+        ("GET", "https://pypi.org/pypi/pyyaml/json"),
+        ("GET", "https://pypi.org/pypi/numpy/json"),
+    ]
+
+
+def test_case_requires_negative_patch_digest_and_isolated_oracle() -> None:
+    data = case_data()
+    with pytest.raises(ValidationError, match="exclude oracle"):
+        CaseSpec.model_validate({**data, "allowed_edits": ["ORACLE.py"]})
+    with pytest.raises(ValidationError, match="distinct negative patch"):
+        CaseSpec.model_validate({**data, "negative_patch": "sample-case.patch"})
+    pins = data["pins"]
+    assert isinstance(pins, dict)
+    with pytest.raises(ValidationError, match="image digest"):
+        CaseSpec.model_validate({**data, "pins": {**pins, "runner_image_digest": None}})
+
+
+def test_libc_and_system_version_caps() -> None:
+    musl = "demo-1.0-cp312-cp312-musllinux_1_2_aarch64.whl"
+    gnu = "demo-1.0-cp312-cp312-manylinux_2_36_aarch64.whl"
+    target = "linux aarch64"
+    assert not finder.wheel_matches(musl, target, "cp312")
+    assert finder.wheel_matches(musl, target, "cp312", finder.WheelPolicy(libc="musl"))
+    assert finder.wheel_matches(gnu, target, "cp312")
+    assert not finder.wheel_matches(
+        gnu, target, "cp312", finder.WheelPolicy(libc="musl")
+    )
+    assert not finder.wheel_matches(gnu.replace("_36_", "_37_"), target, "cp312")
+    assert not finder.wheel_matches(
+        "demo-1.0-cp312-cp312-macosx_16_0_arm64.whl", "macos arm64", "cp312"
+    )
+    assert finder.wheel_matches(
+        "demo-1.0-cp312-cp312-macosx_16_0_arm64.whl",
+        "macos arm64",
+        "cp312",
+        finder.WheelPolicy(max_macos=(16, 0)),
+    )
+
+
+def test_release_policy_and_invalid_version_continue() -> None:
+    metadata = {
+        "info": {"version": "ignored-invalid-version"},
+        "releases": {
+            "1.0": [artifact("demo-1.0-py3-none-any.whl")],
+            "1.1rc1": [artifact("demo-1.1rc1-py3-none-any.whl")],
+            "1.2.dev1": [artifact("demo-1.2.dev1-py3-none-any.whl")],
+            "1.5": [artifact("demo-1.5-py3-none-any.whl", yanked=True)],
+            "2.0": [{"packagetype": "sdist"}],
+            "3.0rc1": [{"packagetype": "sdist"}],
+        },
+    }
+    errors: dict[str, str] = {}
+    skipped: dict[str, list[str]] = {}
+    releases = metadata["releases"]
+    assert isinstance(releases, dict)
+    releases["not-a-version"] = []
+    result = finder.rank_candidates(
+        {"good": metadata},
+        "linux aarch64",
+        "cp312",
+        errors=errors,
+        skipped_releases=skipped,
+    )
+    assert errors == {} and skipped == {"good": ["not-a-version"]}
+    assert result[0]["package"] == "good" and result[0]["latest_version"] == "2.0"
+    assert result[0]["newest_older_version_with_wheel"] == "1.0"
+    assert result[0]["versions_in_gap"] == ["2.0"]
+    opt_in = finder.rank_candidates(
+        {"good": metadata},
+        "linux aarch64",
+        "cp312",
+        finder.WheelPolicy(include_prereleases=True),
+    )
+    assert opt_in[0]["latest_version"] == "3.0rc1"
+    assert opt_in[0]["newest_older_version_with_wheel"] == "1.2.dev1"
+    yanked = finder.rank_candidates(
+        {"good": metadata},
+        "linux aarch64",
+        "cp312",
+        finder.WheelPolicy(include_yanked=True),
+    )
+    assert yanked[0]["latest_version"] == "2.0"
+    assert yanked[0]["newest_older_version_with_wheel"] == "1.5"
+
+
+@pytest.fixture
+def local_case(tmp_path: Path) -> tuple[CaseSpec, Path, Path, Path]:
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "requirements.txt").write_text("old", encoding="utf-8")
+    (tmp_path / "oracle.py").write_text("independent", encoding="utf-8")
+    private = tmp_path / "private"
+    private.mkdir()
+    patches = {"sample-case.patch": b"positive", "negative.patch": b"negative"}
+    for filename, contents in patches.items():
+        (private / filename).write_bytes(contents)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "sample-case": {
+                    name: hashlib.sha256(content).hexdigest()
+                    for name, content in patches.items()
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    spec = CaseSpec.model_validate(case_data())
+    spec.pins.source_tree_sha256 = verifier.tree_hash(
+        verifier.snapshot(project), spec.executable_files
+    )
+    return spec, project, private, manifest
+
+
+def test_patch_hash_or_missing_patch_rejected_before_docker(
+    local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec, project, private, manifest = local_case
+    run = Mock()
+    monkeypatch.setattr(verifier.subprocess, "run", run)
+    (private / "negative.patch").write_bytes(b"tampered")
+    assert (
+        verifier.verify(spec, project, private, manifest, "docker")["error_class"]
+        == "PatchHashMismatch"
+    )
+    (private / "negative.patch").unlink()
+    assert (
+        verifier.verify(spec, project, private, manifest, "docker")["error_class"]
+        == "MissingPatch"
+    )
+    run.assert_not_called()
+
+
+def test_modified_oracle_is_rejected_before_docker(
+    local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, project, _, _ = local_case
+    (project.parent / "oracle.py").write_bytes(b"changed")
+    run = Mock()
+    monkeypatch.setattr(verifier.subprocess, "run", run)
+    assert verifier.verify(*local_case, "docker")["error_class"] == "OracleHashMismatch"
+    run.assert_not_called()
+
+
+def test_missing_oracle_pin_fails_validation() -> None:
+    data = case_data()
+    pins = data["pins"]
+    assert isinstance(pins, dict)
+    with pytest.raises(ValidationError, match="Pin exactly"):
+        CaseSpec.model_validate({**data, "pins": {**pins, "oracle_sha256": {}}})
+
+
+@pytest.mark.parametrize("source", ["argument", "environment", "missing"])
+def test_verifier_requires_explicit_private_directory(
+    source: str,
+    local_case: tuple[CaseSpec, Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    spec, _, private, _ = local_case
+    root = tmp_path / "repo"
+    case = root / "benchmarks" / "cases" / spec.id
+    case.mkdir(parents=True)
+    (case / "case.json").write_text(spec.model_dump_json(), encoding="utf-8")
+    argv = ["verify_case.py", spec.id]
+    monkeypatch.delenv("REPROPROOF_GOLDEN_FIXES", raising=False)
+    if source == "argument":
+        argv.extend(["--fixes-dir", str(private)])
+        monkeypatch.setenv("REPROPROOF_GOLDEN_FIXES", str(root / "must-not-use"))
+    elif source == "environment":
+        monkeypatch.setenv("REPROPROOF_GOLDEN_FIXES", str(private))
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(verifier, "ROOT", root)
+    monkeypatch.setattr(verifier.shutil, "which", Mock(return_value="docker"))
+    verify = Mock(return_value={"success": True})
+    monkeypatch.setattr(verifier, "verify", verify)
+
+    if source == "missing":
+        with pytest.raises(SystemExit) as error:
+            verifier.main()
+        assert error.value.code == 2
+        verify.assert_not_called()
+    else:
+        assert verifier.main() == 0
+        verify.assert_called_once_with(
+            spec,
+            case / "project",
+            private,
+            root / "benchmarks" / "fixes-manifest.json",
+            "docker",
+        )
+
+
+def test_internal_patch_directory_is_rejected(
+    local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec, project, private, manifest = local_case
+    monkeypatch.setattr(verifier, "ROOT", private.parent)
+    execute = Mock()
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    assert (
+        verifier.verify(spec, project, private, manifest, "docker")["error_class"]
+        == "MissingPatch"
+    )
+    execute.assert_not_called()
+
+
+def test_patch_touching_oracle_rejected_before_apply_or_docker(
+    local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    execute = Mock(
+        return_value=subprocess.CompletedProcess([], 0, stdout=b"1\t1\toracle.py\0")
+    )
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    assert verifier.verify(*local_case, "docker")["error_class"] == "DisallowedEdit"
+    assert execute.call_count == 1
+    assert "--numstat" in execute.call_args.args[0]
+
+
+def test_source_hash_is_independent_of_host_permission_reporting() -> None:
+    contents = hashlib.sha256(b"same\r\ncontent\n").hexdigest()
+    windows = {"nested/script.sh": (contents, 0o666)}
+    linux = {"nested/script.sh": (contents, 0o751)}
+    executable = ["nested/script.sh"]
+    expected = hashlib.sha256(
+        f"{contents}  0755  nested/script.sh\n".encode()
+    ).hexdigest()
+    assert verifier.tree_hash(windows, executable) == expected
+    assert verifier.tree_hash(linux, executable) == expected
+    assert verifier.tree_hash(linux, []) != expected
+
+
+@pytest.mark.parametrize(
+    ("second", "positive", "negative", "error"),
+    [
+        (
+            verifier.Observation(1, "NoWheel"),
+            verifier.Observation(0),
+            verifier.Observation(1),
+            None,
+        ),
+        (
+            verifier.Observation(1, "OtherClass"),
+            verifier.Observation(0),
+            verifier.Observation(1),
+            "BaselineMismatch",
+        ),
+        (
+            verifier.Observation(0),
+            verifier.Observation(0),
+            verifier.Observation(1),
+            "BaselineMismatch",
+        ),
+        (
+            verifier.Observation(1, "NoWheel"),
+            verifier.Observation(2),
+            verifier.Observation(1),
+            "OracleMismatch",
+        ),
+        (
+            verifier.Observation(1, "NoWheel"),
+            verifier.Observation(0),
+            verifier.Observation(0),
+            "NegativeControlMismatch",
+        ),
+    ],
+)
+def test_verifier_uses_clean_copies_and_checks_both_oracle_results(
+    local_case: tuple[CaseSpec, Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    second: verifier.Observation,
+    positive: verifier.Observation,
+    negative: verifier.Observation,
+    error: str | None,
+) -> None:
+    _, project, _, _ = local_case
+    runs = iter(
+        [
+            verifier.Observation(1, "NoWheel"),
+            second,
+            verifier.Observation(0),
+            positive,
+            negative,
+        ]
+    )
+    paths: list[Path] = []
+
+    def run(
+        _docker: str, case: CaseSpec, path: Path, oracle: Path, image: str
+    ) -> verifier.Observation:
+        paths.append(path)
+        expected = ("old", "old", "positive", "positive", "negative")[len(paths) - 1]
+        assert (path / "requirements.txt").read_text(encoding="utf-8") == expected
+        assert not (path / "run-output").exists()
+        (path / "run-output").touch()
+        assert case.oracle.command == ["python", "{oracle}/oracle.py"]
+        assert (oracle / "oracle.py").read_text(encoding="utf-8") == "independent"
+        pull.assert_called_once()
+        return next(runs)
+
+    def apply(
+        project: Path, patch: bytes, _allowed: list[str], _original: object
+    ) -> None:
+        path = project / "requirements.txt"
+        assert path.read_text(encoding="utf-8") == "old"
+        path.write_bytes(patch)
+
+    pull = Mock()
+    monkeypatch.setattr(verifier, "run_docker", run)
+    monkeypatch.setattr(verifier, "apply_patch", apply)
+    monkeypatch.setattr(verifier.subprocess, "run", pull)
+    result = verifier.verify(*local_case, "docker")
+    assert result["error_class"] == error
+    assert result["success"] is (error is None)
+    assert len(set(paths)) == {"BaselineMismatch": 2, "OracleMismatch": 4}.get(
+        error or "", 5
+    )
+    assert (project / "requirements.txt").read_text(encoding="utf-8") == "old"
+    assert pull.call_args.args[0] == [
+        "docker",
+        "pull",
+        "--platform",
+        "linux/ppc64le",
+        f"python:3.12.16-slim@{DIGEST}",
+    ]
+
+
+def test_docker_copies_project_and_reads_only_tagged_evidence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    token = "a" * 32
+    monkeypatch.setattr(verifier, "uuid4", Mock(return_value=Mock(hex=token)))
+    execute = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 0, stdout=""),
+            subprocess.CompletedProcess([], 0, stdout=""),
+            subprocess.CompletedProcess([], 0, stdout=""),
+            subprocess.CompletedProcess(
+                [], 0, stdout=f"EXIT 0\n{token} CLASS NoWheel\n{token} EXIT 1\n"
+            ),
+            subprocess.CompletedProcess([], 0),
+        ]
+    )
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    result = verifier.run_docker(
+        "docker",
+        CaseSpec.model_validate(case_data()),
+        tmp_path,
+        tmp_path / "oracle",
+        f"python@{DIGEST}",
+    )
+    create, transfer, copy_oracle, start, cleanup = [
+        call.args[0] for call in execute.call_args_list
+    ]
+    name = f"reproproof-s5-{token}"
+    assert create == [
+        "docker",
+        "create",
+        "--rm",
+        "--name",
+        name,
+        "--platform",
+        "linux/ppc64le",
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--cpus",
+        "2",
+        "--pids-limit",
+        "256",
+        "--cap-drop=ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--pull=never",
+        "--workdir",
+        f"/tmp/{name}",
+        "--entrypoint",
+        "/bin/sh",
+        f"python@{DIGEST}",
+        "-c",
+        verifier.WRAPPER,
+        "reproproof-oracle",
+        token,
+        "python",
+        f"/tmp/{name}-oracle/oracle.py",
+    ]
+    assert not {"-v", "--volume", "--mount", "--privileged", "--network"}.intersection(
+        create
+    )
+    assert transfer == [
+        "docker",
+        "cp",
+        f"{tmp_path}/.",
+        f"reproproof-s5-{token}:/tmp/reproproof-s5-{token}",
+    ]
+    assert copy_oracle == [
+        "docker",
+        "cp",
+        f"{tmp_path / 'oracle'}/.",
+        f"{name}:/tmp/{name}-oracle",
+    ]
+    assert start == ["docker", "start", "-a", f"reproproof-s5-{token}"]
+    assert cleanup == ["docker", "rm", "-f", f"reproproof-s5-{token}"]
+    assert result.exit_status == 1 and result.failure_class == "NoWheel"
+    assert result.error_class is None and result.seconds is not None
+    assert result.cleanup_confirmed is True
+
+
+def test_timed_out_container_records_failed_cleanup(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    execute = Mock(
+        side_effect=[
+            subprocess.TimeoutExpired("docker", 600),
+            subprocess.CompletedProcess([], 1, stderr="daemon unavailable"),
+            subprocess.CompletedProcess([], 0, stderr=""),
+        ]
+    )
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    observed = verifier.run_docker(
+        "docker",
+        CaseSpec.model_validate(case_data()),
+        tmp_path,
+        tmp_path / "oracle",
+        f"python@{DIGEST}",
+    )
+    assert observed.error_class == "TimeoutExpired"
+    assert observed.cleanup_confirmed is False
+    assert execute.call_args.args[0][1:3] == ["container", "inspect"]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Error response from daemon: removal of container test is already in progress",
+        "Error response from daemon: No such container: test",
+    ],
+)
+def test_cleanup_accepts_docker_removal_messages(
+    monkeypatch: pytest.MonkeyPatch, message: str
+) -> None:
+    execute = Mock(return_value=subprocess.CompletedProcess([], 1, stderr=message))
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    assert verifier.cleanup_container("docker", "test")
+    execute.assert_called_once()
+
+
+def test_inspect_confirms_container_was_removed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    execute = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 1, stderr="unknown failure"),
+            subprocess.CompletedProcess([], 1, stderr="Error: No such object: test"),
+        ]
+    )
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    assert verifier.cleanup_container("docker", "test")
+    assert [call.args[0] for call in execute.call_args_list] == [
+        ["docker", "rm", "-f", "test"],
+        ["docker", "container", "inspect", "test"],
+    ]
+
+
+def test_interrupt_removes_container_and_propagates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    execute = Mock(
+        side_effect=[KeyboardInterrupt(), subprocess.CompletedProcess([], 0)]
+    )
+    monkeypatch.setattr(verifier.subprocess, "run", execute)
+    with pytest.raises(KeyboardInterrupt):
+        verifier.run_docker(
+            "docker",
+            CaseSpec.model_validate(case_data()),
+            tmp_path,
+            tmp_path / "oracle",
+            f"python@{DIGEST}",
+        )
+    create, remove = [call.args[0] for call in execute.call_args_list]
+    assert remove == ["docker", "rm", "-f", create[create.index("--name") + 1]]
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+@pytest.mark.parametrize("passed_baselines", [0, 2])
+def test_verification_stops_on_first_run_error_or_interrupt(
+    local_case: tuple[CaseSpec, Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    interrupted: bool,
+    passed_baselines: int,
+) -> None:
+    final = (
+        KeyboardInterrupt()
+        if interrupted
+        else verifier.Observation(error_class="CleanupFailed")
+    )
+    run = Mock(
+        side_effect=[verifier.Observation(1, "NoWheel")] * passed_baselines + [final]
+    )
+    monkeypatch.setattr(verifier, "run_docker", run)
+    monkeypatch.setattr(verifier, "apply_patch", Mock())
+    monkeypatch.setattr(verifier.subprocess, "run", Mock())
+    if interrupted:
+        with pytest.raises(KeyboardInterrupt):
+            verifier.verify(*local_case, "docker")
+    else:
+        report = verifier.verify(*local_case, "docker")
+        assert report["error_class"] == "CleanupFailed"
+        assert report["negative"] is None
+    assert run.call_count == passed_baselines + 1
