@@ -5,6 +5,7 @@ import json
 import re
 from dataclasses import dataclass
 from importlib.metadata import version
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -127,6 +128,20 @@ def wheels(files: list[dict[str, Any]], include_yanked: bool) -> list[dict[str, 
     ]
 
 
+def other_platform_count(
+    files: list[dict[str, Any]], target: str, policy: WheelPolicy
+) -> int:
+    count = 0
+    for wheel in files:
+        try:
+            _, _, _, tags = parse_wheel_filename(wheel["filename"])
+        except InvalidWheelFilename:
+            continue
+        if not any(matches_platform(tag.platform, target, policy) for tag in tags):
+            count += 1
+    return count
+
+
 def rank_candidates(
     packages: dict[str, dict[str, Any]],
     target: str,
@@ -134,13 +149,14 @@ def rank_candidates(
     policy: WheelPolicy = WheelPolicy(),
     errors: dict[str, str] | None = None,
     skipped_releases: dict[str, list[str]] | None = None,
+    never_available: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     candidates = []
     for name, metadata in packages.items():
         skipped: list[str] = []
         try:
             candidate = rank_package(
-                name, metadata, target, python_tag, policy, skipped
+                name, metadata, target, python_tag, policy, skipped, never_available
             )
         except (KeyError, TypeError, AttributeError) as error:
             if errors is not None:
@@ -162,6 +178,7 @@ def rank_package(
     python_tag: str,
     policy: WheelPolicy,
     skipped: list[str],
+    never_available: list[dict[str, Any]] | None,
 ) -> dict[str, Any] | None:
     releases = metadata["releases"]
     eligible = []
@@ -182,8 +199,6 @@ def rank_package(
         ):
             continue
         eligible.append((release_version, release))
-    if not eligible:
-        return None
     release_wheels = {
         release: wheels(releases[release], policy.include_yanked)
         for _, release in eligible
@@ -196,16 +211,35 @@ def rank_package(
         ]
         for release, files in release_wheels.items()
     }
-    (_, latest), *older = sorted(eligible, reverse=True)
+    ranked = sorted(eligible, reverse=True)
+    if not any(compatible.values()):
+        if never_available is not None:
+            never_available.append(
+                {
+                    "package": name,
+                    "releases_checked": len(ranked),
+                    "latest_version": ranked[0][1] if ranked else None,
+                }
+            )
+        return None
+
+    (_, latest), *older = ranked
     if compatible[latest]:
         return None
     gap = [latest]
     for _, release in older:
         if matching := compatible[release]:
+            latest_files = release_wheels[latest]
+            other_platforms = other_platform_count(latest_files, target, policy)
             return {
                 "package": name,
                 "latest_version": latest,
-                "latest_wheels": release_wheels[latest],
+                "latest_wheel_count": len(latest_files),
+                **(
+                    {"latest_other_platform_wheel_count": other_platforms}
+                    if other_platforms
+                    else {}
+                ),
                 "newest_older_version_with_wheel": release,
                 "older_compatible_wheels": matching,
                 "gap_range": f">{release},<={latest}",
@@ -235,9 +269,20 @@ def read_metadata(names: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str
     return packages, errors
 
 
+def package_names(positional: list[str], packages_file: Path | None) -> list[str]:
+    if packages_file is None:
+        return positional or list(DEFAULT_PACKAGES)
+    lines = packages_file.read_text(encoding="utf-8-sig").splitlines()
+    from_file = [name for line in lines if (name := line.partition("#")[0].strip())]
+    if not positional and not from_file:
+        raise ValueError("The package list is empty.")
+    return [*positional, *from_file]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("packages", nargs="*", default=list(DEFAULT_PACKAGES))
+    parser.add_argument("packages", nargs="*")
+    parser.add_argument("--packages-file", type=Path)
     parser.add_argument("--target", required=True, choices=TARGETS)
     parser.add_argument("--python-tag", default="cp312")
     parser.add_argument("--libc", choices=("glibc", "musl"), default="glibc")
@@ -245,11 +290,13 @@ def main() -> None:
     parser.add_argument("--max-macos", type=parse_system_version, default="15.0")
     parser.add_argument("--include-prereleases", action="store_true")
     parser.add_argument("--include-yanked", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     try:
         parse_python_tag(args.python_tag)
-        packages, errors = read_metadata(args.packages)
-    except (ValueError, argparse.ArgumentTypeError) as error:
+        packages, errors = read_metadata(
+            package_names(args.packages, args.packages_file)
+        )
+    except (OSError, ValueError, argparse.ArgumentTypeError) as error:
         parser.error(str(error))
     policy = WheelPolicy(
         args.libc,
@@ -259,8 +306,15 @@ def main() -> None:
         args.include_yanked,
     )
     skipped_releases: dict[str, list[str]] = {}
+    never_available: list[dict[str, Any]] = []
     candidates = rank_candidates(
-        packages, args.target, args.python_tag, policy, errors, skipped_releases
+        packages,
+        args.target,
+        args.python_tag,
+        policy,
+        errors,
+        skipped_releases,
+        never_available,
     )
     print(
         json.dumps(
@@ -270,6 +324,9 @@ def main() -> None:
                 "packaging_version": version("packaging"),
                 "policy": vars(policy),
                 "candidates": candidates,
+                "never_available": sorted(
+                    never_available, key=lambda item: item["package"]
+                ),
                 "errors": errors,
                 "skipped_releases": skipped_releases,
             },

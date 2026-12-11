@@ -181,8 +181,112 @@ def test_rank_candidates_uses_latest_and_newest_older_compatible_release() -> No
     assert first["older_compatible_wheels"] == [
         {"filename": old["filename"], "sha256": "a" * 64}
     ]
-    assert first["latest_wheels"] == [
-        {"filename": latest["filename"], "sha256": "a" * 64}
+    assert "latest_wheels" not in first
+    assert (
+        first["latest_wheel_count"] == first["latest_other_platform_wheel_count"] == 1
+    )
+
+
+def test_latest_count_omits_other_platform_field_for_abi_only_gap() -> None:
+    releases = {
+        "1.0": [artifact("demo-1.0-py3-none-any.whl")],
+        "2.0": [artifact("demo-2.0-cp313-cp313-manylinux_2_17_ppc64le.whl")],
+    }
+    (candidate,) = finder.rank_candidates(
+        {"demo": {"releases": releases}}, "linux ppc64le", "cp312"
+    )
+    assert candidate["latest_wheel_count"] == 1
+    assert "latest_other_platform_wheel_count" not in candidate
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected"),
+    [
+        (
+            finder.WheelPolicy(),
+            {"other-cpu": 2, "yanked": 1, "prerelease": 1, "none-eligible": 0},
+        ),
+        (
+            finder.WheelPolicy(include_yanked=True),
+            {"other-cpu": 2, "prerelease": 1, "none-eligible": 0},
+        ),
+        (finder.WheelPolicy(include_prereleases=True), {"other-cpu": 2, "yanked": 1}),
+    ],
+)
+def test_never_available_uses_the_candidate_release_policy(
+    policy: finder.WheelPolicy, expected: dict[str, int]
+) -> None:
+    stable = {"2.0": [artifact("demo-2.0-cp312-cp312-manylinux_2_17_x86_64.whl")]}
+    prerelease = {"1.5rc1": [artifact("demo-1.5rc1-py3-none-any.whl")]}
+    packages = {
+        "other-cpu": {
+            "releases": {
+                **stable,
+                "1.0": [artifact("demo-1.0-cp312-cp312-manylinux_2_17_aarch64.whl")],
+            }
+        },
+        "yanked": {
+            "releases": {
+                **stable,
+                "1.0": [artifact("demo-1.0-py3-none-any.whl", yanked=True)],
+            }
+        },
+        "prerelease": {"releases": {**stable, **prerelease}},
+        "none-eligible": {"releases": prerelease},
+        "available": {"releases": {"2.0": [artifact("demo-2.0-py3-none-any.whl")]}},
+    }
+    unavailable: list[dict[str, object]] = []
+    candidates = finder.rank_candidates(
+        packages, "linux ppc64le", "cp312", policy, never_available=unavailable
+    )
+    assert unavailable == [
+        {
+            "package": name,
+            "releases_checked": count,
+            "latest_version": "2.0" if count else None,
+        }
+        for name, count in expected.items()
+    ]
+    assert {candidate["package"] for candidate in candidates} == (
+        ({"yanked"} if policy.include_yanked else set())
+        | ({"prerelease"} if policy.include_prereleases else set())
+    )
+
+
+def test_packages_file_combines_names_and_cli_reports_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "packages list.txt"
+    path.write_text(
+        "# packages\n\nPyYAML # platform dependency\nnumpy\n", encoding="utf-8-sig"
+    )
+    assert finder.package_names([], None) == list(finder.DEFAULT_PACKAGES)
+    assert finder.package_names([], path) == ["PyYAML", "numpy"]
+    fetch = Mock(
+        return_value=({"numpy": {"releases": {"2.0": [{"packagetype": "sdist"}]}}}, {})
+    )
+    monkeypatch.setattr(finder, "read_metadata", fetch)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "find_wheel_gaps.py",
+            "cffi",
+            "--packages-file",
+            str(path),
+            "scipy",
+            "--target",
+            "linux ppc64le",
+        ],
+    )
+
+    finder.main()
+
+    fetch.assert_called_once_with(["cffi", "scipy", "PyYAML", "numpy"])
+    report = json.loads(capsys.readouterr().out)
+    assert report["candidates"] == []
+    assert report["never_available"] == [
+        {"package": "numpy", "releases_checked": 1, "latest_version": "2.0"},
     ]
 
 

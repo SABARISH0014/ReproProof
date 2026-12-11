@@ -31,3 +31,7 @@ S5a verifies Linux `repair` cases with five fresh copies. Both baselines must fa
 Use dispatch (S5b) for Windows and macOS. The metadata can describe compatible and unrepairable cases, which use different acceptance criteria from the S5a known-fix verifier.
 
 The wheel-gap finder reports release candidates from PyPI metadata. Linux matching uses `--libc glibc` by default and caps manylinux tags at `--max-glibc 2.36`. Use `--libc musl` for musllinux tags. Untagged Linux libc families are excluded. macOS matching defaults to `--max-macos 15.0` and includes applicable universal2 tags. `--include-prereleases` opts in to pre-release and development versions. `--include-yanked` independently opts in to yanked files and all-yanked releases. Invalid version strings appear in `skipped_releases` for the affected package.
+
+Supply package names as positional arguments, with `--packages-file PATH`, or both. The file accepts one package name per line, blank lines, and `#` comments. The built-in list is used when neither input is supplied.
+
+`candidates` reports packages with a wheel gap after an older compatible release. The latest release is summarized by `latest_wheel_count` and, when nonzero, `latest_other_platform_wheel_count`. An incompatible Python ABI alone does not make a wheel count as another platform. `never_available` reports packages with no compatible wheel under the same policy, with `releases_checked` and `latest_version` for each. If no releases are eligible, the count is zero and the version is `null`.
