@@ -39,3 +39,10 @@ A pass means the installation and functional check both succeeded. Partial means
 - The approved fixture in `fixtures/dispatch/` is the only job payload. The dispatch inputs cannot supply arbitrary URLs or user code.
 - Check macOS minute usage for private repositories before scheduling evaluation runs.
 - Queue time is measured from workflow creation to the first job start. Run time spans the first job start to the last completed job and includes any wait between jobs.
+
+## 11 Dec 2026: S3 result
+
+- Local dispatch succeeded on five GitHub-hosted runners: `ubuntu-latest`, `windows-2025`, `windows-11-arm`, `macos-15`, and `macos-15-intel`. Each returned a matching OS and CPU profile, and its artifact was retrieved and verified against the SHA-256 checksums.
+- Observed profiles were Windows x64 and ARM64, macOS Apple Silicon and Intel, and Linux x64. Queue times were about 5–6 seconds. Run times were 24–78 seconds for four runners, and `macos-15-intel` took 256 seconds.
+- The fixture was a trivial approved check. G6 still requires an actual repair on each native OS.
+- `macos-15-intel` is slow and expensive on private repositories. Use Apple Silicon macOS for routine runs.

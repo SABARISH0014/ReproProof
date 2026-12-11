@@ -1,0 +1,21 @@
+{
+  "requested_label": "windows-2025",
+  "observed_profile": {
+    "os": "Windows",
+    "architecture": "AMD64",
+    "python_version": "3.12.10"
+  },
+  "execution": "native",
+  "run_id": 48756708848,
+  "conclusion": "success",
+  "queue_seconds": 5.0,
+  "run_seconds": 76.0,
+  "checksum_verified": true,
+  "exit_status": 0,
+  "fixture_timings": {
+    "install_seconds": 1.8856403999999998,
+    "check_seconds": 0.052533100000005106
+  },
+  "error": null,
+  "timestamp_utc": "2026-12-11T09:44:32.320652+00:00"
+}

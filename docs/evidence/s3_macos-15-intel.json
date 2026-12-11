@@ -1,0 +1,21 @@
+{
+  "requested_label": "macos-15-intel",
+  "observed_profile": {
+    "os": "Darwin",
+    "architecture": "x86_64",
+    "python_version": "3.12.10"
+  },
+  "execution": "native",
+  "run_id": 48757375160,
+  "conclusion": "success",
+  "queue_seconds": 5.0,
+  "run_seconds": 256.0,
+  "checksum_verified": true,
+  "exit_status": 0,
+  "fixture_timings": {
+    "install_seconds": 3.366205418999982,
+    "check_seconds": 0.2155327870000292
+  },
+  "error": null,
+  "timestamp_utc": "2026-12-11T09:51:36.668425+00:00"
+}

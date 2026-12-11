@@ -1,0 +1,21 @@
+{
+  "requested_label": "macos-15",
+  "observed_profile": {
+    "os": "Darwin",
+    "architecture": "arm64",
+    "python_version": "3.12.10"
+  },
+  "execution": "native",
+  "run_id": 48757231914,
+  "conclusion": "success",
+  "queue_seconds": 6.0,
+  "run_seconds": 34.0,
+  "checksum_verified": true,
+  "exit_status": 0,
+  "fixture_timings": {
+    "install_seconds": 0.6595363750000018,
+    "check_seconds": 0.05130558300000132
+  },
+  "error": null,
+  "timestamp_utc": "2026-12-11T09:47:05.264849+00:00"
+}
