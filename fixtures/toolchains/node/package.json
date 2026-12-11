@@ -1,0 +1,6 @@
+{
+  "name": "reproproof-s4-node-fixture",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {"is-number": "7.0.0"}
+}

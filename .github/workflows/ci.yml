@@ -43,7 +43,7 @@ jobs:
           bash -e -o pipefail -c "$UV_CUSTOM_COMPILE_COMMAND"
           diff -u requirements-ci.txt "$LOCK_OUTPUT"
       - run: python -m ruff check .
-      - run: python -m mypy src tests scripts
+      - run: python -m mypy src tests scripts fixtures
       - run: python -m pytest
       - run: reproproof --version
       - run: reproproof doctor
