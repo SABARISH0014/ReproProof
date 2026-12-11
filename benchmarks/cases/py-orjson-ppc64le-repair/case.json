@@ -1,0 +1,39 @@
+{
+  "id": "py-orjson-ppc64le-repair",
+  "ecosystem": "python",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "3.12.16",
+    "label": "linux/ppc64le",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "orjson 3.13.0 has no compatible CPython 3.12 glibc wheel on linux/ppc64le.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "469f01a720cd7df46af046965264b3f9d4828ec6276b5f2ae84a220a726807d0",
+    "oracle_sha256": {
+      "oracle.py": "c49e22ca8369b951d3c4251b9d1b2e94065d3bad89b5ea1bee5423b8095dfbaf"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4"
+  },
+  "synthetic": true,
+  "notes": "Wheel evidence: docs/evidence/s5_gaps_ppc64le.json.",
+  "negative_patch": "py-orjson-ppc64le-repair-negative.patch"
+}

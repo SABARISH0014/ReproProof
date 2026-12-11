@@ -1,0 +1,37 @@
+{
+  "id": "py-pyyaml-ppc64le-unrepairable",
+  "ecosystem": "python",
+  "outcome_class": "unrepairable",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "3.12.16",
+    "label": "linux/ppc64le",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "None of the 26 eligible PyYAML releases through 6.0.4 had a compatible CPython 3.12 glibc wheel on linux/ppc64le. No allowed edit can supply a PyYAML wheel under the wheel-only policy.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+    "oracle_sha256": {
+      "oracle.py": "c49e22ca8369b951d3c4251b9d1b2e94065d3bad89b5ea1bee5423b8095dfbaf"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4"
+  },
+  "synthetic": true,
+  "notes": "Source builds and dependency substitution are outside the case policy. Wheel evidence: docs/evidence/s5_gaps_ppc64le.json. A source build would very likely succeed because PyYAML falls back to pure Python, so the unrepairable classification applies only to the wheel-only policy.",
+  "negative_patch": null
+}

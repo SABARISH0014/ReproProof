@@ -1,9 +1,13 @@
 import copy
 import hashlib
 import json
+import re
+import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Literal
 from unittest.mock import Mock
 
 import httpx
@@ -15,6 +19,148 @@ from scripts import find_wheel_gaps as finder
 from scripts import verify_case as verifier
 
 DIGEST = "sha256:" + "a" * 64
+BENCHMARKS = Path(__file__).resolve().parents[1] / "benchmarks"
+PPC_REPAIR = "py-orjson-ppc64le-repair"
+PPC_CASES = [
+    PPC_REPAIR,
+    "py-orjson-ppc64le-compatible",
+    "py-pyyaml-ppc64le-unrepairable",
+]
+
+
+@pytest.mark.parametrize(
+    ("case_id", "outcome"),
+    [
+        (PPC_REPAIR, "repair"),
+        ("py-orjson-ppc64le-compatible", "compatible"),
+        ("py-pyyaml-ppc64le-unrepairable", "unrepairable"),
+    ],
+)
+def test_ppc64le_cases_load_and_verify_local_pins(case_id: str, outcome: str) -> None:
+    case = BENCHMARKS / "cases" / case_id
+    spec = CaseSpec.model_validate_json((case / "case.json").read_bytes())
+    project = case / "project"
+    assert spec.id == case_id and spec.outcome_class == outcome
+    assert spec.target.label == "linux/ppc64le"
+    assert verifier.pinned_image(spec) == (
+        "python:3.12.16-slim@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4"
+    )
+    assert (
+        verifier.tree_hash(verifier.snapshot(project), spec.executable_files)
+        == spec.pins.source_tree_sha256
+    )
+    for filename, digest in spec.pins.oracle_sha256.items():
+        assert hashlib.sha256((case / filename).read_bytes()).hexdigest() == digest
+        assert not (project / filename).exists()
+    assert spec.oracle.expected_exit_status == 0
+    assert spec.expected_failure_class == (
+        None if outcome == "compatible" else "NoMatchingDistribution"
+    )
+    assert spec.allowed_edits == (["requirements.txt"] if outcome == "repair" else [])
+    assert bool(spec.negative_patch) is (outcome == "repair")
+    if outcome == "repair":
+        assert spec.pins.dependency_artifacts == []
+
+
+def test_ppc64le_manifest_lists_only_the_repair_patches() -> None:
+    manifest = json.loads((BENCHMARKS / "fixes-manifest.json").read_bytes())
+    spec = CaseSpec.model_validate_json(
+        (BENCHMARKS / "cases" / PPC_REPAIR / "case.json").read_bytes()
+    )
+    assert spec.negative_patch is not None
+    assert set(manifest[PPC_REPAIR]) == {f"{PPC_REPAIR}.patch", spec.negative_patch}
+    assert all(
+        re.fullmatch(r"[a-f0-9]{64}", digest)
+        for digest in manifest[PPC_REPAIR].values()
+    )
+    assert "py-orjson-ppc64le-compatible" not in manifest
+    assert "py-pyyaml-ppc64le-unrepairable" not in manifest
+
+
+def test_benchmark_patches_are_untracked() -> None:
+    git = shutil.which("git")
+    assert git is not None
+    root = BENCHMARKS.parent
+    tracked = subprocess.run(
+        [git, "ls-files", "--", ":(glob)**/*.patch"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert tracked.stdout == ""
+
+
+@pytest.mark.parametrize("case_id", PPC_CASES)
+@pytest.mark.parametrize(
+    "requirement",
+    ["-r external.txt", "demo @ https://example.test/demo", "../demo.whl"],
+)
+def test_oracle_rejects_unsafe_requirements(
+    case_id: str,
+    requirement: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main = runpy.run_path(str(BENCHMARKS / "cases" / case_id / "oracle.py"))["main"]
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "requirements.txt").write_text(requirement, encoding="utf-8")
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    assert main() == 2
+    assert (
+        capsys.readouterr().out.strip() == "REPROPROOF_FAILURE_CLASS=InvalidRequirement"
+    )
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize("case_id", PPC_CASES)
+@pytest.mark.parametrize("connected", [True, False])
+def test_oracle_precheck_and_bytecode_policy(
+    case_id: str,
+    connected: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main = runpy.run_path(str(BENCHMARKS / "cases" / case_id / "oracle.py"))["main"]
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "requirements.txt").write_text("demo==1.0", encoding="utf-8")
+    run = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 0 if connected else 1, "", ""),
+            subprocess.CompletedProcess([], 0, "", ""),
+            subprocess.CompletedProcess([], 0, '{"answer":42}\n', ""),
+        ]
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+    assert main() == (0 if connected else 75)
+    precheck = run.call_args_list[0].args[0]
+    assert precheck[1:6] == [
+        "-m",
+        "pip",
+        "download",
+        "--only-binary=:all:",
+        "--no-deps",
+    ]
+    assert "--no-cache-dir" in precheck and "--dest" in precheck
+    if connected:
+        assert len(run.call_args_list) == 3
+        assert run.call_args_list[1].args[0][1:] == [
+            "-m",
+            "pip",
+            "install",
+            "--only-binary=:all:",
+            "-r",
+            "requirements.txt",
+        ]
+        assert "-B" in run.call_args.args[0]
+        assert run.call_args.kwargs["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
+        assert capsys.readouterr().out.strip() == '{"answer":42}'
+    else:
+        assert run.call_count == 1
+        assert capsys.readouterr().out.strip() == "INFRASTRUCTURE_ERROR"
 
 
 def case_data() -> dict[str, object]:
@@ -549,7 +695,7 @@ def test_source_hash_is_independent_of_host_permission_reporting() -> None:
         (
             verifier.Observation(1, "NoWheel"),
             verifier.Observation(0),
-            verifier.Observation(1),
+            verifier.Observation(1, "NoWheel"),
             None,
         ),
         (
@@ -575,6 +721,18 @@ def test_source_hash_is_independent_of_host_permission_reporting() -> None:
             verifier.Observation(0),
             verifier.Observation(0),
             "NegativeControlMismatch",
+        ),
+        (
+            verifier.Observation(1, "NoWheel"),
+            verifier.Observation(0),
+            verifier.Observation(1, "OtherClass"),
+            "NegativeControlMismatch",
+        ),
+        (
+            verifier.Observation(1, "NoWheel"),
+            verifier.Observation(0),
+            verifier.Observation(75, error_class="InfrastructureError"),
+            "InfrastructureError",
         ),
     ],
 )
@@ -636,6 +794,78 @@ def test_verifier_uses_clean_copies_and_checks_both_oracle_results(
         "linux/ppc64le",
         f"python:3.12.16-slim@{DIGEST}",
     ]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "observations", "error"),
+    [
+        ("compatible", [verifier.Observation(0), verifier.Observation(0)], None),
+        (
+            "compatible",
+            [verifier.Observation(0), verifier.Observation(1, "NoWheel")],
+            "BaselineMismatch",
+        ),
+        (
+            "unrepairable",
+            [verifier.Observation(1, "NoWheel"), verifier.Observation(1, "NoWheel")],
+            None,
+        ),
+        (
+            "unrepairable",
+            [verifier.Observation(1, "NoWheel"), verifier.Observation(1, "Different")],
+            "BaselineMismatch",
+        ),
+        (
+            "compatible",
+            [verifier.Observation(75, error_class="InfrastructureError")],
+            "InfrastructureError",
+        ),
+    ],
+)
+def test_nonrepair_verification_never_reads_patches(
+    local_case: tuple[CaseSpec, Path, Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: Literal["compatible", "unrepairable"],
+    observations: list[verifier.Observation],
+    error: str | None,
+) -> None:
+    spec, project, _, manifest = local_case
+    spec.outcome_class = outcome
+    spec.allowed_edits = []
+    auth = Mock()
+    run = Mock(side_effect=observations)
+    monkeypatch.setattr(verifier, "authenticated_patches", auth)
+    monkeypatch.setattr(verifier, "run_docker", run)
+    monkeypatch.setattr(verifier.subprocess, "run", Mock())
+    result = verifier.verify(spec, project, None, manifest, "docker")
+    auth.assert_not_called()
+    assert result["error_class"] == error
+    assert result["success"] is (error is None)
+    assert run.call_count == len(observations)
+    assert result["repaired"] == [] and result["negative"] is None
+
+
+def test_unrepairable_with_allowed_edits_is_rejected(
+    local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec, project, _, manifest = local_case
+    spec.outcome_class = "unrepairable"
+    run = Mock()
+    monkeypatch.setattr(verifier.subprocess, "run", run)
+    assert (
+        verifier.verify(spec, project, None, manifest, "docker")["error_class"]
+        == "DisallowedEdit"
+    )
+    run.assert_not_called()
+
+
+def test_infrastructure_marker_is_not_an_oracle_failure_class() -> None:
+    observed = verifier.parse_observation(
+        "token INFRASTRUCTURE_ERROR\ntoken EXIT 75\n", "token"
+    )
+    assert observed.error_class == "InfrastructureError"
+    assert observed.failure_class is None
+    assert observed.exit_status == 75
 
 
 def test_docker_copies_project_and_reads_only_tagged_evidence(

@@ -1,0 +1,47 @@
+﻿{
+  "target": "linux ppc64le",
+  "python_tag": "cp312",
+  "packaging_version": "26.4",
+  "policy": {
+    "libc": "glibc",
+    "max_glibc": [
+      2,
+      41
+    ],
+    "max_macos": [
+      15,
+      0
+    ],
+    "include_prereleases": false,
+    "include_yanked": false
+  },
+  "candidates": [
+    {
+      "package": "orjson",
+      "latest_version": "3.13.0",
+      "latest_wheel_count": 58,
+      "latest_other_platform_wheel_count": 58,
+      "newest_older_version_with_wheel": "3.11.9",
+      "older_compatible_wheels": [
+        {
+          "filename": "orjson-3.11.9-cp312-cp312-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl",
+          "sha256": "d8ea516b3726d190e1b4297e6f4e7a8650347ae053868a18163b4dd3641d1fff"
+        }
+      ],
+      "gap_range": ">3.11.9,<=3.13.0",
+      "versions_in_gap": [
+        "3.12.0",
+        "3.13.0"
+      ]
+    }
+  ],
+  "never_available": [
+    {
+      "package": "pyyaml",
+      "releases_checked": 26,
+      "latest_version": "6.0.4"
+    }
+  ],
+  "errors": {},
+  "skipped_releases": {}
+}
