@@ -14,6 +14,18 @@ Activate the environment on Linux or macOS with `source .venv/bin/activate`, or 
 
 If a virtual environment is already active, install directly with `python -m pip install -e ".[dev]"`.
 
+### Regenerate the CI dependency lock
+
+From the repository root, run this in Bash with Python 3.12 and uv 0.13.14. The command uses any existing lock as the starting point for version selection.
+
+```bash
+export UV_CUSTOM_COMPILE_COMMAND=$(cat <<'COMMAND'
+printf '%s\n' hatchling editables | uv pip compile pyproject.toml - --extra dev --universal --python-version 3.12 --generate-hashes --no-annotate --quiet -o "${LOCK_OUTPUT:-requirements-ci.txt}"
+COMMAND
+)
+bash -e -o pipefail -c "$UV_CUSTOM_COMPILE_COMMAND"
+```
+
 ## Test
 
 ```sh
