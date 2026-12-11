@@ -32,3 +32,10 @@ The first container per platform runs the full probe, and two additional fresh c
 | `linux/arm/v7` | QEMU | Partial | 4.97 | 22.41 | Pass | No wheel | No wheel | PyYAML passed (85.63 s) |
 
 A pass means the installation and functional check both succeeded. Partial means at least one wheel-only check had a gap. [S2 evidence](evidence/s2_summary.json)
+
+## Day 0 S3 hosted dispatch
+
+- Merge the workflow to `main` before dispatching it. The dispatcher targets `main` and uses a unique correlation ID to identify its run.
+- The approved fixture in `fixtures/dispatch/` is the only job payload. The dispatch inputs cannot supply arbitrary URLs or user code.
+- Check macOS minute usage for private repositories before scheduling evaluation runs.
+- Queue time is measured from workflow creation to the first job start. Run time spans the first job start to the last completed job and includes any wait between jobs.
