@@ -30,7 +30,7 @@ bash -e -o pipefail -c "$UV_CUSTOM_COMPILE_COMMAND"
 
 ```sh
 python -m ruff check .
-python -m mypy src tests scripts
+python -m mypy src tests scripts fixtures
 python -m pytest
 ```
 

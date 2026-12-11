@@ -1,0 +1,50 @@
+{
+  "ecosystem": "node",
+  "platform": "linux/arm64",
+  "base_tag": "node:26.15.0-bookworm-slim",
+  "tool_versions": {
+    "node": "v26.15.0",
+    "npm": "11.21.3"
+  },
+  "base_digest": "sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "aarch64",
+  "build_seconds": 4.3654719999976805,
+  "fixture_samples": [
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "node": "v26.15.0",
+        "npm": "11.21.3"
+      },
+      "fixture_seconds": 1.762232796,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "node": "v26.15.0",
+        "npm": "11.21.3"
+      },
+      "fixture_seconds": 1.142020963,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "node": "v26.15.0",
+        "npm": "11.21.3"
+      },
+      "fixture_seconds": 1.425440048,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 1.425440048,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T10:33:49.247360+00:00"
+}

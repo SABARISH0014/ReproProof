@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(reproproof_s4_cpp LANGUAGES CXX)
+find_package(tl-expected CONFIG REQUIRED)
+add_executable(check_fixture check.cpp)
+target_link_libraries(check_fixture PRIVATE tl::expected)

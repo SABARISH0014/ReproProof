@@ -1,0 +1,50 @@
+{
+  "ecosystem": "python",
+  "platform": "linux/amd64",
+  "base_tag": "python:3.12.16-slim",
+  "tool_versions": {
+    "python": "Python 3.12.16",
+    "pip": "25.0.1"
+  },
+  "base_digest": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "x86_64",
+  "build_seconds": 1.093600600001082,
+  "fixture_samples": [
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 21.789436158,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 21.316266021,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 20.009870487,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 21.316266021,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T10:31:22.122419+00:00"
+}

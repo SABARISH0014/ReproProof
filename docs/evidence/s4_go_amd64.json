@@ -1,0 +1,46 @@
+{
+  "ecosystem": "go",
+  "platform": "linux/amd64",
+  "base_tag": "golang:1.27.5-bookworm",
+  "tool_versions": {
+    "go": "go version go1.27.5 linux/amd64"
+  },
+  "base_digest": "sha256:98a349c745bacbe5a9d82c4bdf1547eae9ce476a7e40a950b9b3fde86dc958f4",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "x86_64",
+  "build_seconds": 47.47336619999987,
+  "fixture_samples": [
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "go": "go version go1.27.5 linux/amd64"
+      },
+      "fixture_seconds": 434.536598325,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "go": "go version go1.27.5 linux/amd64"
+      },
+      "fixture_seconds": 435.557450763,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "go": "go version go1.27.5 linux/amd64"
+      },
+      "fixture_seconds": 432.703893605,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 434.536598325,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T10:35:34.348019+00:00"
+}
