@@ -1,12 +1,33 @@
 {
   "provider": "gemini",
-  "model": null,
-  "status": "skipped",
-  "error_type": "MissingAPIKey",
-  "requests": [],
-  "tool_arguments": null,
-  "final_answer_received": false,
+  "model": "gemini-3.5-flash-lite",
+  "status": "success",
+  "error_type": null,
+  "requests": [
+    {
+      "latency_ms": 992.92,
+      "input_tokens": 81,
+      "output_tokens": 26,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {}
+    },
+    {
+      "latency_ms": 1131.89,
+      "input_tokens": 139,
+      "output_tokens": 78,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {}
+    }
+  ],
+  "tool_arguments": {
+    "name": "numpy",
+    "ecosystem": "pypi"
+  },
+  "warning": null,
+  "final_answer_received": true,
   "simulated": false,
-  "success": false,
-  "request_count": 0
+  "success": true,
+  "request_count": 2
 }

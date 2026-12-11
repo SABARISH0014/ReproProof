@@ -1,0 +1,84 @@
+{
+  "provider": "openrouter",
+  "model": "openrouter/free",
+  "status": "success",
+  "error_type": null,
+  "requests": [
+    {
+      "latency_ms": 690.64,
+      "input_tokens": null,
+      "output_tokens": null,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {},
+      "method": "GET",
+      "endpoint": "/key",
+      "actual_model": null,
+      "finish_reason": null
+    },
+    {
+      "latency_ms": 801.15,
+      "input_tokens": 314,
+      "output_tokens": 79,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {},
+      "method": "POST",
+      "endpoint": "/chat/completions",
+      "actual_model": "nvidia/nemotron-3.5-super-vl:free",
+      "finish_reason": "tool_calls"
+    },
+    {
+      "latency_ms": 7677.03,
+      "input_tokens": 103,
+      "output_tokens": 219,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {},
+      "method": "POST",
+      "endpoint": "/chat/completions",
+      "actual_model": "recursive/flint-v1.1:free",
+      "finish_reason": "stop"
+    }
+  ],
+  "tool_arguments": {
+    "name": "numpy",
+    "ecosystem": "pypi"
+  },
+  "warning": null,
+  "final_answer_received": true,
+  "simulated": false,
+  "actual_model": "nvidia/nemotron-3.5-super-vl:free",
+  "tool_name": "get_package_info",
+  "key_limits": {
+    "limit": null,
+    "limit_remaining": null,
+    "limit_reset": "daily",
+    "is_free_tier": true,
+    "include_byok_in_limit": false,
+    "usage": 0,
+    "usage_daily": 0,
+    "usage_weekly": 0,
+    "usage_monthly": 0,
+    "byok_usage": 0,
+    "byok_usage_daily": 0,
+    "byok_usage_weekly": 0,
+    "byok_usage_monthly": 0,
+    "credits": null,
+    "credits_remaining": null,
+    "total_credits": null,
+    "total_usage": null,
+    "free_model_daily_requests": {
+      "used": 0,
+      "limit": 50,
+      "remaining": 50
+    },
+    "rate_limit": {
+      "interval": "10s",
+      "requests": -1
+    }
+  },
+  "success": true,
+  "request_count": 3,
+  "requested_model": "openrouter/free"
+}

@@ -1,9 +1,11 @@
 import json
 import logging
 import sys
+from functools import partial
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import httpx2
 import pytest
 from google.genai import types
@@ -179,32 +181,40 @@ def test_groq_loop() -> None:
     assert json.loads(message["content"]) == probe_ai.get_package_info(**ARGUMENTS)
 
 
-def test_injected_cli_runs_both_provider_loops(
+def test_injected_cli_runs_all_provider_loops(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     gemini_loop = Mock(wraps=probe_ai.gemini_loop)
     groq_loop = Mock(wraps=probe_ai.groq_loop)
+    router_loop = Mock(wraps=probe_ai.openrouter_loop)
     monkeypatch.setattr(probe_ai, "gemini_loop", gemini_loop)
     monkeypatch.setattr(probe_ai, "groq_loop", groq_loop)
+    monkeypatch.setattr(probe_ai, "openrouter_loop", router_loop)
+    monkeypatch.setattr(probe_ai, "load_dotenv", Mock())
     monkeypatch.setattr(probe_ai, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["probe_ai.py", "--inject-failure"])
     monkeypatch.setattr(logging, "disable", Mock())
     monkeypatch.setenv("GEMINI_MODEL", "gemini-fixture")
     monkeypatch.setenv("GROQ_MODEL", "groq-fixture")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openrouter-fixture")
 
     assert probe_ai.main() == 0
 
-    assert gemini_loop.call_count == groq_loop.call_count == 2
+    assert gemini_loop.call_count == groq_loop.call_count == router_loop.call_count == 2
     for call in gemini_loop.call_args_list:
         call.args[0].models.generate_content.assert_called_once()
     for call in groq_loop.call_args_list:
         call.args[0].chat.completions.with_raw_response.create.assert_called_once()
+    for call in router_loop.call_args_list:
+        call.args[0].request.assert_called_once()
 
     for provider, fault, error_type, status in [
         ("gemini", "429", "ClientError", 429),
         ("gemini", "timeout", "ReadTimeout", None),
         ("groq", "429", "RateLimitError", 429),
         ("groq", "timeout", "APITimeoutError", None),
+        ("openrouter", "429", "HTTPStatusError", 429),
+        ("openrouter", "timeout", "ReadTimeout", None),
     ]:
         path = tmp_path / "docs" / "evidence" / f"s1_{provider}_injected_{fault}.json"
         record = json.loads(path.read_text(encoding="utf-8"))
@@ -224,3 +234,221 @@ def test_injected_cli_runs_both_provider_loops(
             if status
             else {}
         )
+
+
+def test_openrouter_tool_flow_and_evidence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mock_key = "local-redaction-fixture"
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.headers["Authorization"] == f"Bearer {mock_key}"
+        if request.url.path == "/api/v1/key":
+            return httpx.Response(
+                200,
+                json={
+                    "data": {
+                        "free_model_daily_requests": {
+                            "used": 3,
+                            "limit": 50,
+                            "remaining": 47,
+                        },
+                        "limit": 10,
+                        "limit_remaining": 9.25,
+                        "usage": 0.75,
+                        "rate_limit": {
+                            "interval": "1m",
+                            "requests": 20,
+                            "note": "omit me",
+                        },
+                        "label": "omit me",
+                        "creator_user_id": "omit me",
+                    }
+                },
+            )
+        payload = json.loads(request.content)
+        assert payload["model"] == "openrouter/free"
+        assert payload["tools"] == [probe_ai.PACKAGE_TOOL]
+        if payload["tool_choice"] == "required":
+            message = {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "call-router",
+                        "type": "function",
+                        "function": {
+                            "name": probe_ai.TOOL_NAME,
+                            "arguments": json.dumps(
+                                {**ARGUMENTS, "name": "NumPy", "extra": mock_key}
+                            ),
+                        },
+                    }
+                ],
+                "reasoning_details": [{"id": "context-id"}],
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "model": f"example/first-{mock_key}",
+                    "usage": {"prompt_tokens": 81, "completion_tokens": 26},
+                    "choices": [{"message": message, "finish_reason": "tool_calls"}],
+                },
+                headers={"X-RateLimit-Remaining": "47"},
+            )
+        assert payload["tool_choice"] == "none"
+        assert payload["messages"][-2]["reasoning_details"] == [{"id": "context-id"}]
+        tool_reply = payload["messages"][-1]
+        assert tool_reply["role"] == "tool"
+        assert tool_reply["tool_call_id"] == "call-router"
+        assert json.loads(tool_reply["content"]) == probe_ai.get_package_info(
+            **ARGUMENTS
+        )
+        return httpx.Response(
+            200,
+            json={
+                "model": "example/second:free",
+                "choices": [
+                    {
+                        "message": {"role": "assistant", "content": "NumPy on PyPI."},
+                        "finish_reason": "stop",
+                    }
+                ],
+            },
+        )
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        probe_ai.httpx,
+        "Client",
+        lambda **kwargs: real_client(
+            **{**kwargs, "transport": httpx.MockTransport(respond)}
+        ),
+    )
+    monkeypatch.setattr(probe_ai, "ROOT", tmp_path)
+    monkeypatch.setattr(probe_ai, "load_dotenv", Mock())
+    monkeypatch.setattr(logging, "disable", Mock())
+    monkeypatch.setattr(sys, "argv", ["probe_ai.py"])
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", mock_key)
+    monkeypatch.setenv("OPENROUTER_MODEL", "")
+
+    # Gemini and Groq are skipped, so the existing overall status stays nonzero.
+    assert probe_ai.main() == 1
+    path = tmp_path / "docs" / "evidence" / "s1_openrouter.json"
+    raw = path.read_text(encoding="utf-8")
+    assert mock_key not in raw and "omit me" not in raw
+    record = json.loads(raw)
+    assert [(req.method, req.url.path) for req in requests] == [
+        ("GET", "/api/v1/key"),
+        ("POST", "/api/v1/chat/completions"),
+        ("POST", "/api/v1/chat/completions"),
+    ]
+    assert record["requested_model"] == "openrouter/free"
+    assert record["actual_model"] == "example/first-[redacted]"
+    assert record["success"] and record["final_answer_received"]
+    assert record["request_count"] == len(record["requests"]) == 3
+    assert record["tool_name"] == probe_ai.TOOL_NAME
+    assert record["tool_arguments"] == ARGUMENTS and record["warning"]
+    limits = record["key_limits"]
+    assert limits["free_model_daily_requests"] == {
+        "used": 3,
+        "limit": 50,
+        "remaining": 47,
+    }
+    assert limits["rate_limit"] == {"interval": "1m", "requests": 20}
+    assert (limits["limit"], limits["limit_remaining"], limits["usage"]) == (
+        10,
+        9.25,
+        0.75,
+    )
+    assert limits["credits"] is None
+    key, first, final = record["requests"]
+    assert [request["http_status"] for request in (key, first, final)] == [
+        200,
+        200,
+        200,
+    ]
+    assert all(request["latency_ms"] >= 0 for request in (key, first, final))
+    assert key["input_tokens"] is key["output_tokens"] is key["actual_model"] is None
+    assert first["input_tokens"] == 81 and first["output_tokens"] == 26
+    assert first["rate_limit_headers"] == {"x-ratelimit-remaining": "47"}
+    assert (first["finish_reason"], final["finish_reason"]) == ("tool_calls", "stop")
+    assert final["actual_model"] == "example/second:free"
+    assert final["input_tokens"] is final["output_tokens"] is None
+
+
+def test_openrouter_rejects_invalid_tool_arguments() -> None:
+    request = httpx.Request("POST", f"{probe_ai.OPENROUTER_API}/chat/completions")
+    client = Mock(spec=httpx.Client)
+    client.request.side_effect = [
+        httpx.Response(200, request=request, json={"data": {}}),
+        httpx.Response(
+            200,
+            request=request,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "tool_calls": [
+                                {
+                                    "id": "bad-call",
+                                    "type": "function",
+                                    "function": {
+                                        "name": probe_ai.TOOL_NAME,
+                                        "arguments": '{"name":"numpy","ecosystem":5}',
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ]
+            },
+        ),
+    ]
+    evidence = probe_ai.OpenRouterEvidence("openrouter", "openrouter/free")
+    probe_ai.run_probe(
+        evidence, partial(probe_ai.openrouter_loop, client, "openrouter/free", evidence)
+    )
+    assert evidence.status == "failure"
+    assert evidence.error_type == "InvalidToolResponse"
+    assert evidence.key_limits is not None
+    assert evidence.key_limits["free_model_daily_requests"] is None
+    assert evidence.tool_arguments is None
+    assert evidence.actual_model is None
+    assert client.request.call_count == 2
+
+
+def test_openrouter_missing_key_skips_without_http(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    constructor = Mock()
+    monkeypatch.setattr(probe_ai.httpx, "Client", constructor)
+    original_probe = probe_ai.live_probe
+
+    def probe(provider: str, key: str | None, model: str | None) -> probe_ai.Evidence:
+        if provider == "openrouter":
+            return original_probe(provider, key, model)
+        return probe_ai.Evidence(provider, model, status="success")
+
+    monkeypatch.setattr(probe_ai, "live_probe", probe)
+    monkeypatch.setattr(probe_ai, "ROOT", tmp_path)
+    monkeypatch.setattr(probe_ai, "load_dotenv", Mock())
+    monkeypatch.setattr(logging, "disable", Mock())
+    monkeypatch.setattr(sys, "argv", ["probe_ai.py"])
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
+
+    assert probe_ai.main() == 0
+    assert "Set OPENROUTER_API_KEY" in capsys.readouterr().out
+    path = tmp_path / "docs" / "evidence" / "s1_openrouter.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["status"] == "skipped"
+    assert record["error_type"] == "MissingAPIKey"
+    assert record["requested_model"] == "openrouter/free"
+    assert record["request_count"] == 0
+    assert record["key_limits"] is None
+    constructor.assert_not_called()

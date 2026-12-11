@@ -1,12 +1,47 @@
 {
   "provider": "groq",
-  "model": null,
-  "status": "skipped",
-  "error_type": "MissingAPIKey",
-  "requests": [],
-  "tool_arguments": null,
-  "final_answer_received": false,
+  "model": "openai/gpt-oss-120b",
+  "status": "success",
+  "error_type": null,
+  "requests": [
+    {
+      "latency_ms": 683.08,
+      "input_tokens": 145,
+      "output_tokens": 58,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-requests": "999",
+        "x-ratelimit-remaining-tokens": "7518",
+        "x-ratelimit-reset-requests": "1m26.4s",
+        "x-ratelimit-reset-tokens": "3.615s"
+      }
+    },
+    {
+      "latency_ms": 777.1,
+      "input_tokens": 201,
+      "output_tokens": 207,
+      "http_status": 200,
+      "error_type": null,
+      "rate_limit_headers": {
+        "x-ratelimit-limit-requests": "1000",
+        "x-ratelimit-limit-tokens": "8000",
+        "x-ratelimit-remaining-requests": "998",
+        "x-ratelimit-remaining-tokens": "7335",
+        "x-ratelimit-reset-requests": "2m52.8s",
+        "x-ratelimit-reset-tokens": "4.987s"
+      }
+    }
+  ],
+  "tool_arguments": {
+    "name": "numpy",
+    "ecosystem": "pypi"
+  },
+  "warning": null,
+  "final_answer_received": true,
   "simulated": false,
-  "success": false,
-  "request_count": 0
+  "success": true,
+  "request_count": 2
 }

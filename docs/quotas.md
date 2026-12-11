@@ -76,14 +76,52 @@ Decisions:
 4. Run the A/H evaluation across at least 2 days, ideally 3, to stay under 500 requests per day on Gemini, and schedule batches around the midnight Pacific reset.
 5. Replace the ceilings with measured values at the Day 31 pilot and recompute at Day 58.
 
+Fixed evaluation model confirmed working in S1: gemini-3.5-flash-lite; failover provider confirmed working: Groq openai/gpt-oss-120b. Token and request ceilings remain upper bounds until the Day 31 pilot.
+
 ## 6. Open checks for S1
 
-- [ ] Confirm tool calling works on Gemini 3.5 Flash Lite with the real API key.
-- [ ] Confirm tool calling works on Groq gpt-oss-120b.
-- [ ] Record actual input and output tokens per request from the probe, and compare with the 12,000-token job budget.
-- [ ] Check whether Gemma 4 26B/31B support tool calling (useful only for development regression).
-- [ ] Verify the Groq limits in the console, and confirm no billing is enabled on either account.
+- [x] Confirm tool calling works on Gemini 3.5 Flash Lite with the real API key.
+- [x] Confirm tool calling works on Groq gpt-oss-120b.
+- [x] Record actual input and output tokens per request from the probe, and compare with the 12,000-token job budget.
+- [ ] Check whether Gemma 4 26B/31B support tool calling (useful only for development regression) (not yet verified).
+- [ ] Verify the Groq limits in the console (not yet verified).
+- [ ] Confirm no billing is enabled on either account (not yet verified).
 - [ ] Re-check all figures at Day 31 and Day 58.
+
+## 7. Measured in the S1 live probe (11 Dec 2026)
+
+The [Gemini evidence](evidence/s1_gemini.json) and [Groq evidence](evidence/s1_groq.json) record a tool call on request 1 and a final answer on request 2. Values separated by a slash are in request order. The `*_injected_*` files are offline fault-injection fixtures.
+
+| Provider | Model ID | Result | Requests | Input tokens | Output tokens | Total tokens (recorded) | Latency per request (s) | HTTP status | Tool call name | Tool arguments |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Gemini | `gemini-3.5-flash-lite` | Success | 2 | 81 / 139 | 26 / 53 | unknown, not recorded | 1.18295 / 1.03090 | 200 / 200 | unknown, not recorded | `{"name": "numpy", "ecosystem": "pypi"}` |
+| Groq | `openai/gpt-oss-120b` | Success | 2 | 145 / 201 | 61 / 159 | unknown, not recorded | 0.85450 / 0.86542 | 200 / 200 | unknown, not recorded | `{"name": "numpy", "ecosystem": "pypi"}` |
+
+| Provider | Rate-limit header | Request 1 | Request 2 |
+| --- | --- | --- | --- |
+| Gemini | not exposed by the SDK | unknown, not recorded | unknown, not recorded |
+| Groq | `x-ratelimit-limit-requests` | `1000` | `1000` |
+| Groq | `x-ratelimit-limit-tokens` | `8000` | `8000` |
+| Groq | `x-ratelimit-remaining-requests` | `997` | `996` |
+| Groq | `x-ratelimit-remaining-tokens` | `7529` | `7344` |
+| Groq | `x-ratelimit-reset-requests` | `4m19.2s` | `5m45.6s` |
+| Groq | `x-ratelimit-reset-tokens` | `3.532s` | `4.92s` |
+
+Adding the recorded input and output counts gives **149.5 tokens per request for Gemini** and **283 for Groq**. At the plan's ceiling of five model requests per job, those averages project to **747.5 tokens for Gemini** and **1,415 for Groq**, both below the **12,000-token job budget**. These are extrapolations from a trivial one-tool probe. Agent-run usage remains unmeasured.
+
+### OpenRouter live result
+
+The live probe requested `openrouter/free` and completed all three HTTP requests successfully. The two chat requests used different models. The tool call was `get_package_info` with `{"name": "numpy", "ecosystem": "pypi"}`. [Live evidence](evidence/s1_openrouter.json)
+
+| Request | Actual model | Finish reason | Input tokens | Output tokens | Latency (s) | HTTP status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. Key lookup | Not applicable | Not applicable | Not applicable | Not applicable | 0.69064 | 200 |
+| 2. Tool call | `nvidia/nemotron-3.5-super-vl:free` | `tool_calls` | 314 | 79 | 0.80115 | 200 |
+| 3. Final answer | `recursive/flint-v1.1:free` | `stop` | 103 | 219 | 7.67703 | 200 |
+
+Before the two chat requests, the key endpoint reported **0 used, 50 remaining, and a daily limit of 50 free model requests**. It marked the key as free tier with a daily reset. Credit balances were not recorded. The endpoint returned `rate_limit.interval = "10s"` and `rate_limit.requests = -1`, which do not establish a numeric request allowance. No rate-limit response headers were recorded.
+
+The two chat requests used **715 tokens** in total, calculated by adding the recorded input and output counts. The average was **357.5 tokens per model request**. Extrapolating to five model requests gives **1,787.5 tokens**, below the **12,000-token job budget**. This is an extrapolation from a one-tool probe. Agent-run usage remains unmeasured.
 
 ## Sources
 
