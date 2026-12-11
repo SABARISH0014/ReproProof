@@ -8,3 +8,4 @@
 - Check whether tools are installed before relying on them.
 - Ensure paths and commands work on Windows.
 - Keep known fixes and negative-control patches outside the repository and out of agents' discovery context. Only the independent verifier may read them, using its explicit directory setting and the repository's SHA-256 manifest.
+- Repair agents and the evaluation harness receive only a copy of the selected case's `project/` and its failure output. The `benchmarks/` tree, including the compatible case's project, stays outside their view.

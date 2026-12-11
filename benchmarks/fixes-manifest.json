@@ -1,1 +1,6 @@
-{}
+{
+  "py-orjson-ppc64le-repair": {
+    "py-orjson-ppc64le-repair.patch": "b0f7a92377586697c78175171c1daae1c05bc9e43687a34c88a02e766f9ad7b7",
+    "py-orjson-ppc64le-repair-negative.patch": "e85000eeb6c946c8bac5f7a8e45a34fd106ec0d219f832a8ca43e81bf6e32060"
+  }
+}

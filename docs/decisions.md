@@ -73,3 +73,13 @@ The toolchain images are for approved fixtures only. The probe stages only the s
 - The per-run marker token is readable inside the container. For approved fixtures, a forged line alongside the genuine result can only make a repaired run fail validation. The token is a framing mechanism and supplies no isolation from hostile code.
 - Running the oracle as non-root with a read-only oracle directory is deferred to v0.6, when agent-written patches will be run. Keeping fixes outside the repository is the primary isolation measure. The name-based scan is a secondary guard that can be bypassed by splitting a string.
 - The wheel-gap finder reports packages with no compatible wheel separately from version regressions. It retains exact wheel artifacts for the older compatible release and summarizes the latest release with counts.
+
+## S5 Python ppc64le cases
+
+The first three cases use a wheel-only install policy. The manifest records hashes for the external positive and negative orjson patches. The repair case intentionally leaves its dependency artifacts empty so tracked files contain no fix information. Live oracle outcomes still need verification.
+
+Repair agents and the evaluation harness receive only a copy of the selected case's `project/` and its failure output. The `benchmarks/` tree, including the compatible case's project, stays outside their view.
+
+The verifier emits one structured result on stdout. Run summaries include exit codes, failure classifications, duration, and cleanup status. Private patch details and oracle logs stay out of stdout.
+
+The oracles run on `python:3.12.16-slim` (Debian trixie, expected glibc 2.41). Gap searches with `--max-glibc 2.36` and `--max-glibc 2.41` gave identical results. orjson 3.12.0 and 3.13.0 had no CPython 3.12 wheel for Linux ppc64le. PyYAML had none across 26 releases.

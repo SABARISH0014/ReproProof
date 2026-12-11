@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter
+from typing import Never, cast
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -43,6 +44,9 @@ while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
         REPROPROOF_FAILURE_CLASS=*)
             printf '%s CLASS %s\n' "$token" "${line#*=}"
+            ;;
+        INFRASTRUCTURE_ERROR)
+            printf '%s INFRASTRUCTURE_ERROR\n' "$token"
             ;;
     esac
 done < "$log"
@@ -134,7 +138,10 @@ def parse_observation(output: str, token: str) -> Observation:
         or any(not FAILURE.fullmatch(c) for c in classes)
     ):
         return Observation(error_class="InvalidOracleResult")
-    return Observation(int(exits[0]), classes[0] if classes else None)
+    status = int(exits[0])
+    if status == 75 or "INFRASTRUCTURE_ERROR" in lines:
+        return Observation(exit_status=status, error_class="InfrastructureError")
+    return Observation(status, classes[0] if classes else None)
 
 
 def pinned_image(spec: CaseSpec) -> str:
@@ -314,8 +321,24 @@ def apply_patch(
         raise DisallowedEdit
 
 
+def matches_failure(result: Observation, spec: CaseSpec) -> bool:
+    return (
+        result.exit_status not in (None, 0, 75, spec.oracle.expected_exit_status)
+        and spec.expected_failure_class is not None
+        and result.failure_class == spec.expected_failure_class
+    )
+
+
+def matches_success(result: Observation, spec: CaseSpec) -> bool:
+    return (
+        result.exit_status == spec.oracle.expected_exit_status
+        and result.exit_status != 75
+        and result.failure_class is None
+    )
+
+
 def verify(
-    spec: CaseSpec, project: Path, private: Path, manifest: Path, docker: str
+    spec: CaseSpec, project: Path, private: Path | None, manifest: Path, docker: str
 ) -> dict[str, object]:
     baseline: list[Observation] = []
     repaired: list[Observation] = []
@@ -323,7 +346,16 @@ def verify(
     error_class = None
     started = perf_counter()
     try:
-        positive_patch, negative_patch = authenticated_patches(spec, private, manifest)
+        patches: tuple[bytes, ...] = ()
+        if spec.outcome_class == "repair":
+            if private is None:
+                raise MissingPatch
+            positive_patch, negative_patch = authenticated_patches(
+                spec, private, manifest
+            )
+            patches = (positive_patch, positive_patch, negative_patch)
+        elif spec.outcome_class == "unrepairable" and spec.allowed_edits:
+            raise DisallowedEdit
         image = pinned_image(spec)
         original = snapshot(project)
         if tree_hash(original, spec.executable_files) != spec.pins.source_tree_sha256:
@@ -346,9 +378,7 @@ def verify(
                 destination.write_bytes(contents)
                 shutil.copymode(source, destination)
             fixed = []
-            for index, patch in enumerate(
-                (positive_patch, positive_patch, negative_patch)
-            ):
+            for index, patch in enumerate(patches):
                 copy = workspace / f"patch-{index}"
                 shutil.copytree(project, copy)
                 apply_patch(copy, patch, spec.allowed_edits, original)
@@ -360,18 +390,18 @@ def verify(
                 timeout=TIMEOUT,
                 check=True,
             )
-            expected = spec.oracle.expected_exit_status
+            baseline_matches = (
+                matches_success
+                if spec.outcome_class == "compatible"
+                else matches_failure
+            )
             for index in range(2):
                 copy = workspace / f"baseline-{index}"
                 shutil.copytree(project, copy)
                 result = run_docker(docker, spec, copy, oracle, image)
                 baseline.append(result)
                 error_class = result.error_class
-                if not error_class and (
-                    result.exit_status in (None, 0, expected)
-                    or result.failure_class != spec.expected_failure_class
-                    or spec.expected_failure_class is None
-                ):
+                if not error_class and not baseline_matches(result, spec):
                     error_class = "BaselineMismatch"
                 if error_class:
                     break
@@ -380,17 +410,14 @@ def verify(
                     result = run_docker(docker, spec, copy, oracle, image)
                     repaired.append(result)
                     error_class = result.error_class
-                    if not error_class and (
-                        result.exit_status != expected
-                        or result.failure_class is not None
-                    ):
+                    if not error_class and not matches_success(result, spec):
                         error_class = "OracleMismatch"
                     if error_class:
                         break
-            if not error_class:
+            if not error_class and fixed:
                 negative = run_docker(docker, spec, fixed[2], oracle, image)
                 error_class = negative.error_class
-                if not error_class and negative.exit_status in (None, 0, expected):
+                if not error_class and not matches_failure(negative, spec):
                     error_class = "NegativeControlMismatch"
     except (OSError, ValueError, AttributeError, subprocess.SubprocessError) as error:
         error_class = type(error).__name__
@@ -407,13 +434,66 @@ def verify(
     }
 
 
+def print_result(
+    result: object,
+    case_id: str | None = None,
+    spec: CaseSpec | None = None,
+    report: dict[str, object] | None = None,
+) -> None:
+    report = report or {}
+    image = None
+    if spec is not None:
+        try:
+            image = pinned_image(spec)
+        except InvalidTarget:
+            pass
+    runs = []
+    for group, prefix in (
+        ("baseline", "baseline"),
+        ("repaired", "fix"),
+        ("negative", "negative"),
+    ):
+        entries = report.get(group)
+        observations = [entries] if isinstance(entries, dict) else entries or []
+        for index, observation in enumerate(
+            cast(list[dict[str, object]], observations), start=1
+        ):
+            runs.append(
+                {
+                    "label": prefix if group == "negative" else f"{prefix}-{index}",
+                    "exit_code": observation["exit_status"],
+                    "failure_class": observation["failure_class"],
+                    "duration_seconds": observation["seconds"],
+                    "cleanup_confirmed": observation["cleanup_confirmed"],
+                }
+            )
+    print(
+        json.dumps(
+            {
+                "case_id": case_id,
+                "outcome_class": spec.outcome_class if spec else None,
+                "result": result,
+                "target": spec.target.model_dump() if spec else None,
+                "runner_image": image,
+                "timestamp_utc": report.get("timestamp_utc")
+                or datetime.now(UTC).isoformat(),
+                "runs": runs,
+            }
+        )
+    )
+
+
+class JsonArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        print_result("ArgumentError")
+        self.exit(2)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = JsonArgumentParser(description=__doc__)
     parser.add_argument("case_id")
     parser.add_argument("--fixes-dir", default=os.getenv("REPROPROOF_GOLDEN_FIXES"))
     args = parser.parse_args()
-    if not args.fixes_dir:
-        parser.error("--fixes-dir or REPROPROOF_GOLDEN_FIXES is required")
     try:
         case_id = TypeAdapter(CaseId).validate_python(args.case_id)
     except ValueError:
@@ -424,29 +504,35 @@ def main() -> int:
         if spec.id != case_id:
             raise ValueError
     except (OSError, ValueError) as error:
-        print(type(error).__name__)
+        print_result(type(error).__name__, case_id)
         return 1
     if spec.target.os != "linux":
-        print("use dispatch (S5b)")
+        print_result("UnsupportedTarget", case_id, spec)
         return 1
-    if spec.outcome_class != "repair":
-        print("UnsupportedOutcomeClass")
-        return 1
+    if spec.outcome_class == "repair" and not args.fixes_dir:
+        print_result("MissingPatch", case_id, spec)
+        parser.exit(2)
     if not (docker := shutil.which("docker")):
-        print("DockerUnavailable")
+        print_result("DockerUnavailable", case_id, spec)
         return 1
     report = verify(
         spec,
         case / "project",
-        Path(args.fixes_dir),
+        Path(args.fixes_dir) if spec.outcome_class == "repair" else None,
         ROOT / "benchmarks" / "fixes-manifest.json",
         docker,
     )
     directory = ROOT / "docs" / "evidence"
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"s5_{case_id}.json"
-    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print("passed" if report["success"] else report["error_class"])
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"s5_{case_id}.json"
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except OSError as error:
+        print_result(type(error).__name__, case_id, spec, report)
+        return 1
+    print_result(
+        "passed" if report["success"] else report["error_class"], case_id, spec, report
+    )
     return 0 if report["success"] else 1
 
 

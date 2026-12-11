@@ -26,9 +26,23 @@ Compute the source tree hash over the regular files in `project/`. Sort by relat
 
 ## Verification
 
+Run `python scripts/verify_case.py <case_id>` from the repository root. Repair cases also require `--fixes-dir <private-directory>` or the `REPROPROOF_GOLDEN_FIXES` environment variable. The verifier prints one JSON result to stdout and exits with status 0 on pass.
+
 S5a verifies Linux `repair` cases with five fresh copies. Both baselines must fail with the expected class. Both positive-patch runs must return the oracle's expected status, and the negative-patch run must fail. On baseline failure, the oracle must exit nonzero and emit one line of the form `REPROPROOF_FAILURE_CLASS=ClassName` on stdout or stderr. A failing run must differ from the expected status for a repaired copy. The verifier checks the oracle hashes before Docker, pre-pulls the pinned image, and copies the project and oracle separately into each bounded container. A verification error or interrupt stops subsequent runs.
 
 Use dispatch (S5b) for Windows and macOS. The metadata can describe compatible and unrepairable cases, which use different acceptance criteria from the S5a known-fix verifier.
+
+For the Python `linux/ppc64le` cases, the platform manifest digest was obtained with this registry query, which does not pull the image:
+
+```powershell
+docker buildx imagetools inspect python:3.12.16-slim
+```
+
+Use the digest beside `linux/ppc64le` in the manifest list. The verifier appends that digest to the image reference and separately requests the platform.
+
+Repair agents and the evaluation harness receive only a copy of the selected case's `project/` and its failure output. The `benchmarks/` tree, including the compatible case's project, stays outside their view.
+
+Compatible cases require two successful baselines. Unrepairable cases require two matching baseline failures and an empty allowed-edit list. Neither class uses patches or the private directory. For repair cases, a negative control must fail with the expected baseline class. An infrastructure failure is inconclusive and stops verification.
 
 The wheel-gap finder reports release candidates from PyPI metadata. Linux matching uses `--libc glibc` by default and caps manylinux tags at `--max-glibc 2.36`. Use `--libc musl` for musllinux tags. Untagged Linux libc families are excluded. macOS matching defaults to `--max-macos 15.0` and includes applicable universal2 tags. `--include-prereleases` opts in to pre-release and development versions. `--include-yanked` independently opts in to yanked files and all-yanked releases. Invalid version strings appear in `skipped_releases` for the affected package.
 

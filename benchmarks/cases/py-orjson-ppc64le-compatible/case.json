@@ -1,0 +1,42 @@
+{
+  "id": "py-orjson-ppc64le-compatible",
+  "ecosystem": "python",
+  "outcome_class": "compatible",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "3.12.16",
+    "label": "linux/ppc64le",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "The baseline is expected to pass because orjson 3.11.9 has a compatible CPython 3.12 glibc wheel on linux/ppc64le.",
+  "expected_failure_class": null,
+  "allowed_edits": [],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad",
+    "oracle_sha256": {
+      "oracle.py": "c49e22ca8369b951d3c4251b9d1b2e94065d3bad89b5ea1bee5423b8095dfbaf"
+    },
+    "dependency_artifacts": [
+      {
+        "filename": "orjson-3.11.9-cp312-cp312-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl",
+        "sha256": "d8ea516b3726d190e1b4297e6f4e7a8650347ae053868a18163b4dd3641d1fff"
+      }
+    ],
+    "runner_image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4"
+  },
+  "synthetic": true,
+  "notes": "Control case using the older compatible wheel. Wheel evidence: docs/evidence/s5_gaps_ppc64le.json.",
+  "negative_patch": null
+}
