@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "reproproof"
+version = "0.0.1"
+requires-python = ">=3.12"
+dependencies = ["typer", "rich", "pydantic"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "pytest-socket", "ruff", "mypy", "google-genai", "groq", "python-dotenv"]
+
+[project.scripts]
+reproproof = "reproproof.cli:app"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.mypy]
+python_version = "3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+addopts = "--disable-socket"

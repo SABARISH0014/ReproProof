@@ -1,0 +1,25 @@
+{
+  "provider": "groq",
+  "model": null,
+  "status": "failure",
+  "error_type": "RateLimitError",
+  "requests": [
+    {
+      "latency_ms": 0.07,
+      "input_tokens": null,
+      "output_tokens": null,
+      "http_status": 429,
+      "error_type": "RateLimitError",
+      "rate_limit_headers": {
+        "retry-after": "2",
+        "x-ratelimit-remaining-requests": "0"
+      }
+    }
+  ],
+  "tool_arguments": null,
+  "warning": null,
+  "final_answer_received": false,
+  "simulated": true,
+  "success": false,
+  "request_count": 1
+}

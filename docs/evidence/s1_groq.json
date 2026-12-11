@@ -1,0 +1,12 @@
+{
+  "provider": "groq",
+  "model": null,
+  "status": "skipped",
+  "error_type": "MissingAPIKey",
+  "requests": [],
+  "tool_arguments": null,
+  "final_answer_received": false,
+  "simulated": false,
+  "success": false,
+  "request_count": 0
+}
