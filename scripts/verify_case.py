@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic, perf_counter
+from typing import Never, cast
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -433,8 +434,63 @@ def verify(
     }
 
 
+def print_result(
+    result: object,
+    case_id: str | None = None,
+    spec: CaseSpec | None = None,
+    report: dict[str, object] | None = None,
+) -> None:
+    report = report or {}
+    image = None
+    if spec is not None:
+        try:
+            image = pinned_image(spec)
+        except InvalidTarget:
+            pass
+    runs = []
+    for group, prefix in (
+        ("baseline", "baseline"),
+        ("repaired", "fix"),
+        ("negative", "negative"),
+    ):
+        entries = report.get(group)
+        observations = [entries] if isinstance(entries, dict) else entries or []
+        for index, observation in enumerate(
+            cast(list[dict[str, object]], observations), start=1
+        ):
+            runs.append(
+                {
+                    "label": prefix if group == "negative" else f"{prefix}-{index}",
+                    "exit_code": observation["exit_status"],
+                    "failure_class": observation["failure_class"],
+                    "duration_seconds": observation["seconds"],
+                    "cleanup_confirmed": observation["cleanup_confirmed"],
+                }
+            )
+    print(
+        json.dumps(
+            {
+                "case_id": case_id,
+                "outcome_class": spec.outcome_class if spec else None,
+                "result": result,
+                "target": spec.target.model_dump() if spec else None,
+                "runner_image": image,
+                "timestamp_utc": report.get("timestamp_utc")
+                or datetime.now(UTC).isoformat(),
+                "runs": runs,
+            }
+        )
+    )
+
+
+class JsonArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        print_result("ArgumentError")
+        self.exit(2)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = JsonArgumentParser(description=__doc__)
     parser.add_argument("case_id")
     parser.add_argument("--fixes-dir", default=os.getenv("REPROPROOF_GOLDEN_FIXES"))
     args = parser.parse_args()
@@ -448,17 +504,16 @@ def main() -> int:
         if spec.id != case_id:
             raise ValueError
     except (OSError, ValueError) as error:
-        print(type(error).__name__)
+        print_result(type(error).__name__, case_id)
         return 1
     if spec.target.os != "linux":
-        print("use dispatch (S5b)")
+        print_result("UnsupportedTarget", case_id, spec)
         return 1
     if spec.outcome_class == "repair" and not args.fixes_dir:
-        parser.error(
-            "--fixes-dir or REPROPROOF_GOLDEN_FIXES is required for repair cases"
-        )
+        print_result("MissingPatch", case_id, spec)
+        parser.exit(2)
     if not (docker := shutil.which("docker")):
-        print("DockerUnavailable")
+        print_result("DockerUnavailable", case_id, spec)
         return 1
     report = verify(
         spec,
@@ -468,10 +523,16 @@ def main() -> int:
         docker,
     )
     directory = ROOT / "docs" / "evidence"
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"s5_{case_id}.json"
-    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print("passed" if report["success"] else report["error_class"])
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"s5_{case_id}.json"
+        path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except OSError as error:
+        print_result(type(error).__name__, case_id, spec, report)
+        return 1
+    print_result(
+        "passed" if report["success"] else report["error_class"], case_id, spec, report
+    )
     return 0 if report["success"] else 1
 
 

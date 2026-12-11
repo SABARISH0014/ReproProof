@@ -664,6 +664,114 @@ def test_internal_patch_directory_is_rejected(
     execute.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("outcome", "steps", "labels", "expected"),
+    [
+        (
+            "repair",
+            [(1, "NoWheel"), (1, "NoWheel"), (0, None), (0, None), (1, "NoWheel")],
+            ["baseline-1", "baseline-2", "fix-1", "fix-2", "negative"],
+            "passed",
+        ),
+        ("compatible", [(0, None), (0, None)], ["baseline-1", "baseline-2"], "passed"),
+        (
+            "unrepairable",
+            [(1, "NoWheel"), (1, "NoWheel")],
+            ["baseline-1", "baseline-2"],
+            "passed",
+        ),
+        ("repair", [(75, None)], ["baseline-1"], "InfrastructureError"),
+    ],
+)
+def test_verifier_stdout_json(
+    outcome: str,
+    steps: list[tuple[int, str | None]],
+    labels: list[str],
+    expected: str,
+    local_case: tuple[CaseSpec, Path, Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    spec, project, _, _ = local_case
+    if outcome != "repair":
+        spec = CaseSpec.model_validate(
+            {**spec.model_dump(), "outcome_class": outcome, "allowed_edits": []}
+        )
+    root = tmp_path / "repo"
+    case = root / "benchmarks" / "cases" / spec.id
+    case.mkdir(parents=True)
+    shutil.copytree(project, case / "project")
+    shutil.copyfile(project.parent / "oracle.py", case / "oracle.py")
+    (case / "case.json").write_text(spec.model_dump_json(), encoding="utf-8")
+    private = tmp_path / "private-path-must-not-leak"
+    argv = (
+        ["verify_case.py", spec.id, "--fixes-dir", str(private)]
+        if outcome == "repair"
+        else ["verify_case.py", spec.id]
+    )
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.delenv("REPROPROOF_GOLDEN_FIXES", raising=False)
+    monkeypatch.setattr(verifier, "ROOT", root)
+    monkeypatch.setattr(verifier.shutil, "which", Mock(return_value="docker"))
+    monkeypatch.setattr(
+        verifier,
+        "authenticated_patches",
+        Mock(return_value=(b"private patch", b"negative patch")),
+    )
+    monkeypatch.setattr(verifier, "apply_patch", Mock())
+    monkeypatch.setattr(verifier.subprocess, "run", Mock())
+    monkeypatch.setattr(
+        verifier,
+        "run_docker",
+        Mock(
+            side_effect=[
+                verifier.Observation(
+                    code,
+                    failure,
+                    1.25,
+                    "InfrastructureError" if code == 75 else None,
+                    True,
+                )
+                for code, failure in steps
+            ]
+        ),
+    )
+
+    assert verifier.main() == (0 if expected == "passed" else 1)
+    stdout = capsys.readouterr().out
+    result = json.loads(stdout)
+    assert set(result) == {
+        "case_id",
+        "outcome_class",
+        "result",
+        "target",
+        "runner_image",
+        "timestamp_utc",
+        "runs",
+    }
+    assert result["case_id"] == spec.id
+    assert result["outcome_class"] == outcome and result["result"] == expected
+    assert result["target"] == spec.target.model_dump()
+    assert result["runner_image"] == f"{spec.target.image}@{DIGEST}"
+    assert result["timestamp_utc"].endswith("+00:00")
+    assert result["runs"] == [
+        {
+            "label": label,
+            "exit_code": code,
+            "failure_class": failure,
+            "duration_seconds": 1.25,
+            "cleanup_confirmed": True,
+        }
+        for label, (code, failure) in zip(labels, steps, strict=True)
+    ]
+    assert (
+        private.name not in stdout
+        and "private patch" not in stdout
+        and ".patch" not in stdout
+    )
+
+
 def test_patch_touching_oracle_rejected_before_apply_or_docker(
     local_case: tuple[CaseSpec, Path, Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:

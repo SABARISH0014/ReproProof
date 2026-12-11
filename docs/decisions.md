@@ -80,4 +80,6 @@ The first three cases use a wheel-only install policy. The manifest records hash
 
 Repair agents and the evaluation harness receive only a copy of the selected case's `project/` and its failure output. The `benchmarks/` tree, including the compatible case's project, stays outside their view.
 
+The verifier emits one structured result on stdout. Run summaries include exit codes, failure classifications, duration, and cleanup status. Private patch details and oracle logs stay out of stdout.
+
 The oracles run on `python:3.12.16-slim` (Debian trixie, expected glibc 2.41). Gap searches with `--max-glibc 2.36` and `--max-glibc 2.41` gave identical results. orjson 3.12.0 and 3.13.0 had no CPython 3.12 wheel for Linux ppc64le. PyYAML had none across 26 releases.

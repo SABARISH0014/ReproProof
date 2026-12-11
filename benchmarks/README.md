@@ -26,6 +26,8 @@ Compute the source tree hash over the regular files in `project/`. Sort by relat
 
 ## Verification
 
+Run `python scripts/verify_case.py <case_id>` from the repository root. Repair cases also require `--fixes-dir <private-directory>` or the `REPROPROOF_GOLDEN_FIXES` environment variable. The verifier prints one JSON result to stdout and exits with status 0 on pass.
+
 S5a verifies Linux `repair` cases with five fresh copies. Both baselines must fail with the expected class. Both positive-patch runs must return the oracle's expected status, and the negative-patch run must fail. On baseline failure, the oracle must exit nonzero and emit one line of the form `REPROPROOF_FAILURE_CLASS=ClassName` on stdout or stderr. A failing run must differ from the expected status for a repaired copy. The verifier checks the oracle hashes before Docker, pre-pulls the pinned image, and copies the project and oracle separately into each bounded container. A verification error or interrupt stops subsequent runs.
 
 Use dispatch (S5b) for Windows and macOS. The metadata can describe compatible and unrepairable cases, which use different acceptance criteria from the S5a known-fix verifier.
