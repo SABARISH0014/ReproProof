@@ -1,0 +1,50 @@
+{
+  "ecosystem": "maven",
+  "platform": "linux/amd64",
+  "base_tag": "maven:3.10.2-eclipse-temurin-21-noble",
+  "tool_versions": {
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+  },
+  "base_digest": "sha256:ca4dc2418ed84ba14ef33ae55ad27e61ca6c6f11a41f2ccf54ab21ca92213ac0",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "x86_64",
+  "build_seconds": 24.55193169999984,
+  "fixture_samples": [
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+        "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+      },
+      "fixture_seconds": 126.714878875,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+        "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+      },
+      "fixture_seconds": 128.340730059,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+        "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+      },
+      "fixture_seconds": 134.15037429,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 128.340730059,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T11:00:28.400735+00:00"
+}

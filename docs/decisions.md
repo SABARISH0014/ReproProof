@@ -46,3 +46,21 @@ A pass means the installation and functional check both succeeded. Partial means
 - Observed profiles were Windows x64 and ARM64, macOS Apple Silicon and Intel, and Linux x64. Queue times were about 5–6 seconds. Run times were 24–78 seconds for four runners, and `macos-15-intel` took 256 seconds.
 - The fixture was a trivial approved check. G6 still requires an actual repair on each native OS.
 - `macos-15-intel` is slow and expensive on private repositories. Use Apple Silicon macOS for routine runs.
+
+## Day 0 S4 approved toolchains
+
+The toolchain images are for approved fixtures only. The probe stages only the selected Dockerfile, fixture files, and runner script, and builds against the resolved platform image digests. Each fixture runs in three fresh disposable containers with no mounts, privileged mode, host paths, or forwarded secrets. Each container is limited to 2 GiB of RAM, 2 CPUs, 256 PIDs, and 900 seconds. Fixture timings cover dependency installation, build, and test, with medians calculated from successful samples.
+
+- All S4 containers run with swap disabled, all capabilities dropped, and no new privileges. Cleanup runs on exit or interruption and retries a failed removal once. A read-only root filesystem and restricted network egress are deferred to v0.6.
+- Pin `python:3.12.16-slim` to match the Python version observed in S2. The C++ image copies that interpreter from a separately resolved digest. CMake and Conan install from binary wheels inside the limited C++ container. Conan 2.35.0 replaces the source-only 2.16.0 pin for wheel-only installation.
+- Lockfiles for npm, Cargo, Go, and Conan are deferred to the S5 golden cases. S4 tests toolchain execution against pinned direct dependencies. S5 will capture the platform-specific resolution inputs needed for reproducible repair cases.
+- On 11 Dec 2026, the owner generated the [hashed C++ tool requirements](../fixtures/toolchains/cpp/requirements-tools.txt) for CMake 3.31.6, Conan 2.35.0, and their dependencies. This lock covers the Python tools that bootstrap C++. The Conan fixture dependency lock remains deferred to S5. To regenerate the tool requirements:
+
+  ```powershell
+  uv pip compile fixtures/toolchains/cpp/requirements-tools.in --universal --python-version 3.12 --generate-hashes --only-binary :all: -o fixtures/toolchains/cpp/requirements-tools.txt
+  ```
+
+## 11 Dec 2026: S4 result
+- Toolchain probe: 11 of 12 cells passed (Python, Node, Go, Maven, C++ on arm64 native and amd64 emulated; Rust on arm64).
+- Rust on linux/amd64 under QEMU failed in about 1 s per attempt with CalledProcessError; rustc did not report a version while cargo did. Recorded as an unavailable local cell. Native amd64 Rust will be validated on GitHub-hosted ubuntu-latest.
+- Emulated amd64 is about 7-13x slower than native arm64 (Python 11x, Node 11x, Go 13x, Maven 8x, C++ 7x; trivial Go fixture 435 s). Plan: run arm64 locally, dispatch amd64 jobs to native ubuntu-latest runners, and use ppc64le (QEMU) for a small number of cases only. Feed these figures into the Day 31 budget check.

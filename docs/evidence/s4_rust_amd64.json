@@ -1,0 +1,50 @@
+{
+  "ecosystem": "rust",
+  "platform": "linux/amd64",
+  "base_tag": "rust:1.100.1-slim-bookworm",
+  "tool_versions": {
+    "rustc": null,
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "base_digest": "sha256:7f55bdacb9854ccd96333fc949abd7a6d8b8eff9e0e50463b4980dd2b30eba57",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "x86_64",
+  "build_seconds": 0.8743689000002632,
+  "fixture_samples": [
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "rustc": null,
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 1.119775407,
+      "error_class": "CalledProcessError",
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "rustc": null,
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 1.110556106,
+      "error_class": "CalledProcessError",
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "rustc": null,
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 1.082149104,
+      "error_class": "CalledProcessError",
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": null,
+  "status": "error",
+  "error_class": "CalledProcessError",
+  "timestamp_utc": "2026-12-11T10:35:07.004492+00:00"
+}

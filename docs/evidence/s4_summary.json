@@ -1,0 +1,621 @@
+{
+  "timestamp_utc": "2026-12-11T11:21:47.060980+00:00",
+  "cells": [
+    {
+      "ecosystem": "python",
+      "platform": "linux/arm64",
+      "base_tag": "python:3.12.16-slim",
+      "tool_versions": {
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "base_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "aarch64",
+      "build_seconds": 5.544471499997599,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 2.547683248,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 1.861865541,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 1.939857133,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 1.939857133,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:31:22.122389+00:00"
+    },
+    {
+      "ecosystem": "python",
+      "platform": "linux/amd64",
+      "base_tag": "python:3.12.16-slim",
+      "tool_versions": {
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "base_digest": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "x86_64",
+      "build_seconds": 1.093600600001082,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 21.789436158,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 21.316266021,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 20.009870487,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 21.316266021,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:31:22.122419+00:00"
+    },
+    {
+      "ecosystem": "node",
+      "platform": "linux/arm64",
+      "base_tag": "node:26.15.0-bookworm-slim",
+      "tool_versions": {
+        "node": "v26.15.0",
+        "npm": "11.21.3"
+      },
+      "base_digest": "sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "aarch64",
+      "build_seconds": 4.3654719999976805,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 1.762232796,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 1.142020963,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 1.425440048,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 1.425440048,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:33:49.247360+00:00"
+    },
+    {
+      "ecosystem": "node",
+      "platform": "linux/amd64",
+      "base_tag": "node:26.15.0-bookworm-slim",
+      "tool_versions": {
+        "node": "v26.15.0",
+        "npm": "11.21.3"
+      },
+      "base_digest": "sha256:da84d761a68a1237f1305159c7230fb84b9b8f9c1ad14b59be8042c853902a40",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "x86_64",
+      "build_seconds": 0.9911197999972501,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 16.027548553,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 15.30771012,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "node": "v26.15.0",
+            "npm": "11.21.3"
+          },
+          "fixture_seconds": 14.358420447,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 15.30771012,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:33:49.247380+00:00"
+    },
+    {
+      "ecosystem": "rust",
+      "platform": "linux/arm64",
+      "base_tag": "rust:1.100.1-slim-bookworm",
+      "tool_versions": {
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "base_digest": "sha256:84f97561042dd55e7468b69947699e96dd6bbc2471f7b7912f0623a3a7baf5b8",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "aarch64",
+      "build_seconds": 4.361860600001819,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 2.546167523,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 2.629260218,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 1.826151685,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 2.546167523,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:35:07.004470+00:00"
+    },
+    {
+      "ecosystem": "rust",
+      "platform": "linux/amd64",
+      "base_tag": "rust:1.100.1-slim-bookworm",
+      "tool_versions": {
+        "rustc": null,
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "base_digest": "sha256:7f55bdacb9854ccd96333fc949abd7a6d8b8eff9e0e50463b4980dd2b30eba57",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "x86_64",
+      "build_seconds": 0.8743689000002632,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "rustc": null,
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 1.119775407,
+          "error_class": "CalledProcessError",
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "rustc": null,
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 1.110556106,
+          "error_class": "CalledProcessError",
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "rustc": null,
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+          },
+          "fixture_seconds": 1.082149104,
+          "error_class": "CalledProcessError",
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": null,
+      "status": "error",
+      "error_class": "CalledProcessError",
+      "timestamp_utc": "2026-12-11T10:35:07.004492+00:00"
+    },
+    {
+      "ecosystem": "go",
+      "platform": "linux/arm64",
+      "base_tag": "golang:1.27.5-bookworm",
+      "tool_versions": {
+        "go": "go version go1.27.5 linux/arm64"
+      },
+      "base_digest": "sha256:577fa27958e99c751f628805f89d2b2082411d9a451ee3a4624dfa0972bcd1b8",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "aarch64",
+      "build_seconds": 37.30460309999762,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/arm64"
+          },
+          "fixture_seconds": 30.607228181,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/arm64"
+          },
+          "fixture_seconds": 32.67006206,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/arm64"
+          },
+          "fixture_seconds": 32.843977967,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 32.67006206,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:35:34.347991+00:00"
+    },
+    {
+      "ecosystem": "go",
+      "platform": "linux/amd64",
+      "base_tag": "golang:1.27.5-bookworm",
+      "tool_versions": {
+        "go": "go version go1.27.5 linux/amd64"
+      },
+      "base_digest": "sha256:98a349c745bacbe5a9d82c4bdf1547eae9ce476a7e40a950b9b3fde86dc958f4",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "x86_64",
+      "build_seconds": 47.47336619999987,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/amd64"
+          },
+          "fixture_seconds": 434.536598325,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/amd64"
+          },
+          "fixture_seconds": 435.557450763,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "go": "go version go1.27.5 linux/amd64"
+          },
+          "fixture_seconds": 432.703893605,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 434.536598325,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T10:35:34.348019+00:00"
+    },
+    {
+      "ecosystem": "maven",
+      "platform": "linux/arm64",
+      "base_tag": "maven:3.10.2-eclipse-temurin-21-noble",
+      "tool_versions": {
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+        "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+      },
+      "base_digest": "sha256:65966db74a933a956e0c38a9fc7fc7916a1b3be18e924dc0d4971575a26b2e29",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "aarch64",
+      "build_seconds": 29.198040299997956,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 16.964275877,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 13.342984812,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 15.446518901,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 15.446518901,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T11:00:28.400703+00:00"
+    },
+    {
+      "ecosystem": "maven",
+      "platform": "linux/amd64",
+      "base_tag": "maven:3.10.2-eclipse-temurin-21-noble",
+      "tool_versions": {
+        "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+        "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+      },
+      "base_digest": "sha256:ca4dc2418ed84ba14ef33ae55ad27e61ca6c6f11a41f2ccf54ab21ca92213ac0",
+      "python_runtime_tag": null,
+      "python_runtime_digest": null,
+      "machine": "x86_64",
+      "build_seconds": 24.55193169999984,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 126.714878875,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 128.340730059,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+            "mvn": "Apache Maven 3.10.2 (61b8bc355f4c4325463c22aa9afe4e7811a290f8)"
+          },
+          "fixture_seconds": 134.15037429,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 128.340730059,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T11:00:28.400735+00:00"
+    },
+    {
+      "ecosystem": "cpp",
+      "platform": "linux/arm64",
+      "base_tag": "gcc:14.4.0-trixie",
+      "tool_versions": {
+        "gcc": "gcc (GCC) 14.4.0",
+        "cmake": "cmake version 3.31.6",
+        "conan": "Conan version 2.35.0",
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "base_digest": "sha256:a831ec2cc22ca43ebd487da7c9a22a0bcc8d7c2dc173d6f0272944a0c8f00e5d",
+      "python_runtime_tag": "python:3.12.16-slim",
+      "python_runtime_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "machine": "aarch64",
+      "build_seconds": 48.223963500000536,
+      "fixture_samples": [
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 33.458734424,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 22.893693367,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "aarch64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 24.126649184,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 24.126649184,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T11:09:10.779357+00:00"
+    },
+    {
+      "ecosystem": "cpp",
+      "platform": "linux/amd64",
+      "base_tag": "gcc:14.4.0-trixie",
+      "tool_versions": {
+        "gcc": "gcc (GCC) 14.4.0",
+        "cmake": "cmake version 3.31.6",
+        "conan": "Conan version 2.35.0",
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "base_digest": "sha256:089b7840f4a38eb08cc15f3846c98047a67bc0dcad7cb1d4eeffb37108639f85",
+      "python_runtime_tag": "python:3.12.16-slim",
+      "python_runtime_digest": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+      "machine": "x86_64",
+      "build_seconds": 56.52346210000178,
+      "fixture_samples": [
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 172.922109772,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 158.162163022,
+          "error_class": null,
+          "cleanup_confirmed": true
+        },
+        {
+          "machine": "x86_64",
+          "tool_versions": {
+            "gcc": "gcc (GCC) 14.4.0",
+            "cmake": "cmake version 3.31.6",
+            "conan": "Conan version 2.35.0",
+            "python": "Python 3.12.16",
+            "pip": "25.0.1"
+          },
+          "fixture_seconds": 166.022053398,
+          "error_class": null,
+          "cleanup_confirmed": true
+        }
+      ],
+      "fixture_median_seconds": 166.022053398,
+      "status": "ok",
+      "error_class": null,
+      "timestamp_utc": "2026-12-11T11:09:10.779385+00:00"
+    }
+  ]
+}

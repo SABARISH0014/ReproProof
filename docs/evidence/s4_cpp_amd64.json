@@ -1,0 +1,62 @@
+{
+  "ecosystem": "cpp",
+  "platform": "linux/amd64",
+  "base_tag": "gcc:14.4.0-trixie",
+  "tool_versions": {
+    "gcc": "gcc (GCC) 14.4.0",
+    "cmake": "cmake version 3.31.6",
+    "conan": "Conan version 2.35.0",
+    "python": "Python 3.12.16",
+    "pip": "25.0.1"
+  },
+  "base_digest": "sha256:089b7840f4a38eb08cc15f3846c98047a67bc0dcad7cb1d4eeffb37108639f85",
+  "python_runtime_tag": "python:3.12.16-slim",
+  "python_runtime_digest": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+  "machine": "x86_64",
+  "build_seconds": 56.52346210000178,
+  "fixture_samples": [
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "gcc": "gcc (GCC) 14.4.0",
+        "cmake": "cmake version 3.31.6",
+        "conan": "Conan version 2.35.0",
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 172.922109772,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "gcc": "gcc (GCC) 14.4.0",
+        "cmake": "cmake version 3.31.6",
+        "conan": "Conan version 2.35.0",
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 158.162163022,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "x86_64",
+      "tool_versions": {
+        "gcc": "gcc (GCC) 14.4.0",
+        "cmake": "cmake version 3.31.6",
+        "conan": "Conan version 2.35.0",
+        "python": "Python 3.12.16",
+        "pip": "25.0.1"
+      },
+      "fixture_seconds": 166.022053398,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 166.022053398,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T11:09:10.779385+00:00"
+}

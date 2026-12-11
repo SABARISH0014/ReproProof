@@ -1,0 +1,50 @@
+{
+  "ecosystem": "rust",
+  "platform": "linux/arm64",
+  "base_tag": "rust:1.100.1-slim-bookworm",
+  "tool_versions": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "base_digest": "sha256:84f97561042dd55e7468b69947699e96dd6bbc2471f7b7912f0623a3a7baf5b8",
+  "python_runtime_tag": null,
+  "python_runtime_digest": null,
+  "machine": "aarch64",
+  "build_seconds": 4.361860600001819,
+  "fixture_samples": [
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 2.546167523,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 2.629260218,
+      "error_class": null,
+      "cleanup_confirmed": true
+    },
+    {
+      "machine": "aarch64",
+      "tool_versions": {
+        "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+      },
+      "fixture_seconds": 1.826151685,
+      "error_class": null,
+      "cleanup_confirmed": true
+    }
+  ],
+  "fixture_median_seconds": 2.546167523,
+  "status": "ok",
+  "error_class": null,
+  "timestamp_utc": "2026-12-11T10:35:07.004470+00:00"
+}
