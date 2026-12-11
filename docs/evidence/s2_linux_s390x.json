@@ -1,0 +1,110 @@
+{
+  "platform": "linux/s390x",
+  "image": "python:3.12-slim",
+  "image_digest": "sha256:77346265aa7a0a79d3928ca7caaeeb36a3c94ddb0b4126b68d2583c9b62a90b0",
+  "status": "partial",
+  "reason": null,
+  "host_architecture": "arm64",
+  "execution": "emulated",
+  "timestamp_utc": "2026-12-11T08:59:27.084433+00:00",
+  "environment": {
+    "python_version": "3.12.16",
+    "machine": "s390x",
+    "system": "Linux",
+    "soabi": "cpython-312-s390x-linux-gnu",
+    "tags": [
+      "cp312-cp312-linux_s390x",
+      "cp312-cp312-manylinux_2_41_s390x",
+      "cp312-cp312-manylinux_2_40_s390x",
+      "cp312-cp312-manylinux_2_39_s390x",
+      "cp312-cp312-manylinux_2_38_s390x"
+    ],
+    "libc": {
+      "name": "glibc",
+      "version": "2.41"
+    },
+    "cpu": {
+      "uname_m": "s390x",
+      "model_name_line": null
+    }
+  },
+  "packages": {
+    "markupsafe": {
+      "status": "no_wheel",
+      "seconds": 11.96545,
+      "wheel_filename": null,
+      "source_filename": null,
+      "functional_check": null
+    },
+    "pyyaml": {
+      "status": "installed",
+      "seconds": 17.20852,
+      "wheel_filename": "pyyaml-6.0.4-cp312-cp312-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl",
+      "source_filename": null,
+      "functional_check": true
+    },
+    "numpy": {
+      "status": "no_wheel",
+      "seconds": 15.94046,
+      "wheel_filename": null,
+      "source_filename": null,
+      "functional_check": null
+    }
+  },
+  "source_fallback": {
+    "package": "markupsafe",
+    "status": "installed",
+    "seconds": 59.63894,
+    "wheel_filename": null,
+    "source_filename": "markupsafe-3.0.4.tar.gz",
+    "functional_check": true
+  },
+  "timings": {
+    "samples": [
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 8.53317,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 40.54556,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      },
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 7.53351,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 37.10613,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      },
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 6.38256,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 37.36909,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      }
+    ],
+    "startup_median_seconds": 7.53351,
+    "pure_python_install_median_seconds": 37.36909
+  }
+}

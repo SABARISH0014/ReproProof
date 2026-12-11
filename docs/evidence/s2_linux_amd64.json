@@ -1,0 +1,103 @@
+{
+  "platform": "linux/amd64",
+  "image": "python:3.12-slim",
+  "image_digest": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
+  "status": "ok",
+  "reason": null,
+  "host_architecture": "arm64",
+  "execution": "emulated",
+  "timestamp_utc": "2026-12-11T08:52:49.156429+00:00",
+  "environment": {
+    "python_version": "3.12.16",
+    "machine": "x86_64",
+    "system": "Linux",
+    "soabi": "cpython-312-x86_64-linux-gnu",
+    "tags": [
+      "cp312-cp312-linux_x86_64",
+      "cp312-cp312-manylinux_2_41_x86_64",
+      "cp312-cp312-manylinux_2_40_x86_64",
+      "cp312-cp312-manylinux_2_39_x86_64",
+      "cp312-cp312-manylinux_2_38_x86_64"
+    ],
+    "libc": {
+      "name": "glibc",
+      "version": "2.41"
+    },
+    "cpu": {
+      "uname_m": "x86_64",
+      "model_name_line": null
+    }
+  },
+  "packages": {
+    "markupsafe": {
+      "status": "installed",
+      "seconds": 13.17267,
+      "wheel_filename": "markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "source_filename": null,
+      "functional_check": true
+    },
+    "pyyaml": {
+      "status": "installed",
+      "seconds": 13.84738,
+      "wheel_filename": "pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "source_filename": null,
+      "functional_check": true
+    },
+    "numpy": {
+      "status": "installed",
+      "seconds": 59.68608,
+      "wheel_filename": "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "source_filename": null,
+      "functional_check": true
+    }
+  },
+  "source_fallback": null,
+  "timings": {
+    "samples": [
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 5.67044,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 32.54388,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      },
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 5.71631,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 30.05296,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      },
+      {
+        "status": "ok",
+        "exit_code": 0,
+        "reason": null,
+        "cleanup_confirmed": null,
+        "startup_seconds": 6.18549,
+        "pure_python_install": {
+          "status": "installed",
+          "seconds": 28.70609,
+          "wheel_filename": "six-1.17.0-py2.py3-none-any.whl",
+          "source_filename": null,
+          "functional_check": null
+        }
+      }
+    ],
+    "startup_median_seconds": 5.71631,
+    "pure_python_install_median_seconds": 30.05296
+  }
+}
