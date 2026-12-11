@@ -1,0 +1,77 @@
+﻿{
+  "target": "linux ppc64le",
+  "python_tag": "cp312",
+  "packaging_version": "26.4",
+  "policy": {
+    "libc": "glibc",
+    "max_glibc": [
+      2,
+      36
+    ],
+    "max_macos": [
+      15,
+      0
+    ],
+    "include_prereleases": false,
+    "include_yanked": false
+  },
+  "candidates": [
+    {
+      "package": "orjson",
+      "latest_version": "3.13.0",
+      "latest_wheel_count": 58,
+      "latest_other_platform_wheel_count": 58,
+      "newest_older_version_with_wheel": "3.11.9",
+      "older_compatible_wheels": [
+        {
+          "filename": "orjson-3.11.9-cp312-cp312-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl",
+          "sha256": "d8ea516b3726d190e1b4297e6f4e7a8650347ae053868a18163b4dd3641d1fff"
+        }
+      ],
+      "gap_range": ">3.11.9,<=3.13.0",
+      "versions_in_gap": [
+        "3.12.0",
+        "3.13.0"
+      ]
+    }
+  ],
+  "never_available": [
+    {
+      "package": "grpcio",
+      "releases_checked": 170,
+      "latest_version": "1.86.0"
+    },
+    {
+      "package": "numpy",
+      "releases_checked": 144,
+      "latest_version": "2.5.5"
+    },
+    {
+      "package": "pandas",
+      "releases_checked": 117,
+      "latest_version": "3.1.2"
+    },
+    {
+      "package": "pillow",
+      "releases_checked": 105,
+      "latest_version": "13.0.0"
+    },
+    {
+      "package": "psutil",
+      "releases_checked": 104,
+      "latest_version": "7.2.2"
+    },
+    {
+      "package": "pyyaml",
+      "releases_checked": 26,
+      "latest_version": "6.0.4"
+    },
+    {
+      "package": "scipy",
+      "releases_checked": 83,
+      "latest_version": "1.18.1"
+    }
+  ],
+  "errors": {},
+  "skipped_releases": {}
+}
