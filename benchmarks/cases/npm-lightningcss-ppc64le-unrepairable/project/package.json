@@ -1,0 +1,4 @@
+{
+  "private": true,
+  "dependencies": {"lightningcss": "1.33.0"}
+}

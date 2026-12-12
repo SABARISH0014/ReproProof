@@ -1,0 +1,39 @@
+{
+  "id": "npm-esbuild-ppc64le-compatible",
+  "ecosystem": "node",
+  "outcome_class": "compatible",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "26.15.0",
+    "label": "linux/ppc64le",
+    "image": "node:26.15.0-bookworm-slim"
+  },
+  "failure_description": "The binary dependency supports the target CPU and reports its version.",
+  "expected_failure_class": null,
+  "allowed_edits": [
+    "package.json"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.js"
+    ],
+    "command": [
+      "node",
+      "{oracle}/oracle.js"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "8861f2d64b695bec503120276496449912136546c52503b7be972f8f812aee88",
+    "oracle_sha256": {
+      "oracle.js": "ea619be6fa771bf36069a2a5678f6643aa292df84dd2e93e3ff7aa78918db15e"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15"
+  },
+  "synthetic": true,
+  "notes": "Positive platform control.",
+  "negative_patch": null
+}

@@ -86,4 +86,6 @@ The npm gap finder uses registry metadata to distinguish direct platform restric
 
 The npm finder stops at the first compatible stable release and reuses optional-dependency packuments across checked versions. Independent requests use a bounded worker pool with shared pacing and capped retries.
 
+The npm ppc64le cases use a pinned Node image and Node-based oracles. They distinguish npm platform rejection from a successful install whose native binding cannot load. The runtime check uses a prebuilt-binary-only policy.
+
 The oracles run on `python:3.12.16-slim` (Debian trixie, expected glibc 2.41). Gap searches with `--max-glibc 2.36` and `--max-glibc 2.41` gave identical results. orjson 3.12.0 and 3.13.0 had no CPython 3.12 wheel for Linux ppc64le. PyYAML had none across 26 releases.

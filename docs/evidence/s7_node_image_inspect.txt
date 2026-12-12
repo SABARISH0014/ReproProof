@@ -1,0 +1,67 @@
+﻿Name:      docker.io/library/node:26.15.0-bookworm-slim
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+           
+Manifests: 
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:da84d761a68a1237f1305159c7230fb84b9b8f9c1ad14b59be8042c853902a40
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+  Annotations: 
+    org.opencontainers.image.base.digest:     sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2026-12-09T17:23:34Z
+    org.opencontainers.image.revision:        b2c4882ec26580c99b471818debd76e04aac40d7
+    org.opencontainers.image.source:          https://github.com/nodejs/docker-node.git#b2c4882ec26580c99b471818debd76e04aac40d7:26/bookworm-slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/node
+    org.opencontainers.image.version:         26-bookworm-slim
+    com.docker.official-images.bashbrew.arch: amd64
+               
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:c888dec26fb6ebd086d0a82f4f97dd9aecc769635cc479fd808438efaff7e8eb
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: amd64
+    vnd.docker.reference.digest:              sha256:da84d761a68a1237f1305159c7230fb84b9b8f9c1ad14b59be8042c853902a40
+               
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64/v8
+  Annotations: 
+    org.opencontainers.image.base.digest:     sha256:2c7d65beae867ab7d97e2dac88cd42dc17224fe1bc8e763c350bc2ce34962a1f
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2026-12-09T17:22:54Z
+    org.opencontainers.image.revision:        b2c4882ec26580c99b471818debd76e04aac40d7
+    org.opencontainers.image.source:          https://github.com/nodejs/docker-node.git#b2c4882ec26580c99b471818debd76e04aac40d7:26/bookworm-slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/node
+    org.opencontainers.image.version:         26-bookworm-slim
+    com.docker.official-images.bashbrew.arch: arm64v8
+               
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:58707a94e6d6452762647e27c7597338ce0d7ce6a627b76601b710e5209c1cb9
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: arm64v8
+    vnd.docker.reference.digest:              sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0
+               
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/ppc64le
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: ppc64le
+    org.opencontainers.image.base.digest:     sha256:dde4bb1221f3e1a6e34c1eb2b07ad58323eb7b078cbe4851c6a42d1ea9e6b3bb
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2026-12-09T17:21:47Z
+    org.opencontainers.image.revision:        b2c4882ec26580c99b471818debd76e04aac40d7
+    org.opencontainers.image.source:          https://github.com/nodejs/docker-node.git#b2c4882ec26580c99b471818debd76e04aac40d7:26/bookworm-slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/node
+    org.opencontainers.image.version:         26-bookworm-slim
+               
+  Name:        docker.io/library/node:26.15.0-bookworm-slim@sha256:9cea1fd4b9871d08e4687b41f9c9b3d97ea486d63ff0ced07ba8db5ffb224a7b
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: ppc64le
+    vnd.docker.reference.digest:              sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15

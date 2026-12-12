@@ -1,0 +1,4 @@
+{
+  "private": true,
+  "dependencies": {"@esbuild/linux-ppc64": "0.28.2"}
+}
