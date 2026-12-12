@@ -82,4 +82,8 @@ Repair agents and the evaluation harness receive only a copy of the selected cas
 
 The verifier emits one structured result on stdout. Run summaries include exit codes, failure classifications, duration, and cleanup status. Private patch details and oracle logs stay out of stdout.
 
+The npm gap finder uses registry metadata to distinguish direct platform restrictions from missing optional native binaries. Unreadable metadata stays unknown, and candidate findings require runtime verification before becoming golden cases.
+
+The npm finder stops at the first compatible stable release and reuses optional-dependency packuments across checked versions. Independent requests use a bounded worker pool with shared pacing and capped retries.
+
 The oracles run on `python:3.12.16-slim` (Debian trixie, expected glibc 2.41). Gap searches with `--max-glibc 2.36` and `--max-glibc 2.41` gave identical results. orjson 3.12.0 and 3.13.0 had no CPython 3.12 wheel for Linux ppc64le. PyYAML had none across 26 releases.

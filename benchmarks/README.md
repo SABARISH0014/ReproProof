@@ -49,3 +49,16 @@ The wheel-gap finder reports release candidates from PyPI metadata. Linux matchi
 Supply package names as positional arguments, with `--packages-file PATH`, or both. The file accepts one package name per line, blank lines, and `#` comments. The built-in list is used when neither input is supplied.
 
 `candidates` reports packages with a wheel gap after an older compatible release. The latest release is summarized by `latest_wheel_count` and, when nonzero, `latest_other_platform_wheel_count`. An incompatible Python ABI alone does not make a wheel count as another platform. `never_available` reports packages with no compatible wheel under the same policy, with `releases_checked` and `latest_version` for each. If no releases are eligible, the count is zero and the version is `null`.
+
+### npm platform gaps
+
+```powershell
+python scripts/find_npm_gaps.py --target "linux ppc64" esbuild rollup "@swc/core"
+python scripts/find_npm_gaps.py --target "linux arm64" --libc musl --max-versions 20 --packages-file npm-packages.txt
+```
+
+Use npm's CPU name `ppc64` for the Linux ppc64le target. Package files accept one name per line and `#` comments. With no names or file, the finder uses its built-in list. It checks up to 10 stable releases per package by default and stops at the first compatible release. `--max-versions` changes the cap, and `--include-prereleases` allows a separate scan up to that cap when no stable match is found. Examined deprecated versions remain eligible and appear under `deprecated_releases`.
+
+Independent optional-dependency requests use four workers by default (`--workers`, maximum eight) with at least 0.1 seconds between request starts (`--delay`). Progress goes to stderr. Stdout contains the JSON report.
+
+`gap-direct` means the package's own metadata excludes the target. `gap-native` means its platform-restricted optional packages exclude the target. The report lists those optional package names for native candidates. The finder reports unreadable metadata under `errors` and excludes unknown outcomes from confirmed gaps. Exact dependency versions, dist-tags, and common stable semver ranges are supported. Unsupported specifications are reported as unknown. Use these results to select cases for runtime verification.
