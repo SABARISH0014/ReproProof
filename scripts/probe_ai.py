@@ -28,6 +28,10 @@ from rich.console import Console
 from rich.table import Table
 
 ROOT = Path(__file__).resolve().parents[1]
+PROVIDER_ENV = {
+    "gemini": ("GOOGLE_API_KEY", "GEMINI_MODEL"),
+    "groq": ("GROQ_API_KEY", "GROQ_MODEL"),
+}
 TOOL_NAME = "get_package_info"
 DESCRIPTION = "Look up a package by name and ecosystem."
 PARAMETERS: dict[str, object] = {
@@ -471,6 +475,37 @@ def inject_failures(
     return reports
 
 
+def load_environment() -> None:
+    logging.disable(logging.CRITICAL)
+    load_dotenv(ROOT / ".env")
+
+
+def provider_settings(
+    provider: str, default: str | None = None
+) -> tuple[str | None, str | None]:
+    key_name, model_name = PROVIDER_ENV[provider]
+    model = os.getenv(model_name)
+    if default and (not model or model.startswith("CONFIRM_")):
+        model = default
+    return os.getenv(key_name), model
+
+
+def gemini_client(key: str, evidence: Evidence) -> genai.Client:
+    def capture_status(response: httpx.Response | httpx2.Response) -> None:
+        evidence.requests[-1].http_status = response.status_code
+
+    options = types.HttpOptions(
+        timeout=30_000,
+        retry_options=types.HttpRetryOptions(attempts=1),
+        client_args={"event_hooks": {"response": [capture_status]}},
+    )
+    return genai.Client(api_key=key, vertexai=False, http_options=options)
+
+
+def groq_client(key: str) -> Groq:
+    return Groq(api_key=key, max_retries=0, timeout=30.0)
+
+
 def live_probe(provider: str, key: str | None, model: str | None) -> Evidence:
     if provider == "openrouter":
         model = model or OPENROUTER_DEFAULT_MODEL
@@ -506,22 +541,11 @@ def live_probe(provider: str, key: str | None, model: str | None) -> Evidence:
 
     def probe() -> None:
         if provider == "gemini":
-            # The SDK's generated response retains headers and drops the status code.
-            def capture_status(response: httpx.Response | httpx2.Response) -> None:
-                evidence.requests[-1].http_status = response.status_code
-
-            options = types.HttpOptions(
-                timeout=30_000,
-                retry_options=types.HttpRetryOptions(attempts=1),
-                client_args={"event_hooks": {"response": [capture_status]}},
-            )
-            with genai.Client(
-                api_key=key, vertexai=False, http_options=options
-            ) as client:
+            with gemini_client(key, evidence) as client:
                 gemini_loop(client, model, evidence)
         else:
-            with Groq(api_key=key, max_retries=0, timeout=30.0) as groq_client:
-                groq_loop(groq_client, model, evidence)
+            with groq_client(key) as client:
+                groq_loop(client, model, evidence)
 
     return run_probe(evidence, probe)
 
@@ -534,10 +558,9 @@ def main() -> int:
         help="Simulate a 429 and a timeout on each provider offline.",
     )
     args = parser.parse_args()
-    logging.disable(logging.CRITICAL)
-    load_dotenv(ROOT / ".env")
-    google_key, groq_key = os.getenv("GOOGLE_API_KEY"), os.getenv("GROQ_API_KEY")
-    gemini_model, groq_model = os.getenv("GEMINI_MODEL"), os.getenv("GROQ_MODEL")
+    load_environment()
+    google_key, gemini_model = provider_settings("gemini")
+    groq_key, groq_model = provider_settings("groq")
     openrouter_key = os.getenv("OPENROUTER_API_KEY")
     openrouter_model = os.getenv("OPENROUTER_MODEL") or OPENROUTER_DEFAULT_MODEL
 
