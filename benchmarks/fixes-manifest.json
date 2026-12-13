@@ -2,5 +2,9 @@
   "py-orjson-ppc64le-repair": {
     "py-orjson-ppc64le-repair.patch": "b0f7a92377586697c78175171c1daae1c05bc9e43687a34c88a02e766f9ad7b7",
     "py-orjson-ppc64le-repair-negative.patch": "e85000eeb6c946c8bac5f7a8e45a34fd106ec0d219f832a8ca43e81bf6e32060"
+  },
+  "npm-esbuild-ppc64le-repair": {
+    "npm-esbuild-ppc64le-repair.patch": "f69a3d718be6813e57faa3680c54bfda3183216494444e3374ea735604a966d5",
+    "npm-esbuild-ppc64le-repair-negative.patch": "aed340a774c4a1ad3398e393464ebb670ef6578c84abc3d6dd113d0309ebfb32"
   }
 }

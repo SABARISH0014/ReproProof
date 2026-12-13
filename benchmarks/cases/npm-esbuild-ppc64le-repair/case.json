@@ -1,0 +1,39 @@
+{
+  "id": "npm-esbuild-ppc64le-repair",
+  "ecosystem": "node",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "26.15.0",
+    "label": "linux/ppc64le",
+    "image": "node:26.15.0-bookworm-slim"
+  },
+  "failure_description": "The declared binary dependency targets x64, so npm rejects installation on ppc64le.",
+  "expected_failure_class": "EBADPLATFORM",
+  "allowed_edits": [
+    "package.json"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.js"
+    ],
+    "command": [
+      "node",
+      "{oracle}/oracle.js"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "e99cc02fec3e71ce39c5bbf9e18f9ab1cda01600b6171309fc6dad59652be821",
+    "oracle_sha256": {
+      "oracle.js": "ea619be6fa771bf36069a2a5678f6643aa292df84dd2e93e3ff7aa78918db15e"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15"
+  },
+  "synthetic": true,
+  "notes": "The baseline fails during installation because the dependency excludes the target CPU.",
+  "negative_patch": "npm-esbuild-ppc64le-repair-negative.patch"
+}

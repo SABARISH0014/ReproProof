@@ -52,6 +52,12 @@ Supply package names as positional arguments, with `--packages-file PATH`, or bo
 
 ### npm platform gaps
 
+The npm `linux/ppc64le` cases pin the platform manifest digest obtained with this registry-only query:
+
+```powershell
+docker buildx imagetools inspect node:26.15.0-bookworm-slim
+```
+
 ```powershell
 python scripts/find_npm_gaps.py --target "linux ppc64" esbuild rollup "@swc/core"
 python scripts/find_npm_gaps.py --target "linux arm64" --libc musl --max-versions 20 --packages-file npm-packages.txt

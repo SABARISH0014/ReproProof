@@ -1,0 +1,37 @@
+{
+  "id": "npm-lightningcss-ppc64le-unrepairable",
+  "ecosystem": "node",
+  "outcome_class": "unrepairable",
+  "target": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "26.15.0",
+    "label": "linux/ppc64le",
+    "image": "node:26.15.0-bookworm-slim"
+  },
+  "failure_description": "npm can install lightningcss, but its optional native packages lack a ppc64 binary and the application cannot load its binding.",
+  "expected_failure_class": "NativeBindingMissing",
+  "allowed_edits": [],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.js"
+    ],
+    "command": [
+      "node",
+      "{oracle}/oracle.js"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "b88f0c85746c3f824273ac07bdad1d0cf5524b28e318d9049517ae4adb4bbaf0",
+    "oracle_sha256": {
+      "oracle.js": "226cc7dedd10a77c6bb3b50aa91587c176ce66ba55d8fa0efe55a1a0d9ed6ccd"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15"
+  },
+  "synthetic": true,
+  "notes": "This case is unrepairable only under the prebuilt-binary-only policy. A source build with a Rust toolchain might work.",
+  "negative_patch": null
+}
