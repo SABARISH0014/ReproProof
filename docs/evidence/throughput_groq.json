@@ -1,0 +1,235 @@
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "allowed_rpm": 20,
+  "calls": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 1,
+      "call_index": 1,
+      "latency_seconds": 0.712,
+      "prompt_tokens": 210,
+      "completion_tokens": 49,
+      "total_tokens": 259,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 1,
+      "call_index": 2,
+      "latency_seconds": 0.60387,
+      "prompt_tokens": 249,
+      "completion_tokens": 59,
+      "total_tokens": 308,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 1,
+      "call_index": 3,
+      "latency_seconds": 0.74283,
+      "prompt_tokens": 313,
+      "completion_tokens": 111,
+      "total_tokens": 424,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 2,
+      "call_index": 1,
+      "latency_seconds": 0.65096,
+      "prompt_tokens": 210,
+      "completion_tokens": 50,
+      "total_tokens": 260,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 2,
+      "call_index": 2,
+      "latency_seconds": 0.72272,
+      "prompt_tokens": 249,
+      "completion_tokens": 59,
+      "total_tokens": 308,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 2,
+      "call_index": 3,
+      "latency_seconds": 0.68475,
+      "prompt_tokens": 313,
+      "completion_tokens": 114,
+      "total_tokens": 427,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 3,
+      "call_index": 1,
+      "latency_seconds": 0.86511,
+      "prompt_tokens": 210,
+      "completion_tokens": 37,
+      "total_tokens": 247,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 3,
+      "call_index": 2,
+      "latency_seconds": 0.8324400000000001,
+      "prompt_tokens": 249,
+      "completion_tokens": 51,
+      "total_tokens": 300,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 3,
+      "call_index": 3,
+      "latency_seconds": 0.9035299999999999,
+      "prompt_tokens": 313,
+      "completion_tokens": 114,
+      "total_tokens": 427,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 4,
+      "call_index": 1,
+      "latency_seconds": 0.9724700000000001,
+      "prompt_tokens": 210,
+      "completion_tokens": 51,
+      "total_tokens": 261,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 4,
+      "call_index": 2,
+      "latency_seconds": 0.54641,
+      "prompt_tokens": 249,
+      "completion_tokens": 58,
+      "total_tokens": 307,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "loop_index": 4,
+      "call_index": 3,
+      "latency_seconds": 0.6702,
+      "prompt_tokens": 313,
+      "completion_tokens": 103,
+      "total_tokens": 416,
+      "http_status": 200,
+      "status_class": "ok",
+      "retry_after_seconds": null,
+      "quota_window": null
+    }
+  ],
+  "calls_made": 12,
+  "loops_completed": 4,
+  "median_latency_seconds": 0.71736,
+  "p95_latency_seconds": 0.9724700000000001,
+  "median_tokens_per_call": 307.5,
+  "p95_tokens_per_call": 427,
+  "calls_without_total_tokens": 0,
+  "mean_calls_per_loop": 3.0,
+  "mean_tokens_per_loop": 986.0,
+  "429_count": 0,
+  "stop_reason": "loops_finished",
+  "projections": {
+    "jobs": 144,
+    "days": 3,
+    "minimum_wall_clock_hours": 0.36,
+    "plan": {
+      "calls": {
+        "projected": 432.0,
+        "limit": 720,
+        "status": "ok"
+      },
+      "tokens": {
+        "projected": 141984.0,
+        "limit": 1728000,
+        "status": "ok"
+      },
+      "calls_per_day": {
+        "projected": 144.0,
+        "limit": 360,
+        "status": "ok"
+      },
+      "tokens_per_day": {
+        "projected": 47328.0,
+        "limit": 864000,
+        "status": "ok"
+      }
+    },
+    "free_limits": {
+      "rpm": {
+        "projected": 20.0,
+        "limit": 30,
+        "status": "ok"
+      },
+      "tpm": {
+        "projected": 6573.333333333334,
+        "limit": 8000,
+        "status": "tight"
+      },
+      "rpd": {
+        "projected": 144.0,
+        "limit": 1000,
+        "status": "ok"
+      },
+      "tpd": {
+        "projected": 47328.0,
+        "limit": 200000,
+        "status": "ok"
+      }
+    }
+  }
+}

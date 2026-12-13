@@ -1,5 +1,7 @@
 # Decisions
 
+- The AI throughput probe measures synthetic tool calls on the fixed free-tier evaluation models. Projections use completed loops and preserve missing provider usage as null.
+
 - Day 0: Python 3.12, Typer, Hatchling, GitHub Actions three-OS CI
 - Day 0 S1: Use standalone Gemini and Groq tool-call probes with user-selected free-tier models, a local package fixture, and SDK retries disabled. Record account observations in JSON. Simulate failures offline for both providers using real SDK exceptions and write the results to separate evidence files.
 - CI review: Use a universal, hash-pinned requirements file generated with uv, including Hatchling and its editable-build dependency. Install those dependencies before the editable build so build isolation cannot resolve a second set of versions. Use the regeneration command in the README.
@@ -96,3 +98,9 @@ Jobs and progress counters live in memory for the lifetime of the probe. SSE
 replays recorded progress before streaming new events. Client-address reporting
 prefers CF-Connecting-IP, then the first X-Forwarded-For address, then the peer.
 The integration tests allow only IPv4 loopback through pytest-socket.
+
+## Throughput measurement (2026-12-13)
+
+Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.
+
+These numbers are a lower bound because the task is synthetic. The plan's ceilings equal 5 calls and 12,000 tokens per job on average. Decisions: RADRS-A and RADRS-H enforce a per-job budget (average targets 5 calls and 12,000 tokens, hard cap 8 calls or 30,000 tokens, over-budget jobs count as failed); Groq is failover only and runs at about 8 RPM; re-project with real runs on the six verified cases after the first RADRS-A implementation.
