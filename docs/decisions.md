@@ -89,3 +89,10 @@ The npm finder stops at the first compatible stable release and reuses optional-
 The npm ppc64le cases use a pinned Node image and Node-based oracles. They distinguish npm platform rejection from a successful install whose native binding cannot load. The runtime check uses a prebuilt-binary-only policy.
 
 The oracles run on `python:3.12.16-slim` (Debian trixie, expected glibc 2.41). Gap searches with `--max-glibc 2.36` and `--max-glibc 2.41` gave identical results. orjson 3.12.0 and 3.13.0 had no CPython 3.12 wheel for Linux ppc64le. PyYAML had none across 26 releases.
+
+## Hosting probe
+
+Jobs and progress counters live in memory for the lifetime of the probe. SSE
+replays recorded progress before streaming new events. Client-address reporting
+prefers CF-Connecting-IP, then the first X-Forwarded-For address, then the peer.
+The integration tests allow only IPv4 loopback through pytest-socket.
