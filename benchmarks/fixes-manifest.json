@@ -18,5 +18,9 @@
   "maven-logback-arm64-repair": {
     "maven-logback-arm64-repair.patch": "4309cf94c183b9a8661b80100eb6939c01bb9134b1ca36ffe95b5beebadcabc6",
     "maven-logback-arm64-repair-negative.patch": "5f0c1a82359136c254b3722b48b7f4d0b0c6404e7c52f07ab67e491f69753d88"
+  },
+  "conan-ut-arm64-repair": {
+    "conan-ut-arm64-repair.patch": "cdbcc803a30990b7e97a8ef10b9aec726cc9d11cf1feedd32b2fc632747094d9",
+    "conan-ut-arm64-repair-negative.patch": "6cccf146131ffddec06d784edf093c7fffa8ec5195580574cee0446925324197"
   }
 }
