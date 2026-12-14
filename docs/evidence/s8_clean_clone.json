@@ -1,0 +1,71 @@
+{
+  "passed": true,
+  "commit": "984dfdcc528e87457ad42bb04fb4837879d2ff37",
+  "platform": {
+    "os": "Windows",
+    "architecture": "ARM64"
+  },
+  "python_version": "3.14.5",
+  "steps": [
+    {
+      "name": "source",
+      "exit_code": 0,
+      "duration_seconds": 0.1001375999985612,
+      "output_tail": ""
+    },
+    {
+      "name": "clone",
+      "exit_code": 0,
+      "duration_seconds": 2.5186312000005273,
+      "output_tail": "Cloning into 'TEMP\\s8-clean-clone-g7gmgnhp\\clone'..."
+    },
+    {
+      "name": "commit",
+      "exit_code": 0,
+      "duration_seconds": 0.07216499999776715,
+      "output_tail": "984dfdcc528e87457ad42bb04fb4837879d2ff37"
+    },
+    {
+      "name": "bootstrap",
+      "exit_code": 0,
+      "duration_seconds": 154.92931360000512,
+      "output_tail": "WARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored\nWARNING: Cache entry deserialization failed, entry ignored"
+    },
+    {
+      "name": "python_version",
+      "exit_code": 0,
+      "duration_seconds": 0.02179900000191992,
+      "output_tail": "Python 3.14.5"
+    },
+    {
+      "name": "ruff",
+      "exit_code": 0,
+      "duration_seconds": 0.1932295000005979,
+      "output_tail": "All checks passed!"
+    },
+    {
+      "name": "mypy",
+      "exit_code": 0,
+      "duration_seconds": 18.270567900006426,
+      "output_tail": "Success: no issues found in 46 source files"
+    },
+    {
+      "name": "golden_cases",
+      "exit_code": 0,
+      "duration_seconds": 3.546931199998653,
+      "output_tail": "    }\n  ],\n  \"errors\": []\n}\n\nEcosystem  Outcome        Platform          Execution  Cases\ncargo      compatible     linux/arm64       native     1\ncargo      repair         linux/arm64       native     1\ncpp        compatible     linux/arm64       native     1\ncpp        repair         linux/arm64       native     1\ngo         compatible     linux/arm64       native     1\ngo         repair         linux/arm64       native     1\nmaven      compatible     linux/arm64       native     1\nmaven      repair         linux/arm64       native     1\nnpm        compatible     linux/ppc64le     emulated   1\nnpm        repair         linux/ppc64le     emulated   1\nnpm        unrepairable   linux/ppc64le     emulated   1\npy         compatible     linux/ppc64le     emulated   1\npy         repair         linux/ppc64le     emulated   1\npy         unrepairable   linux/ppc64le     emulated   1"
+    },
+    {
+      "name": "pytest",
+      "exit_code": 0,
+      "duration_seconds": 414.63751670000056,
+      "output_tail": "......................                                                   [ 25%]\ntests\\test_conan_gaps.py .................                               [ 28%]\ntests\\test_dispatch_probe.py .............                               [ 31%]\ntests\\test_go_cases.py ......................................            [ 39%]\ntests\\test_go_gaps.py ............                                       [ 41%]\ntests\\test_golden_cases.py ............................................. [ 50%]\n..................................                                       [ 57%]\ntests\\test_maven_cases.py .............................................. [ 67%]\n....................                                                     [ 71%]\ntests\\test_maven_gaps.py ......................                          [ 76%]\ntests\\test_npm_cases.py ........................                         [ 81%]\ntests\\test_npm_gaps.py ..............                                    [ 83%]\ntests\\test_probe_ai.py ................                                  [ 87%]\ntests\\test_probe_cpu.py ...............                                  [ 90%]\ntests\\test_probe_hosting.py ....                                         [ 91%]\ntests\\test_probe_throughput.py ........                                  [ 92%]\ntests\\test_probe_toolchains.py .......................                   [ 97%]\ntests\\test_s7_timing.py ............                                     [100%]\n\n======================= 485 passed in 411.58s (0:06:51) ======================="
+    },
+    {
+      "name": "cleanup",
+      "exit_code": 0,
+      "duration_seconds": 2.741076599995722,
+      "output_tail": ""
+    }
+  ]
+}
