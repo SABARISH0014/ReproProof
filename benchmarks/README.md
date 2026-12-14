@@ -68,3 +68,28 @@ Use npm's CPU name `ppc64` for the Linux ppc64le target. Package files accept on
 Independent optional-dependency requests use four workers by default (`--workers`, maximum eight) with at least 0.1 seconds between request starts (`--delay`). Progress goes to stderr. Stdout contains the JSON report.
 
 `gap-direct` means the package's own metadata excludes the target. `gap-native` means its platform-restricted optional packages exclude the target. The report lists those optional package names for native candidates. The finder reports unreadable metadata under `errors` and excludes unknown outcomes from confirmed gaps. Exact dependency versions, dist-tags, and common stable semver ranges are supported. Unsupported specifications are reported as unknown. Use these results to select cases for runtime verification.
+
+## Rust compiler version gaps
+
+Run the Cargo gap finder from the repository root.
+
+```powershell
+python scripts/find_cargo_gaps.py --rustc 1.85 clap time serde
+python scripts/find_cargo_gaps.py --packages-file .\crates.txt --max-versions 10 --delay 2
+```
+
+The package file accepts one crate name per line and `#` comments. With no
+names, the finder scans its built-in list. Without `--rustc`, it uses the Rust
+toolchain Dockerfile's pinned image version. The finder reads crates.io version
+metadata using sequential GET requests at least one second apart. It skips
+yanked and prerelease versions unless `--include-yanked` or
+`--include-prereleases` is set.
+
+Stdout contains one compact JSON report and stderr shows per-crate progress.
+A candidate has a latest release that requires a newer compiler and an older
+release whose declared minimum Rust version fits the toolchain. Releases
+without a declared minimum are flagged in `unknown_msrv` and excluded from
+`versions_in_gap`. `never_available` means the scan found no confirmed
+compatible release within the checked window after finding a gap in the latest
+release. The scanner uses published metadata and does not download or build
+crates.

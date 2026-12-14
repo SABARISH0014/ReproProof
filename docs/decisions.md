@@ -99,6 +99,14 @@ replays recorded progress before streaming new events. Client-address reporting
 prefers CF-Connecting-IP, then the first X-Forwarded-For address, then the peer.
 The integration tests allow only IPv4 loopback through pytest-socket.
 
+## Cargo gap discovery
+
+Fetch crates.io version pages sequentially, with at least one second between
+requests. Stop after the newest release if its declared MSRV is compatible or
+unknown. For a known gap, continue until the first confirmed compatible
+release or the version limit. Unknown MSRVs are excluded from the confirmed
+gap list and reported by crate.
+
 ## Throughput measurement (2026-12-13)
 
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.
