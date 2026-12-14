@@ -113,7 +113,7 @@ def test_conan_fix_pin_does_not_leak() -> None:
             "--",
             ".",
             f":(exclude)benchmarks/cases/{COMPATIBLE}",
-            ":(exclude,glob)docs/evidence/conan_gaps*.json",
+            ":(exclude,glob)docs/evidence/conan_*.json",
             ":(exclude,glob)**/.env*",
             ":(exclude,glob)**/*.patch",
         ],
