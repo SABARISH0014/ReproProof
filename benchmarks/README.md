@@ -150,3 +150,26 @@ a `go 1.22` line with an optional patch component, and a single chi
 `InvalidManifest`. It builds a temporary copy through the public Go
 module proxy, with fresh caches and Go's default checksum database, and
 checks the response body from an in-process HTTP request.
+
+## Maven Java runtime gaps
+
+Run the Maven gap finder from the repository root.
+
+```powershell
+python scripts/find_maven_gaps.py --java 11 org.springframework:spring-core ch.qos.logback:logback-classic
+python scripts/find_maven_gaps.py --packages-file .\maven-packages.txt --max-versions 20 --workers 2
+```
+
+Supply `groupId:artifactId` coordinates on the command line or one per line
+in a package file, which accepts `#` comments. With no coordinates, the finder
+uses its built-in list. The default Java major comes from the Maven toolchain
+image, with Java 21 as a fallback. The finder uses four workers by default
+and spaces their requests to Maven Central by 0.2 seconds. It skips
+prereleases unless `--include-prereleases` is set.
+
+The finder checks the maximum class major in the first 30 eligible class
+entries of each main JAR, capped at 20 MiB. It excludes descriptors and
+multi-release overlays. The result measures sampled bytecode compatibility.
+Unreadable JARs and JARs without eligible classes yield `unknown`.
+`never_available` means the checked versions all exceeded the Java target.
+An older compatible release may lie outside the version window.
