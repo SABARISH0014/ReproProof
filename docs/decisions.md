@@ -121,6 +121,23 @@ requests. Classify a release using the higher of the go directive and the
 suggested toolchain. Stop at the first compatible release and report an
 incomplete scan as unknown when proxy metadata cannot be read.
 
+## Native Linux arm64 Go cases
+
+Chi on Go 1.22.12 isolates a toolchain-version gap with a single direct
+dependency and an in-process router check. The projects omit go.sum so the
+oracle can generate verified checksums with `-mod=mod` and reach the version
+check without a missing-checksum error. The `never_available` results for
+`golang.org/x/net` and `google.golang.org/grpc` each covered 30 versions. Both
+results were artifacts of the 30-release window, so neither module is a
+trustworthy unrepairable control.
+
+The Go oracle requires LF in go.mod. The verifier disables Git's automatic
+line-ending conversion when applying patches so Windows preserves those bytes.
+
+With `--cap-drop=ALL`, the container cannot remove files from read-only
+Go module cache directories. The oracle sets `-modcacherw` and makes cleanup
+tolerant so it preserves the build or app result.
+
 ## Throughput measurement (2026-12-13)
 
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.

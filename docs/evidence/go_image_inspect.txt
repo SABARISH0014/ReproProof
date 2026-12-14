@@ -1,0 +1,151 @@
+﻿Name:      docker.io/library/golang:1.22.12-bookworm
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:3d699e4d15d0f8f13c9195c0632a16702b8cbdece2955af1c23b37ae5d55a253
+           
+Manifests: 
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:1f298b0c9fecdf504389a0329236f948cc04a566a2bb32337207cbaaa2f8177c
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+  Annotations: 
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-04T19:32:13Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: amd64
+    org.opencontainers.image.base.digest:     sha256:107b7c021186efe3ed164cfea1c3d06c8ed6b8ce4582f691ff74a2dc4901a562
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:48e18ce7bba103031fda4c8d78b6c5bdf51ce625e7269a4ffc6062f23001462c
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: amd64
+    vnd.docker.reference.digest:              sha256:1f298b0c9fecdf504389a0329236f948cc04a566a2bb32337207cbaaa2f8177c
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:d5847dc287a249b3e051cbcf6af2a381d427bceae80fc12c7f6748b283f96fce
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm/v7
+  Annotations: 
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: arm32v7
+    org.opencontainers.image.base.digest:     sha256:fc14b2cfc73a95da7f6cd7f7fa3d13f176c1202d748012034e8bad9450a9af82
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-05T00:39:19Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:cb70de408c399074958243be201d1ac3e628434abaa481bd3c757973bc11be87
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: arm32v7
+    vnd.docker.reference.digest:              sha256:d5847dc287a249b3e051cbcf6af2a381d427bceae80fc12c7f6748b283f96fce
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:949a23396a9cbb2dedef036fc159d72b58a239ddc0c04fae2df73b8087949938
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64/v8
+  Annotations: 
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: arm64v8
+    org.opencontainers.image.base.digest:     sha256:1ced57858e5e83fd864357355b381229ec8c66606025e0f0dade4ea17650e84a
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-05T02:04:47Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:51935668929c2c8ed7473a7db944272862585e6a05f82a2a824ff86794780bfd
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: arm64v8
+    vnd.docker.reference.digest:              sha256:949a23396a9cbb2dedef036fc159d72b58a239ddc0c04fae2df73b8087949938
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:3df5991252b3900219aaf1c99407df8ff40bd20e379aca4c9535206e4db968b0
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/386
+  Annotations: 
+    org.opencontainers.image.base.digest:     sha256:d1e072586740069d1b5e9086fdcd828de918bfb913d5055e1aaa194f62dcc265
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-04T19:31:53Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: i386
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:8dcd517c439ad32bd433c1b351defeee3f4eca1d7593d74195aa937afec1d333
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: i386
+    vnd.docker.reference.digest:              sha256:3df5991252b3900219aaf1c99407df8ff40bd20e379aca4c9535206e4db968b0
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:a26e1034153e9b498ab47d688797e978a8772ce42edb7beadf392e0345274e69
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/mips64le
+  Annotations: 
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: mips64le
+    org.opencontainers.image.base.digest:     sha256:94f144c06be7776b5d877d4a1a428b7d56a99516276577f02ef347ecfbcabeee
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-05T08:16:11Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:89966e6720c8ffcacfc2346b4ec70e6f72c7f5f246e0eb68fde66e58d4730cc7
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: mips64le
+    vnd.docker.reference.digest:              sha256:a26e1034153e9b498ab47d688797e978a8772ce42edb7beadf392e0345274e69
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:0bb28367ddd6549327c02efd9f44dbca458673e627b4a3b002841b03edb9ef7f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/ppc64le
+  Annotations: 
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: ppc64le
+    org.opencontainers.image.base.digest:     sha256:ffa9908a4c08d7d090e6f5aa221f2997365592599656590e9ce382df411488d0
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+    org.opencontainers.image.created:         2025-02-04T22:36:16Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:b7b3a2758db9fd1f4888da791e811deb43185f8566d6c6b2cf4d44900116d784
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: ppc64le
+    vnd.docker.reference.digest:              sha256:0bb28367ddd6549327c02efd9f44dbca458673e627b4a3b002841b03edb9ef7f
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:c26ce9bcc78f99abee001fb57b79642b21511cd512259c1bf88b5b1364546fac
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/s390x
+  Annotations: 
+    org.opencontainers.image.created:         2025-02-05T03:45:51Z
+    org.opencontainers.image.revision:        9a51d2eb6fa7d5804857586aff248405f19b1e34
+    org.opencontainers.image.source:          https://github.com/docker-library/golang.git#9a51d2eb6fa7d5804857586aff248405f19b1e34:1.22/bookworm
+    org.opencontainers.image.url:             https://hub.docker.com/_/golang
+    org.opencontainers.image.version:         1.22.12-bookworm
+    com.docker.official-images.bashbrew.arch: s390x
+    org.opencontainers.image.base.digest:     sha256:5261ec0a644e8aaf0410d07b3f6775921eb9dfd59122eb9155529fc4dd8e12d0
+    org.opencontainers.image.base.name:       buildpack-deps:bookworm-scm
+               
+  Name:        docker.io/library/golang:1.22.12-bookworm@sha256:fe970f9c0dc3b38150872dfb682361992acb458f1a3dfc7f496b8e269a276656
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: s390x
+    vnd.docker.reference.digest:              sha256:c26ce9bcc78f99abee001fb57b79642b21511cd512259c1bf88b5b1364546fac
+    vnd.docker.reference.type:                attestation-manifest

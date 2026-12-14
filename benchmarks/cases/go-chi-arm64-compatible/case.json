@@ -1,0 +1,37 @@
+{
+  "id": "go-chi-arm64-compatible",
+  "ecosystem": "go",
+  "outcome_class": "compatible",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "go 1.22.12",
+    "label": "linux/arm64",
+    "image": "golang:1.22.12-bookworm"
+  },
+  "failure_description": "The declared chi release supports the Go 1.22.12 toolchain.",
+  "expected_failure_class": null,
+  "allowed_edits": [],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.sh"
+    ],
+    "command": [
+      "/bin/sh",
+      "{oracle}/oracle.sh"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "52a869d9bfbc408129ea898db53e785ccf44a3de6371429010e5cd46b26a8ce9",
+    "oracle_sha256": {
+      "oracle.sh": "f6684bb3f272093e0c4de723edd558579181ffe347eb50f60e5bd1676e3098bc"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:949a23396a9cbb2dedef036fc159d72b58a239ddc0c04fae2df73b8087949938"
+  },
+  "synthetic": true,
+  "notes": "Synthetic chi router fixture. Native arm64 hosts the test of Go toolchain compatibility.",
+  "negative_patch": null
+}

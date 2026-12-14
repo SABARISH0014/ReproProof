@@ -10,5 +10,9 @@
   "cargo-tokio-arm64-repair": {
     "cargo-tokio-arm64-repair.patch": "f5890fb91bf09db9cc6414c2ba0c0d3975fcb87d52d94b8ef7ee8561a01cd083",
     "cargo-tokio-arm64-repair-negative.patch": "f190cf6f1897ca424f1fceb65dd8af94a14b7ca0733be5e46f29edcea88db2d3"
+  },
+  "go-chi-arm64-repair": {
+    "go-chi-arm64-repair.patch": "9620aa492a5a7440e9092051014044137fbb0d08ec777d30e9a3670c0258f338",
+    "go-chi-arm64-repair-negative.patch": "b5d022bd7ab9ba20a99e7d7bd60dab119e0970d479acc061c1d4812adc272328"
   }
 }
