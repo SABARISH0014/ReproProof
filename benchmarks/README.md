@@ -173,3 +173,18 @@ multi-release overlays. The result measures sampled bytecode compatibility.
 Unreadable JARs and JARs without eligible classes yield `unknown`.
 `never_available` means the checked versions all exceeded the Java target.
 An older compatible release may lie outside the version window.
+
+### Maven cases on native Linux arm64
+
+`maven-logback-arm64-repair` and `maven-logback-arm64-compatible` exercise a
+Java bytecode compatibility gap on JDK 8. Both pin the arm64 platform
+manifest for `maven:3.9.16-eclipse-temurin-8-noble` from the
+[image inspection evidence](../docs/evidence/maven_image_inspect.txt).
+The [toolchain version capture](../docs/evidence/maven_toolchain_version.txt)
+records Maven 3.9.16 and Temurin JDK 8u504 on arm64.
+
+The shell oracle accepts only the fixed POM lines and one numeric Logback
+version property. Extra dependencies, repositories, properties, or plugin
+changes trigger `InvalidManifest`. It builds a temporary copy with a fresh
+local repository and empty Maven settings, then checks the Java program's
+stdout.

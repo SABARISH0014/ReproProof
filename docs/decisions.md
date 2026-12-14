@@ -145,6 +145,16 @@ each main JAR, with a 20 MiB download cap. Stop at the first compatible
 release. An unreadable or classless JAR makes the scan unknown, and
 `never_available` applies only to the examined version window.
 
+## Native Linux arm64 Maven cases
+
+Logback on JDK 8 exercises a Java 11 bytecode gap through direct references
+in the fixture. The POM allowlist keeps the numeric Logback property as the
+only variable line and pins the resources, compiler, and dependency plugins.
+A fresh local repository per oracle invocation means each run downloads its
+plugins. There is no unrepairable Maven control yet.
+The oracle matches network diagnostics from real Maven 3.9 output and limits
+`JavaVersionTooOld` to javac's wrong-class-version diagnostic.
+
 ## Throughput measurement (2026-12-13)
 
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.

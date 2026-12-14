@@ -1,0 +1,5 @@
+﻿Apache Maven 3.9.16 (2bdd9fddda4b155ebf8000e807eb73fd829a51d5)
+Maven home: /usr/share/maven
+Java version: 1.8.0_504, vendor: Temurin, runtime: /opt/java/openjdk/jre
+Default locale: en_US, platform encoding: UTF-8
+OS name: "linux", version: "6.18.33.2-microsoft-standard-wsl2", arch: "aarch64", family: "unix"

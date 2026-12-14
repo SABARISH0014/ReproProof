@@ -14,5 +14,9 @@
   "go-chi-arm64-repair": {
     "go-chi-arm64-repair.patch": "9620aa492a5a7440e9092051014044137fbb0d08ec777d30e9a3670c0258f338",
     "go-chi-arm64-repair-negative.patch": "b5d022bd7ab9ba20a99e7d7bd60dab119e0970d479acc061c1d4812adc272328"
+  },
+  "maven-logback-arm64-repair": {
+    "maven-logback-arm64-repair.patch": "4309cf94c183b9a8661b80100eb6939c01bb9134b1ca36ffe95b5beebadcabc6",
+    "maven-logback-arm64-repair-negative.patch": "5f0c1a82359136c254b3722b48b7f4d0b0c6404e7c52f07ab67e491f69753d88"
   }
 }

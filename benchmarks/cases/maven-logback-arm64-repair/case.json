@@ -1,0 +1,39 @@
+{
+  "id": "maven-logback-arm64-repair",
+  "ecosystem": "maven",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "java 8 (maven 3.9.16)",
+    "label": "linux/arm64",
+    "image": "maven:3.9.16-eclipse-temurin-8-noble"
+  },
+  "failure_description": "JDK 8 cannot compile against the declared Logback release because its classes use Java 11 bytecode.",
+  "expected_failure_class": "JavaVersionTooOld",
+  "allowed_edits": [
+    "pom.xml"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.sh"
+    ],
+    "command": [
+      "/bin/sh",
+      "{oracle}/oracle.sh"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "34fc8d9519f8aa8bdf1c26306816d0f9f4caded2c1162d6f48e37713c63a6fed",
+    "oracle_sha256": {
+      "oracle.sh": "83e89f2a8f75a47c9f2687de60c582918bf7601175266a97f58eea7acf48d3d9"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:fb202aee3d84117bc9b1db9047f3f37c4a88a9c7da119de7f7b551de4f3b146c"
+  },
+  "synthetic": true,
+  "notes": "Synthetic Logback fixture exercising Java bytecode compatibility on native Linux arm64.",
+  "negative_patch": "maven-logback-arm64-repair-negative.patch"
+}
