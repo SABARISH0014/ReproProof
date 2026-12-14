@@ -12,6 +12,10 @@ python scripts/bootstrap.py
 
 Activate the environment on Linux or macOS with `source .venv/bin/activate`, or on Windows PowerShell with `& .\.venv\Scripts\Activate.ps1`.
 
+Use `python scripts/bootstrap.py --locked` to install the CI dependency lock
+with hash verification and install the editable project without dependency
+resolution or build isolation.
+
 If a virtual environment is already active, install directly with `python -m pip install -e ".[dev]"`.
 
 ### Regenerate the CI dependency lock

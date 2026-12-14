@@ -232,3 +232,23 @@ Because recipe revisions are unpinned and `conan install` resolves the
 latest revision, verification applies only to the revisions the live run
 will record in `docs/evidence/conan_recipe_revisions.json`, and the cases
 must be re-verified if ConanCenter republishes the recipe.
+
+## S8 scaffold gate
+
+Run these commands from the repository root.
+
+```powershell
+python scripts/check_golden_cases.py
+python scripts/verify_clean_clone.py --output clean-clone-report.json
+```
+
+The first command checks case metadata, hashes, patch isolation, and coverage
+offline. Its table goes to stderr and JSON goes to stdout unless `--output`
+is provided. `--host-arch` selects the architecture counted as native.
+
+The second command clones the tip of `main` from `origin`, runs the
+hash-locked bootstrap, and checks the clone with its own virtual environment.
+Use `--source`, `--branch`, or `--ref` to select a different checkout. The
+report captures step timings and results, and the clone is removed after the
+run. A successful gate establishes scaffold conformance without executing
+case oracles.

@@ -45,6 +45,7 @@ jobs:
       - run: python -m ruff check .
       - run: python -m mypy src tests scripts fixtures
       - run: python -m pytest
+      - run: python scripts/check_golden_cases.py
       - run: reproproof --version
       - run: reproproof doctor
       - run: reproproof detect --output env.json
