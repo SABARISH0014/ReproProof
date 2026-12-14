@@ -194,3 +194,14 @@ and projects evaluation hours from per-ecosystem oracle medians and
 synthetic Gemini call latency. The estimates include observed container
 setup and dependency downloads, assume ideal worker scaling, and are
 machine-specific. Emulation factors require matched cases and run labels.
+
+## S8 scaffold gate
+
+CI checks golden case pins, patch isolation, and coverage after pytest on
+all three host platforms. The clean-clone check uses the same hash-locked
+dependencies and runs lint, typing, conformance, and tests in the clone's
+virtual environment. The gate checks the scaffold without executing oracles
+or authenticating private patch contents.
+
+The Python compatible control keeps its wheel provenance in the wheel-gap
+evidence and uses the empty dependency artifact list required by the gate.
