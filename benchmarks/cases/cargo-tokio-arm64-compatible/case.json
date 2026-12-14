@@ -1,0 +1,37 @@
+{
+  "id": "cargo-tokio-arm64-compatible",
+  "ecosystem": "rust",
+  "outcome_class": "compatible",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "rust 1.80.1",
+    "label": "linux/arm64",
+    "image": "rust:1.80.1-slim-bookworm"
+  },
+  "failure_description": "The declared Tokio release is compatible with the Rust 1.80.1 toolchain.",
+  "expected_failure_class": null,
+  "allowed_edits": [],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.sh"
+    ],
+    "command": [
+      "/bin/sh",
+      "{oracle}/oracle.sh"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "61b6484a0a723618d8b51d20c85def28840e76b500d691c8d1c02eaff71049a2",
+    "oracle_sha256": {
+      "oracle.sh": "e53d5e2de2389f6ca6a4729841e1301d4baa9c62dc3b45572b0f2b2acfcac632"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:4ba626250746ad4489534889583f3610f9c975c35533b811df67cc134243c780"
+  },
+  "synthetic": true,
+  "notes": "Synthetic Tokio current-thread runtime fixture for native Linux arm64.",
+  "negative_patch": null
+}

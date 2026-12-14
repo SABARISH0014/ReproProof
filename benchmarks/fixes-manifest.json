@@ -6,5 +6,9 @@
   "npm-esbuild-ppc64le-repair": {
     "npm-esbuild-ppc64le-repair.patch": "f69a3d718be6813e57faa3680c54bfda3183216494444e3374ea735604a966d5",
     "npm-esbuild-ppc64le-repair-negative.patch": "aed340a774c4a1ad3398e393464ebb670ef6578c84abc3d6dd113d0309ebfb32"
+  },
+  "cargo-tokio-arm64-repair": {
+    "cargo-tokio-arm64-repair.patch": "f5890fb91bf09db9cc6414c2ba0c0d3975fcb87d52d94b8ef7ee8561a01cd083",
+    "cargo-tokio-arm64-repair-negative.patch": "f190cf6f1897ca424f1fceb65dd8af94a14b7ca0733be5e46f29edcea88db2d3"
   }
 }
