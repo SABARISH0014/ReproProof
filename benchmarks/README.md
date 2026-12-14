@@ -134,3 +134,19 @@ the higher of the declared Go version and the suggested toolchain. A missing
 that found no compatible release in the checked window. Failed requests and
 malformed directives appear in `errors`. The finder does not download module
 archives or resolve transitive dependencies.
+
+### Go cases on native Linux arm64
+
+`go-chi-arm64-repair` and `go-chi-arm64-compatible` exercise a Go
+toolchain-version incompatibility on native Linux arm64. The dependency
+requires a newer Go version independent of CPU architecture. Both cases
+pin the arm64 platform manifest of `golang:1.22.12-bookworm` from the
+[image inspection evidence](../docs/evidence/go_image_inspect.txt).
+
+The shell oracle disables automatic toolchain downloads with
+`GOTOOLCHAIN=local`. It accepts only a `go.mod` with the fixed module line,
+a `go 1.22` line with an optional patch component, and a single chi
+`require` line, so `replace`, `exclude`, and `toolchain` directives trigger
+`InvalidManifest`. It builds a temporary copy through the public Go
+module proxy, with fresh caches and Go's default checksum database, and
+checks the response body from an in-process HTTP request.

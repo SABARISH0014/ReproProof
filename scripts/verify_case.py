@@ -296,7 +296,8 @@ def apply_patch(
     allowed: list[str],
     original: dict[str, tuple[str, int]],
 ) -> None:
-    command = ["git", "apply", "--whitespace=nowarn"]
+    # Fixture bytes must be independent of the host Git line-ending preference.
+    command = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn"]
     stats = subprocess.run(
         [*command, "--numstat", "-z"],
         cwd=project,
