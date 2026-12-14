@@ -188,3 +188,26 @@ version property. Extra dependencies, repositories, properties, or plugin
 changes trigger `InvalidManifest`. It builds a temporary copy with a fresh
 local repository and empty Maven settings, then checks the Java program's
 stdout.
+
+## Conan profile gaps
+
+Run the Conan gap finder from the repository root.
+
+```powershell
+python scripts/find_conan_gaps.py glaze ctre
+python scripts/find_conan_gaps.py --packages-file .\conan-packages.txt --max-versions 20 --timeout 1800
+```
+
+Package files accept one name per line and `#` comments. With no names, the
+finder scans its built-in list. It starts one Linux arm64 container and
+uses a fixed GCC 14 profile with GNU C++17 for both host and build contexts.
+The default image is `python:3.12.16-slim`. The probe installs the hash-pinned
+Conan tools and keeps one Conan cache for the run.
+
+`conan install --build=never` exposes the recipe's invalid-package result,
+which `conan graph info` missed in the probe. The finder checks acceptance
+and binary availability under that profile. A successful install does not
+establish source compilation or runtime behavior. A missing binary or failed
+lookup interrupts the scan for that package. `never_available` applies only
+to the checked version window. Progress goes to stderr and the JSON report
+goes to stdout.
