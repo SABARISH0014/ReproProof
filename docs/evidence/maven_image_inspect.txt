@@ -1,0 +1,67 @@
+﻿Name:      docker.io/library/maven:3.9.16-eclipse-temurin-8-noble
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:0f402712b7a469189cfea5ec69cdcadcb32b22aaf1ea62777ab925c3d8470175
+           
+Manifests: 
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:8a2f749ab1b784020a0cb5917dd4bfeacda6bfe8f0a3d9251401ea01f545a3e2
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+  Annotations: 
+    org.opencontainers.image.url:             https://hub.docker.com/_/maven
+    org.opencontainers.image.version:         3.9.16-eclipse-temurin-8-noble
+    com.docker.official-images.bashbrew.arch: amd64
+    org.opencontainers.image.base.digest:     sha256:9c5eea3f308e841ca3086e1ec4d029db2701fe01bf2e5ed07ab07c3e968214c7
+    org.opencontainers.image.base.name:       eclipse-temurin:8-jdk-noble
+    org.opencontainers.image.created:         2026-09-26T00:21:40Z
+    org.opencontainers.image.revision:        1efa2614402e9645749d6e235c93ada60762b267
+    org.opencontainers.image.source:          https://github.com/carlossg/docker-maven.git#1efa2614402e9645749d6e235c93ada60762b267:eclipse-temurin-8-noble
+               
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:47bcac965e0d72fab8dab707a2c927a5472d84e844e8c2f9c5633bfb02c70edc
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: amd64
+    vnd.docker.reference.digest:              sha256:8a2f749ab1b784020a0cb5917dd4bfeacda6bfe8f0a3d9251401ea01f545a3e2
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:fb202aee3d84117bc9b1db9047f3f37c4a88a9c7da119de7f7b551de4f3b146c
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64/v8
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: arm64v8
+    org.opencontainers.image.base.digest:     sha256:1ad65a1d44ad9aa5ae548473901ec2a38ab3100cffdfbcc181e84b93c79e4bab
+    org.opencontainers.image.base.name:       eclipse-temurin:8-jdk-noble
+    org.opencontainers.image.created:         2026-09-26T00:17:26Z
+    org.opencontainers.image.revision:        1efa2614402e9645749d6e235c93ada60762b267
+    org.opencontainers.image.source:          https://github.com/carlossg/docker-maven.git#1efa2614402e9645749d6e235c93ada60762b267:eclipse-temurin-8-noble
+    org.opencontainers.image.url:             https://hub.docker.com/_/maven
+    org.opencontainers.image.version:         3.9.16-eclipse-temurin-8-noble
+               
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:8c52717e284e60b413e1566508883e7ecf21da77f044979e285fe4929b3bcc32
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest:              sha256:fb202aee3d84117bc9b1db9047f3f37c4a88a9c7da119de7f7b551de4f3b146c
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: arm64v8
+               
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:24845ac3243a5a9723a438aa8ce4837ca1ec8e4cfdbf0037db04c1dbaa28606f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/ppc64le
+  Annotations: 
+    org.opencontainers.image.base.name:       eclipse-temurin:8-jdk-noble
+    org.opencontainers.image.created:         2026-09-26T06:21:12Z
+    org.opencontainers.image.revision:        1efa2614402e9645749d6e235c93ada60762b267
+    org.opencontainers.image.source:          https://github.com/carlossg/docker-maven.git#1efa2614402e9645749d6e235c93ada60762b267:eclipse-temurin-8-noble
+    org.opencontainers.image.url:             https://hub.docker.com/_/maven
+    org.opencontainers.image.version:         3.9.16-eclipse-temurin-8-noble
+    com.docker.official-images.bashbrew.arch: ppc64le
+    org.opencontainers.image.base.digest:     sha256:954e524111d150df338ec776bd1acfb24818c92a43dcbc07990b34aa9f5ffb7a
+               
+  Name:        docker.io/library/maven:3.9.16-eclipse-temurin-8-noble@sha256:ed8fe2a86ad227421bdb774006ec551b3e6c3b237526d83e35f73ca335f5a6cb
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: ppc64le
+    vnd.docker.reference.digest:              sha256:24845ac3243a5a9723a438aa8ce4837ca1ec8e4cfdbf0037db04c1dbaa28606f
