@@ -186,3 +186,11 @@ must be re-verified if ConanCenter republishes the recipe.
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.
 
 These numbers are a lower bound because the task is synthetic. The plan's ceilings equal 5 calls and 12,000 tokens per job on average. Decisions: RADRS-A and RADRS-H enforce a per-job budget (average targets 5 calls and 12,000 tokens, hard cap 8 calls or 30,000 tokens, over-budget jobs count as failed); Groq is failover only and runs at about 8 RPM; re-project with real runs on the six verified cases after the first RADRS-A implementation.
+
+## S7 timing projection
+
+`scripts/summarize_s7_timing.py` summarizes passed verification evidence
+and projects evaluation hours from per-ecosystem oracle medians and
+synthetic Gemini call latency. The estimates include observed container
+setup and dependency downloads, assume ideal worker scaling, and are
+machine-specific. Emulation factors require matched cases and run labels.

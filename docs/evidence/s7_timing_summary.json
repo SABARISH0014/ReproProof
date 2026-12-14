@@ -1,0 +1,315 @@
+{
+  "host_arch": "arm64",
+  "cases": [
+    {
+      "case_id": "py-orjson-ppc64le-compatible",
+      "ecosystem": "py",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 42.665729999999996,
+      "baseline_max_seconds": 43.16468,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "py-orjson-ppc64le-repair",
+      "ecosystem": "py",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 39.945495,
+      "baseline_max_seconds": 43.66229,
+      "fix_median_seconds": 46.61968,
+      "fix_max_seconds": 47.37911,
+      "negative_seconds": 41.54536,
+      "runs": 5
+    },
+    {
+      "case_id": "py-pyyaml-ppc64le-unrepairable",
+      "ecosystem": "py",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 38.585764999999995,
+      "baseline_max_seconds": 39.5745,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "npm-esbuild-ppc64le-compatible",
+      "ecosystem": "npm",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 19.001849999999997,
+      "baseline_max_seconds": 19.10318,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "npm-esbuild-ppc64le-repair",
+      "ecosystem": "npm",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 15.91577,
+      "baseline_max_seconds": 16.97439,
+      "fix_median_seconds": 18.728234999999998,
+      "fix_max_seconds": 18.93659,
+      "negative_seconds": 15.90036,
+      "runs": 5
+    },
+    {
+      "case_id": "npm-lightningcss-ppc64le-unrepairable",
+      "ecosystem": "npm",
+      "platform": "linux/ppc64le",
+      "execution": "emulated",
+      "baseline_median_seconds": 27.281025,
+      "baseline_max_seconds": 27.43186,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "cargo-tokio-arm64-compatible",
+      "ecosystem": "cargo",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 12.204735000000001,
+      "baseline_max_seconds": 16.3103,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "cargo-tokio-arm64-repair",
+      "ecosystem": "cargo",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 10.201329999999999,
+      "baseline_max_seconds": 10.58926,
+      "fix_median_seconds": 10.513565,
+      "fix_max_seconds": 11.015,
+      "negative_seconds": 6.24564,
+      "runs": 5
+    },
+    {
+      "case_id": "go-chi-arm64-compatible",
+      "ecosystem": "go",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 53.07125,
+      "baseline_max_seconds": 57.15029,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "go-chi-arm64-repair",
+      "ecosystem": "go",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 9.959185,
+      "baseline_max_seconds": 12.20702,
+      "fix_median_seconds": 57.340925,
+      "fix_max_seconds": 57.8084,
+      "negative_seconds": 2.92322,
+      "runs": 5
+    },
+    {
+      "case_id": "maven-logback-arm64-compatible",
+      "ecosystem": "maven",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 49.173715,
+      "baseline_max_seconds": 51.02813,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "maven-logback-arm64-repair",
+      "ecosystem": "maven",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 23.08473,
+      "baseline_max_seconds": 24.13768,
+      "fix_median_seconds": 54.271825,
+      "fix_max_seconds": 58.52326,
+      "negative_seconds": 18.92193,
+      "runs": 5
+    },
+    {
+      "case_id": "conan-ut-arm64-compatible",
+      "ecosystem": "conan",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 26.879705,
+      "baseline_max_seconds": 27.16715,
+      "fix_median_seconds": null,
+      "fix_max_seconds": null,
+      "negative_seconds": null,
+      "runs": 2
+    },
+    {
+      "case_id": "conan-ut-arm64-repair",
+      "ecosystem": "conan",
+      "platform": "linux/arm64",
+      "execution": "native",
+      "baseline_median_seconds": 23.684530000000002,
+      "baseline_max_seconds": 26.35897,
+      "fix_median_seconds": 18.844450000000002,
+      "fix_max_seconds": 19.00718,
+      "negative_seconds": 17.84809,
+      "runs": 5
+    }
+  ],
+  "ecosystems": {
+    "py": {
+      "cases": 3,
+      "runs": 9,
+      "median_oracle_seconds": 42.16678,
+      "emulated_case_fraction": 1.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    },
+    "npm": {
+      "cases": 3,
+      "runs": 9,
+      "median_oracle_seconds": 18.90052,
+      "emulated_case_fraction": 1.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    },
+    "cargo": {
+      "cases": 2,
+      "runs": 7,
+      "median_oracle_seconds": 10.01213,
+      "emulated_case_fraction": 0.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    },
+    "go": {
+      "cases": 2,
+      "runs": 7,
+      "median_oracle_seconds": 48.99221,
+      "emulated_case_fraction": 0.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    },
+    "maven": {
+      "cases": 2,
+      "runs": 7,
+      "median_oracle_seconds": 47.3193,
+      "emulated_case_fraction": 0.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    },
+    "conan": {
+      "cases": 2,
+      "runs": 7,
+      "median_oracle_seconds": 21.01009,
+      "emulated_case_fraction": 0.0,
+      "emulation_factor": null,
+      "matched_run_labels": 0,
+      "emulation_note": "No matched native/emulated pair in the supplied evidence."
+    }
+  },
+  "emulation_note": "No matched native/emulated pair in the supplied evidence.",
+  "projection": {
+    "plan": {
+      "cases": 24,
+      "strategies": 3,
+      "repeats": 3,
+      "oracle_runs_per_job": 3,
+      "ai_calls_per_job": 5,
+      "ai_capable_fraction": 0.6666666666666666,
+      "workers": 3
+    },
+    "jobs": 216,
+    "ai_jobs": 144.0,
+    "ai_seconds_per_call": 1.141775,
+    "ai_seconds_per_job": 5.708875,
+    "ai_budget_guard": {
+      "average_calls_per_job": 5,
+      "average_tokens_per_job": 12000,
+      "hard_calls_per_job": 8,
+      "hard_tokens_per_job": 30000
+    },
+    "per_ecosystem": {
+      "py": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 126.50034000000001,
+        "ai_job_seconds": 132.209215,
+        "mean_job_seconds": 130.30625666666668
+      },
+      "npm": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 56.70156,
+        "ai_job_seconds": 62.410435,
+        "mean_job_seconds": 60.50747666666667
+      },
+      "cargo": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 30.036390000000004,
+        "ai_job_seconds": 35.745265,
+        "mean_job_seconds": 33.84230666666667
+      },
+      "go": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 146.97663,
+        "ai_job_seconds": 152.685505,
+        "mean_job_seconds": 150.78254666666666
+      },
+      "maven": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 141.9579,
+        "ai_job_seconds": 147.666775,
+        "mean_job_seconds": 145.76381666666666
+      },
+      "conan": {
+        "job_fraction": 0.16666666666666666,
+        "jobs": 36.0,
+        "non_ai_job_seconds": 63.03027,
+        "ai_job_seconds": 68.73914500000001,
+        "mean_job_seconds": 66.83618666666666
+      }
+    },
+    "sequential_hours": 5.8803859,
+    "parallel_hours": 1.9601286333333334,
+    "hours_by_workers": {
+      "1": 5.8803859,
+      "2": 2.94019295,
+      "3": 1.9601286333333334,
+      "5": 1.17607718
+    },
+    "emulated_jobs_percent": 33.333333333333336,
+    "ai_latency_source": "gemini_evidence"
+  },
+  "assumptions_and_limits": [
+    "Durations include container start and fresh tool or dependency downloads for Conan, Maven, and Go.",
+    "Emulated timings represent the worst-case execution mode in the plan.",
+    "No matched native/emulated pair in the supplied evidence.",
+    "AI latency uses synthetic tool loops or the supplied fallback and excludes provider throttling.",
+    "Timings are machine-specific. Parallel hours assume ideal scaling without contention.",
+    "Job shares use relative ecosystem weights, with equal shares across measured ecosystems by default.",
+    "Within each ecosystem, emulated job share follows the proportion of measured cases marked emulated.",
+    "Repeated records for the same case and target are pooled. Multiple negative runs are summarized by their median."
+  ]
+}
