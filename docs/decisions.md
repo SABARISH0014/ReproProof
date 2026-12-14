@@ -163,6 +163,24 @@ aarch64 profile checks acceptance without compiling source. Missing binaries
 and infrastructure errors interrupt a package's scan without establishing a
 version gap, and `never_available` is limited to the checked window.
 
+## Native Linux arm64 Conan cases
+
+The Boost.Ext UT cases measure resolution under the GNU C++17 profile
+corresponding to S4's GCC 14.4.0 image. S4 covers the actual CMake and GCC
+build. The verifier pins a registry image, and the stock GCC image lacks
+`ensurepip`, so the cases use `python:3.12.16-slim` to create a fresh venv
+with hash-pinned Conan and CMake wheels on every run. This isolates setup
+and costs about a minute per run. LF checkout keeps the S4 requirements
+file and both oracle copies byte-identical on Windows and Linux.
+
+The `conanfile.txt` allowlist limits repairs to the dependency pin and
+keeps the generators fixed. There is no unrepairable Conan control yet.
+
+Because recipe revisions are unpinned and `conan install` resolves the
+latest revision, verification applies only to the revisions the live run
+will record in `docs/evidence/conan_recipe_revisions.json`, and the cases
+must be re-verified if ConanCenter republishes the recipe.
+
 ## Throughput measurement (2026-12-13)
 
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.

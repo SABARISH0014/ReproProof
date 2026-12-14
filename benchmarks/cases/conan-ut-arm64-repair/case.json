@@ -1,0 +1,43 @@
+{
+  "id": "conan-ut-arm64-repair",
+  "ecosystem": "cpp",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "conan 2.35.0 (gcc 14 profile)",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "Conan rejects the declared recipe because it requires C++20 and the profile selects GNU C++17.",
+  "expected_failure_class": "ConanInvalidPackage",
+  "allowed_edits": [
+    "conanfile.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.sh",
+      "gnu17.profile",
+      "requirements-tools.txt"
+    ],
+    "command": [
+      "/bin/sh",
+      "{oracle}/oracle.sh"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "99afab7dc8488b4708c7057a8229850ed75a67fa7a3bf892f5a898d061ba065b",
+    "oracle_sha256": {
+      "oracle.sh": "ba87ea49cd34a1a9332714025afdded00ec16493e6ae95bad4cf7adba47c3717",
+      "gnu17.profile": "76dc8d877496a4779fd8eb6b7168bf5f34d538e0f0512f4b4ca333561223d198",
+      "requirements-tools.txt": "a4519df624ebffe7d4662bbc3d10e06467cda1610bf3b11074a5ec55b847f103"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Resolution-only check under a fixed GCC 14 profile. No compiler is invoked.",
+  "negative_patch": "conan-ut-arm64-repair-negative.patch"
+}

@@ -211,3 +211,24 @@ establish source compilation or runtime behavior. A missing binary or failed
 lookup interrupts the scan for that package. `never_available` applies only
 to the checked version window. Progress goes to stderr and the JSON report
 goes to stdout.
+
+### Conan cases on native Linux arm64
+
+`conan-ut-arm64-repair` and `conan-ut-arm64-compatible` measure Conan
+resolution under the GNU C++17 profile for GCC 14.4.0 and Linux aarch64,
+which mirrors the S4 `gcc:14.4.0-trixie` image. The oracle invokes no compiler
+and builds no packages. S4 covers the CMake and GCC build.
+
+The cases use the pinned arm64 manifest of `python:3.12.16-slim` because
+the stock GCC image has no usable `ensurepip` for the required venv.
+The verifier requires a registry image pin. See the
+[image inspection evidence](../docs/evidence/python_slim_image_inspect.txt).
+
+The oracle accepts only the fixed `conanfile.txt` lines and one numeric
+Boost.Ext UT pin. Other directives trigger `InvalidManifest`. Successful
+resolution must generate both CMakeToolchain and CMakeDeps output.
+
+Because recipe revisions are unpinned and `conan install` resolves the
+latest revision, verification applies only to the revisions the live run
+will record in `docs/evidence/conan_recipe_revisions.json`, and the cases
+must be re-verified if ConanCenter republishes the recipe.
