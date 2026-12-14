@@ -1,0 +1,39 @@
+{
+  "id": "cargo-tokio-arm64-repair",
+  "ecosystem": "rust",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "rust 1.80.1",
+    "label": "linux/arm64",
+    "image": "rust:1.80.1-slim-bookworm"
+  },
+  "failure_description": "Cargo rejects the Tokio release during the build because it requires Rust 1.85 or newer.",
+  "expected_failure_class": "RustVersionTooOld",
+  "allowed_edits": [
+    "Cargo.toml"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.sh"
+    ],
+    "command": [
+      "/bin/sh",
+      "{oracle}/oracle.sh"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "699258f5158b30ed1583ed1f17769c18b59c350a7369fc1777c43463110600e3",
+    "oracle_sha256": {
+      "oracle.sh": "e53d5e2de2389f6ca6a4729841e1301d4baa9c62dc3b45572b0f2b2acfcac632"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:4ba626250746ad4489534889583f3610f9c975c35533b811df67cc134243c780"
+  },
+  "synthetic": true,
+  "notes": "Synthetic Tokio current-thread runtime fixture for native Linux arm64.",
+  "negative_patch": "cargo-tokio-arm64-repair-negative.patch"
+}

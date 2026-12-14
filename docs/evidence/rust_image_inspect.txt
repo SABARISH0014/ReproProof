@@ -1,0 +1,130 @@
+﻿Name:      docker.io/library/rust:1.80.1-slim-bookworm
+MediaType: application/vnd.oci.image.index.v1+json
+Digest:    sha256:907ff4b3ee7df57149ffee04f606e0a08b9b2ed3507f00a19cf3c9c0f74b7681
+           
+Manifests: 
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:a5ec1fc7928df7d24504ba8d0e7d9d096513736c5e1b6ac2eac686324a7419a7
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/amd64
+  Annotations: 
+    org.opencontainers.image.version:         1-slim-bookworm
+    com.docker.official-images.bashbrew.arch: amd64
+    org.opencontainers.image.base.digest:     sha256:903d3225acecaa272bbdd7273c6c312c2af8b73644058838d23a8c9e6e5c82cf
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2024-09-04T23:11:25Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:70c0f4a4e29a19fbc259b978e407d0198b3ac61100c49416558e718dd524198c
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: amd64
+    vnd.docker.reference.digest:              sha256:a5ec1fc7928df7d24504ba8d0e7d9d096513736c5e1b6ac2eac686324a7419a7
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:cc2333aa663bbc92356ee4ef6f8d6b642b445e5e666fc37b3867b0d5a5a893bb
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm/v7
+  Annotations: 
+    org.opencontainers.image.created:         2024-09-05T12:09:14Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+    org.opencontainers.image.version:         1-slim-bookworm
+    com.docker.official-images.bashbrew.arch: arm32v7
+    org.opencontainers.image.base.digest:     sha256:756f2240fee673990dccc7bdd288792e149ce50072d5cd29d328e4cd80aa6979
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:f2f6983e05e6ff77da77143b68cc48199d9ab5a09fba06cbee4c136d9e6882dd
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.digest:              sha256:cc2333aa663bbc92356ee4ef6f8d6b642b445e5e666fc37b3867b0d5a5a893bb
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: arm32v7
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:4ba626250746ad4489534889583f3610f9c975c35533b811df67cc134243c780
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/arm64/v8
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: arm64v8
+    org.opencontainers.image.base.digest:     sha256:19641d0a8330497653423d04744b1c92300f64dadbdd830172d98af7353592bb
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2024-08-13T11:46:13Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+    org.opencontainers.image.version:         1-slim-bookworm
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:3e210a91627c71cd919421c2b4aba707aed9e0d30bca13643f19e919af56ff22
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: arm64v8
+    vnd.docker.reference.digest:              sha256:4ba626250746ad4489534889583f3610f9c975c35533b811df67cc134243c780
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:bbaff9e88af760191966cb0beadf94d503e1fafcd63b5c5ccaaa03e5598564b1
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/386
+  Annotations: 
+    org.opencontainers.image.created:         2024-09-05T00:28:17Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+    org.opencontainers.image.version:         1-slim-bookworm
+    com.docker.official-images.bashbrew.arch: i386
+    org.opencontainers.image.base.digest:     sha256:a09e6f30093763451525093f6c1f425fcb751de9afc5c7944a28e4e48250f4c9
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:149c847e4d5940e34735ec36d6b663715f0fa8e9ee11a0282d4f1dd871808c05
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: i386
+    vnd.docker.reference.digest:              sha256:bbaff9e88af760191966cb0beadf94d503e1fafcd63b5c5ccaaa03e5598564b1
+    vnd.docker.reference.type:                attestation-manifest
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:d2d2feff3c61a9801dbe7735d194d197592c10a07446ebb5f58c360d44704e87
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/ppc64le
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: ppc64le
+    org.opencontainers.image.base.digest:     sha256:f39559bf405679e55f74c361f383e0cfe19b01934a53eca2149ddd966604293b
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+    org.opencontainers.image.created:         2024-09-05T06:22:06Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+    org.opencontainers.image.version:         1-slim-bookworm
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:8ea384b40e2596497636656084514cc2dbfed040b686146c648676e33089efde
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    vnd.docker.reference.type:                attestation-manifest
+    com.docker.official-images.bashbrew.arch: ppc64le
+    vnd.docker.reference.digest:              sha256:d2d2feff3c61a9801dbe7735d194d197592c10a07446ebb5f58c360d44704e87
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:5e90e95a277cd1027f1ae3ba58dbdd1931c63ea9df38cb2221b06fe6dcec728f
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    linux/s390x
+  Annotations: 
+    org.opencontainers.image.created:         2024-09-05T07:10:19Z
+    org.opencontainers.image.revision:        3b6565cd3b0b7c9cb084f07461cb959f7cf77c16
+    org.opencontainers.image.source:          https://github.com/rust-lang/docker-rust.git#3b6565cd3b0b7c9cb084f07461cb959f7cf77c16:1.80.1/bookworm/slim
+    org.opencontainers.image.url:             https://hub.docker.com/_/rust
+    org.opencontainers.image.version:         1-slim-bookworm
+    com.docker.official-images.bashbrew.arch: s390x
+    org.opencontainers.image.base.digest:     sha256:d11dd86eb4857cdeac7b99af3884fa13e8a3d18ce550f77cee3cca64a735f233
+    org.opencontainers.image.base.name:       debian:bookworm-slim
+               
+  Name:        docker.io/library/rust:1.80.1-slim-bookworm@sha256:df46a7b656a5378d8e6f0d320f4b2e4e629806b496e187e4aafa54adf82aed84
+  MediaType:   application/vnd.oci.image.manifest.v1+json
+  Platform:    unknown/unknown
+  Annotations: 
+    com.docker.official-images.bashbrew.arch: s390x
+    vnd.docker.reference.digest:              sha256:5e90e95a277cd1027f1ae3ba58dbdd1931c63ea9df38cb2221b06fe6dcec728f
+    vnd.docker.reference.type:                attestation-manifest

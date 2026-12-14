@@ -93,3 +93,18 @@ without a declared minimum are flagged in `unknown_msrv` and excluded from
 compatible release within the checked window after finding a gap in the latest
 release. The scanner uses published metadata and does not download or build
 crates.
+
+### Cargo cases on native Linux arm64
+
+Use this registry-only lookup to find the platform manifest for the Rust image.
+
+```powershell
+docker buildx imagetools inspect rust:1.80.1-slim-bookworm
+```
+
+The verifier combines the digest beside `linux/arm64` with the image reference
+and requests the same platform. It invokes the case-local oracle with
+`/bin/sh`. The oracle checks crates.io connectivity through Cargo, validates
+the project, and builds a temporary copy with an isolated Cargo cache and
+target directory. The project uses a direct Tokio pin and resolves any
+transitive dependencies at verification time.

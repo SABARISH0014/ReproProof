@@ -107,6 +107,13 @@ unknown. For a known gap, continue until the first confirmed compatible
 release or the version limit. Unknown MSRVs are excluded from the confirmed
 gap list and reported by crate.
 
+## Native Linux arm64 Cargo cases
+
+The Tokio cases pin the Rust 1.80.1 arm64 platform manifest and use the
+verifier's existing shell launcher. The oracle validates a restricted Cargo
+manifest, probes connectivity through Cargo, and builds a temporary project
+copy. Transitive crates resolve at verification time.
+
 ## Throughput measurement (2026-12-13)
 
 Synthetic 3-call tool loops, 12 loops on gemini-3.5-flash-lite and 4 on groq openai/gpt-oss-120b, no 429s. Gemini: 1.1 s median latency, 704 tokens per loop. Groq: 0.7 s, 986 tokens per loop. Projections for 144 AI jobs fit every plan ceiling and free-tier limit; Groq TPM is tight at the probe's 20 RPM.
