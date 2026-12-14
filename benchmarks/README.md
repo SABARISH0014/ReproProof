@@ -108,3 +108,29 @@ and requests the same platform. It invokes the case-local oracle with
 the project, and builds a temporary copy with an isolated Cargo cache and
 target directory. The project uses a direct Tokio pin and resolves any
 transitive dependencies at verification time.
+
+## Go toolchain version gaps
+
+Run the Go gap finder from the repository root.
+
+```powershell
+python scripts/find_go_gaps.py --go 1.22.3 golang.org/x/net github.com/go-chi/chi/v5
+python scripts/find_go_gaps.py --packages-file .\go-modules.txt --max-versions 20 --delay 0.5
+```
+
+The package file accepts one module path per line and `#` comments. Include
+major-version suffixes such as `/v5` in the module path. With no paths, the
+finder scans its built-in list. Without `--go`, it uses the version pinned
+in the Go toolchain Dockerfile. It reads version lists and go.mod files from
+the public Go module proxy, with 0.2 seconds between requests by default and
+a minimum delay of 0.1 seconds. Pseudo-versions are always skipped.
+`--include-prereleases` adds prerelease tags to the scan.
+
+Stdout contains a compact JSON report and stderr shows per-module progress.
+The scan stops at the first compatible release or after checking the newest
+10 eligible releases by default. `latest_go` and `newest_older_ok_go` report
+the higher of the declared Go version and the suggested toolchain. A missing
+`go` directive defaults to 1.16. `never_available` describes a completed scan
+that found no compatible release in the checked window. Failed requests and
+malformed directives appear in `errors`. The finder does not download module
+archives or resolve transitive dependencies.
