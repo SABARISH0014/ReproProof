@@ -6,6 +6,7 @@
 - Run `python scripts/check_golden_cases.py` and ensure it passes before proposing any golden case change.
 - Edit only files within the task's scope.
 - Log decisions in `docs/decisions.md`.
+- Update `docs/g0-signoff.md` when an evidence file changes.
 - Check whether tools are installed before relying on them.
 - Ensure paths and commands work on Windows.
 - Keep known fixes and negative-control patches outside the repository and out of agents' discovery context. Only the independent verifier may read them, using its explicit directory setting and the repository's SHA-256 manifest.

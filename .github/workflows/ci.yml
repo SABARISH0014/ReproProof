@@ -46,6 +46,7 @@ jobs:
       - run: python -m mypy src tests scripts fixtures
       - run: python -m pytest
       - run: python scripts/check_golden_cases.py
+      - run: python scripts/check_g0_signoff.py
       - run: reproproof --version
       - run: reproproof doctor
       - run: reproproof detect --output env.json

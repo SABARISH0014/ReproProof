@@ -205,3 +205,22 @@ or authenticating private patch contents.
 
 The Python compatible control keeps its wheel provenance in the wheel-gap
 evidence and uses the empty dependency artifact list required by the gate.
+
+## G0 sign-off (15 Dec 2026)
+
+The [G0 sign-off](g0-signoff.md) records the evidence for S1 through S8.
+Rust on emulated amd64, an authenticated S6 call from a second network,
+and matched native/emulated S7 timings remain open. S7 uses synthetic AI
+latency. There is no college VM or stable hostname. Domain cost requires
+guide consent, and G6 still needs Windows and macOS case evidence.
+D2 (contracts and conformance kit) starts only after the guide approval
+request is sent.
+
+## S4 Rust amd64 scope (15 Dec 2026)
+
+S4 passed 11 of 12 cells. On the ARM64 host, rustc crashes with a QEMU
+segmentation fault in the emulated linux/amd64 Rust image, so that cell
+records no rustc version. Native linux/arm64 Rust passed, and the Cargo golden
+cases use it. Rust amd64 moves to a separate native amd64 CI job, not yet
+added, instead of further QEMU work. Whether G0 accepts arm64-only Rust is a
+scope decision for the guide.

@@ -1,0 +1,8 @@
+﻿docker : qemu: uncaught target signal 11 (Segmentation fault) - core dumped
+At line:1 char:1
++ docker run --rm --platform linux/amd64 --memory 2g --cpus 2 --pids-li ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (qemu: uncaught ...) - core dumped:String) [], RemoteExcepti 
+   on
+    + FullyQualifiedErrorId : NativeCommandError
+ 
