@@ -11,4 +11,12 @@ Setup: `scripts/probe_hosting.py` on 127.0.0.1:8787 with the default 150-second 
 - First attempt: a wrongly pasted token gave 401, and several requests printed status `000` (no HTTP response). After generating a fresh token, every request succeeded. The `000` results were not investigated.
 
 Decision: over the quick tunnel, clients poll GET /jobs/ID (fields progress_events and state) for progress. SSE stays in the design only as an enhancement used where it is verified live; re-test through the tunnel when the real API server exists (v0.6), because buffering may depend on the server. Keep-alive at least every 15 seconds. The phone check is still unconfirmed.
-Limits: quick tunnel URLs are random per run and have no uptime guarantee. A stable hostname needs a named tunnel with a Cloudflare account and a domain (possible cost: guide approval item). Not yet tested from the college network.
+Limits: quick tunnel URLs are random per run and have no uptime guarantee. A stable hostname needs a named tunnel with a Cloudflare account and a domain (possible cost: guide approval item). College network tested 15 Dec 2026, see the section below.
+
+## College network check (15 Dec 2026)
+
+- From the college network, `cloudflared tunnel --url` failed at the first step: the request to api.trycloudflare.com on port 443 was refused. `curl -4` and `curl -6` to that host both returned no response (000). github.com returned 200 on the same network, so general HTTPS works and only this service is blocked.
+- On the phone hotspot (the network the project has been developed on), api.trycloudflare.com answered (HTTP 405 to a plain GET), a new tunnel registered, and /health returned 200 through the public address.
+- A device on the college Wi-Fi opened the public /health address of the hotspot tunnel and got {"status": "ok"}. So campus devices can view a tunnelled demo; only creating a tunnel from the campus network is blocked.
+- Consequence: start the tunnel from the hotspot or another unfiltered network, never from the college network. A tunnel from the college network would need the college IT to allow *.trycloudflare.com.
+- Not tested: authenticated endpoints from a second network, and a stable hostname (needs a Cloudflare account and a domain, possible cost, listed as a guide approval item). Fallback for demos: the server prints its new tunnel address at startup.
