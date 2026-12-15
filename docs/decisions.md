@@ -221,6 +221,11 @@ request is sent.
 S4 passed 11 of 12 cells. On the ARM64 host, rustc crashes with a QEMU
 segmentation fault in the emulated linux/amd64 Rust image, so that cell
 records no rustc version. Native linux/arm64 Rust passed, and the Cargo golden
-cases use it. Rust amd64 moves to a separate native amd64 CI job, not yet
-added, instead of further QEMU work. Whether G0 accepts arm64-only Rust is a
+cases use it. Rust amd64 moves to a separate native amd64 CI job.
+Whether G0 accepts arm64-only Rust is a
 scope decision for the guide.
+
+The manual CI job checks that the Ubuntu host is x86_64 and runs only the
+Rust fixture for linux/amd64 with the S4 probe's existing limits. It uploads
+the cell as `s4-rust-amd64-native`. S4 remains partly complete pending the
+first run.

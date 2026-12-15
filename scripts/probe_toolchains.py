@@ -1,5 +1,6 @@
 """Build and measure the approved S4 toolchain fixtures on Linux."""
 
+import argparse
 import hashlib
 import json
 import re
@@ -327,12 +328,14 @@ def probe_image(docker: str, arch: str, evidence: Evidence, context: Path) -> No
     summarize(evidence)
 
 
-def probe_toolchain(ecosystem: str, docker: str | None) -> list[Evidence]:
+def probe_toolchain(
+    ecosystem: str, docker: str | None, architectures: tuple[str, ...] = ARCHITECTURES
+) -> list[Evidence]:
     evidence = [
         Evidence(
             ecosystem, f"linux/{arch}", None, dict.fromkeys(TOOLCHAINS[ecosystem].tools)
         )
-        for arch in ARCHITECTURES
+        for arch in architectures
     ]
     try:
         with TemporaryDirectory(prefix="reproproof-s4-") as temporary:
@@ -377,7 +380,7 @@ def probe_toolchain(ecosystem: str, docker: str | None) -> list[Evidence]:
                         cell.error_class = inspection.error_class
                     return evidence
                 runtime_digests = parse_digests(inspection.stdout)
-            for arch, cell in zip(ARCHITECTURES, evidence, strict=True):
+            for arch, cell in zip(architectures, evidence, strict=True):
                 cell.base_digest = digests.get(arch)
                 cell.python_runtime_digest = runtime_digests.get(arch)
                 if cell.base_digest is None or (
@@ -393,8 +396,17 @@ def probe_toolchain(ecosystem: str, docker: str | None) -> list[Evidence]:
     return evidence
 
 
-def main() -> None:
-    directory = ROOT / "docs" / "evidence"
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ecosystem", choices=TOOLCHAINS)
+    parser.add_argument(
+        "--platform", choices=[f"linux/{arch}" for arch in ARCHITECTURES]
+    )
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "docs" / "evidence")
+    args = parser.parse_args(argv)
+    ecosystems = (args.ecosystem,) if args.ecosystem else tuple(TOOLCHAINS)
+    architectures = (args.platform.split("/")[1],) if args.platform else ARCHITECTURES
+    directory = args.output_dir
     directory.mkdir(parents=True, exist_ok=True)
     docker = shutil.which("docker")
     reports = []
@@ -402,8 +414,8 @@ def main() -> None:
         "Ecosystem | Platform | Machine | Build (s) | Fixture median (s) | Status | Error class",
         flush=True,
     )
-    for ecosystem in TOOLCHAINS:
-        for cell in probe_toolchain(ecosystem, docker):
+    for ecosystem in ecosystems:
+        for cell in probe_toolchain(ecosystem, docker, architectures):
             record = asdict(cell)
             reports.append(record)
             arch = cell.platform.split("/")[1]

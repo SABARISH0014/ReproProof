@@ -360,7 +360,7 @@ def test_evidence_files_and_digest_build_arguments(
     monkeypatch.setattr(probe, "stage_context", stage)
     monkeypatch.setattr(probe, "run_command", run)
     monkeypatch.setattr(probe, "cleanup_container", Mock(return_value=True))
-    probe.main()
+    probe.main([])
     assert execute.call_args_list[0].args[0] == [
         "docker",
         "buildx",
@@ -394,3 +394,41 @@ def test_evidence_files_and_digest_build_arguments(
     )
     assert absent["build_seconds"] is absent["base_digest"] is absent["machine"] is None
     assert absent["tool_versions"] == {"python": None, "pip": None}
+
+
+def test_cli_runs_only_rust_amd64(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    images = json.loads(manifest())
+    images["manifests"].append(
+        {"platform": {"os": "linux", "architecture": "amd64"}, "digest": DIGEST}
+    )
+    inspect = Mock(return_value=probe.Command(0.5, json.dumps(images)))
+    build = Mock()
+    monkeypatch.setattr(probe.shutil, "which", Mock(return_value="docker"))
+    monkeypatch.setattr(probe, "run_command", inspect)
+    monkeypatch.setattr(probe, "probe_image", build)
+    probe.main(
+        [
+            "--ecosystem",
+            "rust",
+            "--platform",
+            "linux/amd64",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+    inspect.assert_called_once()
+    assert "rust:" in inspect.call_args.args[0][-1]
+    build.assert_called_once()
+    assert build.call_args.args[:2] == ("docker", "amd64")
+    assert {path.name for path in tmp_path.iterdir()} == {
+        "s4_rust_amd64.json",
+        "s4_summary.json",
+    }
+    cell = json.loads((tmp_path / "s4_rust_amd64.json").read_bytes())
+    assert (cell["ecosystem"], cell["platform"], cell["base_digest"]) == (
+        "rust",
+        "linux/amd64",
+        DIGEST,
+    )
