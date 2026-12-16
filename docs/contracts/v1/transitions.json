@@ -1,0 +1,18 @@
+{
+  "cancelled": [],
+  "failure": [],
+  "queued": [
+    "running",
+    "failure",
+    "unavailable",
+    "cancelled"
+  ],
+  "running": [
+    "success",
+    "failure",
+    "unavailable",
+    "cancelled"
+  ],
+  "success": [],
+  "unavailable": []
+}

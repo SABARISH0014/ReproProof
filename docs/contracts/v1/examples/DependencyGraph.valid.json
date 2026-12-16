@@ -1,0 +1,12 @@
+{
+  "dependencies": [
+    {
+      "constraint": "==1",
+      "direct": true,
+      "kind": "runtime",
+      "name": "fixture",
+      "resolved": "1"
+    }
+  ],
+  "manifest": "requirements.txt"
+}

@@ -1,0 +1,657 @@
+{
+  "$defs": {
+    "ArtifactDigest": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "title": "ArtifactDigest",
+      "type": "object"
+    },
+    "EnvironmentProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "execution": {
+          "enum": [
+            "native",
+            "emulated",
+            "unknown"
+          ],
+          "title": "Execution",
+          "type": "string"
+        },
+        "observed": {
+          "$ref": "#/$defs/ObservedTarget"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Provenance",
+          "type": "array"
+        },
+        "requested": {
+          "$ref": "#/$defs/TargetSpec"
+        }
+      },
+      "required": [
+        "requested",
+        "observed",
+        "execution",
+        "provenance"
+      ],
+      "title": "EnvironmentProfile",
+      "type": "object"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "source": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        },
+        "verdict": {
+          "enum": [
+            "supports",
+            "contradicts",
+            "inconclusive"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "reference",
+        "subject",
+        "target",
+        "verdict"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "ExecutionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ArtifactDigest"
+          },
+          "maxItems": 1024,
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "diff": {
+          "default": "",
+          "maxLength": 1048576,
+          "title": "Diff",
+          "type": "string"
+        },
+        "environment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EnvironmentProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "execution": {
+          "enum": [
+            "native",
+            "emulated",
+            "unknown"
+          ],
+          "title": "Execution",
+          "type": "string"
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exit Code"
+        },
+        "failure_class": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,79}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Failure Class"
+        },
+        "input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "job_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "logs": {
+          "default": "",
+          "maxLength": 1048576,
+          "title": "Logs",
+          "type": "string"
+        },
+        "requested_execution": {
+          "enum": [
+            "native",
+            "emulated",
+            "any"
+          ],
+          "title": "Requested Execution",
+          "type": "string"
+        },
+        "source_tree_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Tree Sha256",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "tests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TestResult"
+          },
+          "maxItems": 1024,
+          "title": "Tests",
+          "type": "array"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "input_sha256",
+        "source_tree_sha256",
+        "requested_execution",
+        "execution"
+      ],
+      "title": "ExecutionResult",
+      "type": "object"
+    },
+    "JobBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_provider_calls": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Max Provider Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "maximum": 10000000,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "memory_mb": {
+          "maximum": 262144,
+          "minimum": 1,
+          "title": "Memory Mb",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "maximum": 86400,
+          "minimum": 1,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "timeout_seconds",
+        "memory_mb",
+        "max_provider_calls",
+        "max_tokens"
+      ],
+      "title": "JobBudget",
+      "type": "object"
+    },
+    "JobSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_edits": {
+          "default": [],
+          "items": {
+            "maxLength": 4096,
+            "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Allowed Edits",
+          "type": "array"
+        },
+        "budget": {
+          "$ref": "#/$defs/JobBudget"
+        },
+        "contract_version": {
+          "const": "1",
+          "default": "1",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "ecosystem": {
+          "enum": [
+            "python",
+            "node",
+            "rust",
+            "go",
+            "maven",
+            "cpp"
+          ],
+          "title": "Ecosystem",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "job_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "requested_execution": {
+          "enum": [
+            "native",
+            "emulated",
+            "any"
+          ],
+          "title": "Requested Execution",
+          "type": "string"
+        },
+        "source_tree_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Tree Sha256",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        }
+      },
+      "required": [
+        "job_id",
+        "ecosystem",
+        "target",
+        "source_tree_sha256",
+        "input_sha256",
+        "budget",
+        "requested_execution"
+      ],
+      "title": "JobSpec",
+      "type": "object"
+    },
+    "JobState": {
+      "enum": [
+        "queued",
+        "running",
+        "success",
+        "failure",
+        "unavailable",
+        "cancelled"
+      ],
+      "title": "JobState",
+      "type": "string"
+    },
+    "ManifestEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "before_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before Sha256"
+        },
+        "op": {
+          "enum": [
+            "replace",
+            "create",
+            "delete"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "replacement": {
+          "anyOf": [
+            {
+              "maxLength": 1048576,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replacement"
+        }
+      },
+      "required": [
+        "path",
+        "op",
+        "before_sha256"
+      ],
+      "title": "ManifestEdit",
+      "type": "object"
+    },
+    "ObservedTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "abi": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Abi",
+          "type": "string"
+        },
+        "cpu": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Cpu",
+          "type": "string"
+        },
+        "os": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Os",
+          "type": "string"
+        },
+        "runtime": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Runtime",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os",
+        "cpu",
+        "runtime",
+        "abi"
+      ],
+      "title": "ObservedTarget",
+      "type": "object"
+    },
+    "RepairCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "candidate_id": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/ManifestEdit"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Edits",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "maxItems": 256,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "rationale": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "strategy": {
+          "enum": [
+            "rule",
+            "agentic",
+            "hybrid"
+          ],
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "required": [
+        "candidate_id",
+        "edits",
+        "rationale",
+        "strategy"
+      ],
+      "title": "RepairCandidate",
+      "type": "object"
+    },
+    "TargetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "abi": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Abi",
+          "type": "string"
+        },
+        "cpu": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Cpu",
+          "type": "string"
+        },
+        "os": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Os",
+          "type": "string"
+        },
+        "runtime": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Runtime",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os",
+        "cpu",
+        "runtime",
+        "abi"
+      ],
+      "title": "TargetSpec",
+      "type": "object"
+    },
+    "TestResult": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "passed"
+      ],
+      "title": "TestResult",
+      "type": "object"
+    },
+    "ValidationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "default": [],
+          "items": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 1024,
+          "title": "Issues",
+          "type": "array"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "tests": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TestResult"
+          },
+          "maxItems": 1024,
+          "title": "Tests",
+          "type": "array"
+        }
+      },
+      "required": [
+        "passed"
+      ],
+      "title": "ValidationResult",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepairCandidate"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceRef"
+      },
+      "maxItems": 256,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionResult"
+    },
+    "job": {
+      "$ref": "#/$defs/JobSpec"
+    },
+    "validation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ValidationResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "verified": {
+      "default": false,
+      "title": "Verified",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "job",
+    "execution"
+  ],
+  "title": "RepairResult",
+  "type": "object"
+}

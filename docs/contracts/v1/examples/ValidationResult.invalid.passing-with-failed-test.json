@@ -1,0 +1,12 @@
+{
+  "expected_error": "Value error, Passing validation cannot contain failed checks",
+  "input": {
+    "passed": true,
+    "tests": [
+      {
+        "name": "fixture check",
+        "passed": false
+      }
+    ]
+  }
+}

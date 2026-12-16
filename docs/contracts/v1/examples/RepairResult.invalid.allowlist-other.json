@@ -1,0 +1,109 @@
+{
+  "expected_error": "Value error, Verified repair edits must exactly match the job allowlist",
+  "input": {
+    "candidate": {
+      "candidate_id": "candidate",
+      "edits": [
+        {
+          "before_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "op": "replace",
+          "path": "manifest.txt",
+          "replacement": "fixture==2\n"
+        }
+      ],
+      "rationale": "synthetic",
+      "strategy": "rule"
+    },
+    "evidence": [
+      {
+        "reference": "fixture.json",
+        "source": "fixture",
+        "subject": "dependency",
+        "target": {
+          "abi": "glibc",
+          "cpu": "arm64",
+          "os": "linux",
+          "runtime": "go1.22.12 linux/arm64"
+        },
+        "verdict": "supports"
+      }
+    ],
+    "execution": {
+      "environment": {
+        "execution": "native",
+        "observed": {
+          "abi": "glibc",
+          "cpu": "arm64",
+          "os": "linux",
+          "runtime": "go1.22.12 linux/arm64"
+        },
+        "provenance": [
+          {
+            "reference": "fixture.json",
+            "source": "fixture",
+            "subject": "dependency",
+            "target": {
+              "abi": "any",
+              "cpu": "arm64",
+              "os": "linux",
+              "runtime": "go1.22.12 linux/arm64"
+            },
+            "verdict": "supports"
+          }
+        ],
+        "requested": {
+          "abi": "any",
+          "cpu": "arm64",
+          "os": "linux",
+          "runtime": "go1.22.12 linux/arm64"
+        }
+      },
+      "execution": "native",
+      "exit_code": 0,
+      "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "job_id": "fixture-job",
+      "logs": "fixture log",
+      "requested_execution": "native",
+      "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "state": "success",
+      "tests": [
+        {
+          "name": "fixture check",
+          "passed": true
+        }
+      ]
+    },
+    "job": {
+      "allowed_edits": [
+        "requirements.txt"
+      ],
+      "budget": {
+        "max_provider_calls": 0,
+        "max_tokens": 0,
+        "memory_mb": 256,
+        "timeout_seconds": 60
+      },
+      "ecosystem": "python",
+      "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "job_id": "fixture-job",
+      "requested_execution": "native",
+      "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "target": {
+        "abi": "any",
+        "cpu": "arm64",
+        "os": "linux",
+        "runtime": "go1.22.12 linux/arm64"
+      }
+    },
+    "validation": {
+      "passed": true,
+      "tests": [
+        {
+          "name": "fixture check",
+          "passed": true
+        }
+      ]
+    },
+    "verified": true
+  }
+}

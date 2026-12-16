@@ -249,3 +249,31 @@ the correct one. The probe and tunnel were then stopped, and the token was used
 only for this test. Hosting stays on the laptop with a quick tunnel started
 from the hotspot, and clients poll for progress. A stable hostname still needs
 guide consent for any domain cost.
+
+## Day 2 contract freeze (16 Dec 2026)
+
+Freeze the eight v1 contracts with schemas, valid and invalid examples, and
+a transition table checked in CI. The reviewed contracts bind job budgets,
+execution mode, input and source checksums, and evidence to repair results.
+They also constrain dispatch strings and portable edit allowlists. The
+offline kit tests adapter denials against existing targets with valid
+checksums, validates raw dispatch bytes, and checks runner status,
+artifact digests, and cleanup. The reference adapters and runner use
+test doubles. The v0.5 product adapters and live M12 execution remain
+separate work.
+
+The second review requires verified edits to match the job allowlist
+exactly and evidence to support the job target. The kit now probes create
+and delete, records a Windows symlink privilege skip, and checks status
+progress and timestamps. Credential checks cover the job envelope,
+with archive content checks reserved for M18. The schema sets broad budget
+ceilings, and configuration will enforce operational quotas.
+
+The third review binds supporting evidence to both the observed execution
+target and the job's requested target. Cancelled results use a null or
+nonzero exit code, and cancellation responses pass the same progress and
+timestamp checks as status polls.
+
+A contradiction that applies to the observed execution target blocks repair
+verification even when supporting evidence is present. This rule was
+tightened before any producer existed. The contracts remain at v1.

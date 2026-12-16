@@ -1,0 +1,26 @@
+{
+  "expected_error": "Value error, The baseline checksum is null only for create",
+  "input": {
+    "candidate_id": "candidate",
+    "edits": [
+      {
+        "before_sha256": null,
+        "op": "delete",
+        "path": "requirements.txt"
+      },
+      {
+        "before_sha256": null,
+        "op": "create",
+        "path": "new.txt",
+        "replacement": "fixture"
+      },
+      {
+        "before_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "op": "delete",
+        "path": "old.txt"
+      }
+    ],
+    "rationale": "synthetic",
+    "strategy": "rule"
+  }
+}

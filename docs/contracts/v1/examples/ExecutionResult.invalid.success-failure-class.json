@@ -1,0 +1,49 @@
+{
+  "expected_error": "Value error, Success requires exit zero and no failure class",
+  "input": {
+    "environment": {
+      "execution": "native",
+      "observed": {
+        "abi": "unknown",
+        "cpu": "arm64",
+        "os": "linux",
+        "runtime": "go1.22.12 linux/arm64"
+      },
+      "provenance": [
+        {
+          "reference": "fixture.json",
+          "source": "fixture",
+          "subject": "dependency",
+          "target": {
+            "abi": "any",
+            "cpu": "arm64",
+            "os": "linux",
+            "runtime": "go1.22.12 linux/arm64"
+          },
+          "verdict": "supports"
+        }
+      ],
+      "requested": {
+        "abi": "any",
+        "cpu": "arm64",
+        "os": "linux",
+        "runtime": "go1.22.12 linux/arm64"
+      }
+    },
+    "execution": "native",
+    "exit_code": 0,
+    "failure_class": "ProcessFailure",
+    "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "job_id": "fixture-job",
+    "logs": "fixture log",
+    "requested_execution": "native",
+    "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "success",
+    "tests": [
+      {
+        "name": "fixture check",
+        "passed": true
+      }
+    ]
+  }
+}

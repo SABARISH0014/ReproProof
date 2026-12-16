@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "tests": [
+    {
+      "name": "fixture check",
+      "passed": true
+    }
+  ]
+}

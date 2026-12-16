@@ -1,0 +1,25 @@
+{
+  "expected_error": "String should match pattern '^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$'",
+  "input": {
+    "allowed_edits": [
+      "src/caf\u00e9"
+    ],
+    "budget": {
+      "max_provider_calls": 0,
+      "max_tokens": 0,
+      "memory_mb": 256,
+      "timeout_seconds": 60
+    },
+    "ecosystem": "python",
+    "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "job_id": "fixture-job",
+    "requested_execution": "native",
+    "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "target": {
+      "abi": "any",
+      "cpu": "arm64",
+      "os": "linux",
+      "runtime": "go1.22.12 linux/arm64"
+    }
+  }
+}

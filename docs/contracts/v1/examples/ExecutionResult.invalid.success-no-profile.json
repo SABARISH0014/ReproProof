@@ -1,0 +1,20 @@
+{
+  "expected_error": "Value error, Success requires a matching observed target",
+  "input": {
+    "environment": null,
+    "execution": "native",
+    "exit_code": 0,
+    "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "job_id": "fixture-job",
+    "logs": "fixture log",
+    "requested_execution": "native",
+    "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "success",
+    "tests": [
+      {
+        "name": "fixture check",
+        "passed": true
+      }
+    ]
+  }
+}

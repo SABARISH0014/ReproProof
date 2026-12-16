@@ -1,0 +1,19 @@
+{
+  "expected_error": "Field required",
+  "input": {
+    "allowed_edits": [
+      "requirements.txt"
+    ],
+    "ecosystem": "python",
+    "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "job_id": "fixture-job",
+    "requested_execution": "native",
+    "source_tree_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "target": {
+      "abi": "any",
+      "cpu": "arm64",
+      "os": "linux",
+      "runtime": "go1.22.12 linux/arm64"
+    }
+  }
+}

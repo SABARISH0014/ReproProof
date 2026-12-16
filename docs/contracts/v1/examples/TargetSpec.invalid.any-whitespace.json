@@ -1,0 +1,9 @@
+{
+  "expected_error": "Value error, Target wildcard must be exactly lowercase any",
+  "input": {
+    "abi": " any ",
+    "cpu": "arm64",
+    "os": "linux",
+    "runtime": "go1.22.12 linux/arm64"
+  }
+}

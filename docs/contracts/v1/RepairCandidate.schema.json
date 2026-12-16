@@ -1,0 +1,204 @@
+{
+  "$defs": {
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "reference": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "source": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetSpec"
+        },
+        "verdict": {
+          "enum": [
+            "supports",
+            "contradicts",
+            "inconclusive"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "reference",
+        "subject",
+        "target",
+        "verdict"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "ManifestEdit": {
+      "additionalProperties": false,
+      "properties": {
+        "before_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Before Sha256"
+        },
+        "op": {
+          "enum": [
+            "replace",
+            "create",
+            "delete"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "replacement": {
+          "anyOf": [
+            {
+              "maxLength": 1048576,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replacement"
+        }
+      },
+      "required": [
+        "path",
+        "op",
+        "before_sha256"
+      ],
+      "title": "ManifestEdit",
+      "type": "object"
+    },
+    "TargetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "abi": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Abi",
+          "type": "string"
+        },
+        "cpu": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Cpu",
+          "type": "string"
+        },
+        "os": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+          "title": "Os",
+          "type": "string"
+        },
+        "runtime": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+          "title": "Runtime",
+          "type": "string"
+        }
+      },
+      "required": [
+        "os",
+        "cpu",
+        "runtime",
+        "abi"
+      ],
+      "title": "TargetSpec",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "candidate_id": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Candidate Id",
+      "type": "string"
+    },
+    "edits": {
+      "items": {
+        "$ref": "#/$defs/ManifestEdit"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Edits",
+      "type": "array"
+    },
+    "evidence": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EvidenceRef"
+      },
+      "maxItems": 256,
+      "title": "Evidence",
+      "type": "array"
+    },
+    "rationale": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "strategy": {
+      "enum": [
+        "rule",
+        "agentic",
+        "hybrid"
+      ],
+      "title": "Strategy",
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_id",
+    "edits",
+    "rationale",
+    "strategy"
+  ],
+  "title": "RepairCandidate",
+  "type": "object"
+}
