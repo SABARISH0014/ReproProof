@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -105,12 +106,40 @@ def test_required_evidence_covers_s4_rust_and_all_golden_cases() -> None:
     for name in (
         "s4_summary.json",
         "s4_rust_amd64.json",
+        "s4_rust_amd64_native.json",
         "s4_rust_amd64_qemu.txt",
         "s4_rust_arm64.json",
     ):
         assert f"evidence/{name}" in gate.REQUIRED_EVIDENCE
     for reference in gate.REQUIRED_EVIDENCE:
         assert (gate.ROOT / "docs" / reference).is_file(), reference
+
+
+NATIVE = "evidence/s4_rust_amd64_native.json"
+
+
+@pytest.fixture
+def real_copy(tmp_path: Path) -> Path:
+    shutil.copytree(gate.ROOT / "docs/evidence", tmp_path / "docs/evidence")
+    shutil.copyfile(gate.ROOT / gate.SIGNOFF, tmp_path / gate.SIGNOFF)
+    assert gate.check_repository(tmp_path)["passed"]
+    return tmp_path
+
+
+def test_real_signoff_reports_unlinked_native_rust_evidence(real_copy: Path) -> None:
+    page = real_copy / gate.SIGNOFF
+    text = page.read_text(encoding="utf-8")
+    assert NATIVE in text
+    page.write_text(text.replace(NATIVE, "#native"), encoding="utf-8")
+    report = gate.check_repository(real_copy)
+    assert report["errors"] == [f"Required evidence is not linked: {NATIVE}"]
+
+
+def test_real_signoff_reports_missing_native_rust_evidence(real_copy: Path) -> None:
+    (real_copy / "docs" / NATIVE).unlink()
+    report = gate.check_repository(real_copy)
+    assert report["errors"]
+    assert all("evidence path is missing" in error for error in report["errors"])
 
 
 def test_real_signoff_passes(capsys: pytest.CaptureFixture[str]) -> None:
@@ -123,7 +152,7 @@ def test_real_signoff_passes(capsys: pytest.CaptureFixture[str]) -> None:
         "S1": "passed",
         "S2": "passed",
         "S3": "passed",
-        "S4": "partly",
+        "S4": "passed",
         "S5": "passed",
         "S6": "partly",
         "S7": "partly",
