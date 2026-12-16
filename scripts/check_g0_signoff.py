@@ -32,6 +32,7 @@ VERIFIED_CASES = (
 REQUIRED_EVIDENCE = (
     "evidence/s4_summary.json",
     "evidence/s4_rust_amd64.json",
+    "evidence/s4_rust_amd64_native.json",
     "evidence/s4_rust_amd64_qemu.txt",
     "evidence/s4_rust_arm64.json",
     *(f"evidence/{name}.json" for name in VERIFIED_CASES),

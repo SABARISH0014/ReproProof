@@ -229,3 +229,13 @@ The manual CI job checks that the Ubuntu host is x86_64 and runs only the
 Rust fixture for linux/amd64 with the S4 probe's existing limits. It uploads
 the cell as `s4-rust-amd64-native`. S4 remains partly complete pending the
 first run.
+
+## S4 closed (15 Dec 2026)
+
+S4 passed 12 of 12 cells. Run 49586951824 of the manual
+`s4-rust-amd64-native` job on main commit 6ce1b06 produced the Rust
+linux/amd64 cell on a native x86_64 GitHub Ubuntu runner. It reports status
+ok, rustc 1.100.1, and three error-free fixture samples. It uses the same base
+image digest as the emulated cell that crashed under QEMU. Rust amd64 is
+verified natively and not under emulation on the laptop, so no G0 scope
+reduction is needed.
