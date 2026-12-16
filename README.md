@@ -1,6 +1,50 @@
-# ReproProof
+# A Middleware for Cross-Architecture Interoperability for Software Implementation
 
-ReproProof is a Python CLI for checking an environment. It requires Python 3.12 or newer.
+ReproProof is the working name and the repository name. The project is a
+Python 3.12 middleware and CLI that will detect dependency incompatibilities
+for a target OS, CPU and runtime, repair supported manifests, and validate the
+result. It requires Python 3.12 or newer. The sections below say which parts
+exist today.
+
+## Status
+
+**Day 0 (G0 preparation) is complete.** Details and evidence links are in
+[docs/g0-signoff.md](docs/g0-signoff.md).
+
+| Spike | Status | Summary |
+| --- | --- | --- |
+| S1 | passed | Live AI tool-call loops with Gemini and Groq |
+| S2 | passed | Python on native arm64 and five emulated Linux CPUs |
+| S3 | passed | Checksum-verified dispatch fixture on Linux, Windows and macOS runners |
+| S4 | passed | Toolchain fixtures in 12 of 12 cells; Rust amd64 verified on a native runner |
+| S5 | passed | Independent verification of all 14 golden cases |
+| S6 | passed | Laptop hosting through a quick tunnel, including an authenticated test |
+| S7 | partly | Timings and a projection exist. Limits: no matched native/emulated pair, and the AI latency comes from synthetic tool loops |
+| S8 | passed | Clean-clone scaffold check |
+
+**Day 2: the v1 contracts and the conformance kit are frozen.** See
+[docs/contracts.md](docs/contracts.md).
+
+**Not built yet:**
+- CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
+- The product ecosystem adapters and runners. The conformance kit is tested
+  with reference adapters and test doubles only.
+- Rule-based, agentic and hybrid repair search.
+- The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
+- The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
+- The website.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [src/reproproof/](src/reproproof/) | CLI (`cli.py`), golden case metadata (`cases.py`), v1 contracts (`contracts.py`), adapter and runner interfaces (`interfaces.py`), conformance kit (`conformance.py`), shared credential patterns (`credential_patterns.py`) |
+| [benchmarks/cases/](benchmarks/cases/) | 14 golden cases across six ecosystems (Python, npm, Cargo, Go, Maven, C++ with Conan) and two CPU architectures (linux/arm64, linux/ppc64le). See [benchmarks/README.md](benchmarks/README.md). |
+| [scripts/](scripts/) | Bootstrap, offline checks, the case verifier, gap finders and Day 0 probes |
+| [docs/evidence/](docs/evidence/) | Day 0 evidence files |
+| [docs/contracts/](docs/contracts/) | v1 JSON Schemas, valid and invalid examples, and `transitions.json` |
+| [tests/](tests/) | Offline test suite |
+| [.github/workflows/](.github/workflows/) | CI and the dispatch probe workflow |
 
 ## Install
 
@@ -38,6 +82,17 @@ python -m mypy src tests scripts fixtures
 python -m pytest
 ```
 
+CI runs these checks, plus the two offline scripts below.
+
+| Check | What it proves |
+| --- | --- |
+| `python -m ruff check .` | Lint rules pass. |
+| `python -m mypy src tests scripts fixtures` | Static types check. |
+| `python -m pytest` | The offline test suite passes, including the contract and conformance kit tests. Sockets are disabled. |
+| `python scripts/check_golden_cases.py` | Golden case pins, isolation and coverage are consistent, without running oracles or Docker. |
+| `python scripts/check_g0_signoff.py` | The G0 sign-off page is consistent with its evidence files and contains no credentials or private identifiers. |
+| `python scripts/verify_clean_clone.py` | A disposable Git clone (default: `main` from origin) bootstraps with `--locked` and passes ruff, mypy, the golden case check and pytest. It writes a JSON report. |
+
 ## Run
 
 ```sh
@@ -60,3 +115,36 @@ The live probe writes one JSON report per provider to `docs/evidence/` and exits
 Gemini quotas apply to a project and vary by model. Record the active requests per minute, input tokens per minute, and requests per day for your selected model from [Gemini rate limits](https://aistudio.google.com/docs/rate-limits).
 
 Groq quotas apply to an organization. Check the exact model limits in the Groq account console. The probe records rate-limit headers when available. Groq's request-limit header reports requests per day, and its token-limit header reports tokens per minute. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+
+## Golden cases and known fixes
+
+- Known fixes and negative-control patches are kept outside the repository.
+  Only the independent verifier reads them, from a directory passed with
+  `--fixes-dir` or `REPROPROOF_GOLDEN_FIXES`.
+- The repository tracks only the SHA-256 hashes of those patches, in
+  [benchmarks/fixes-manifest.json](benchmarks/fixes-manifest.json).
+- Repair agents and the evaluation harness receive only a copy of the selected
+  case's `project/` and its failure output. They never see the `benchmarks/`
+  tree.
+
+## Contracts
+
+The v1 contracts are frozen. Adapters and runners must pass the conformance
+kit in [src/reproproof/conformance.py](src/reproproof/conformance.py). A
+contract change needs a [docs/decisions.md](docs/decisions.md) entry and
+regenerated schemas and transitions. The command is in
+[docs/contracts.md](docs/contracts.md).
+
+## Security and cost
+
+- Secrets belong only in a local `.env`, which is gitignored.
+  [.env.example](.env.example) lists the variable names.
+- The project uses free tiers only. There is no paid fallback.
+- Tests make no network calls: pytest runs with sockets disabled.
+- The case verifier and the toolchain and CPU probes run Docker containers
+  with memory, CPU and process-count limits.
+
+## Contributing
+
+Agents and contributors follow [AGENTS.md](AGENTS.md). Decisions are logged in
+[docs/decisions.md](docs/decisions.md).
