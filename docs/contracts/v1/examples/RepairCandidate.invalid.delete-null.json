@@ -1,0 +1,27 @@
+{
+  "expected_error": "Value error, Delete omits the replacement field",
+  "input": {
+    "candidate_id": "candidate",
+    "edits": [
+      {
+        "before_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "op": "delete",
+        "path": "requirements.txt",
+        "replacement": null
+      },
+      {
+        "before_sha256": null,
+        "op": "create",
+        "path": "new.txt",
+        "replacement": "fixture"
+      },
+      {
+        "before_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "op": "delete",
+        "path": "old.txt"
+      }
+    ],
+    "rationale": "synthetic",
+    "strategy": "rule"
+  }
+}

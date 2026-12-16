@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "abi": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+      "title": "Abi",
+      "type": "string"
+    },
+    "cpu": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+      "title": "Cpu",
+      "type": "string"
+    },
+    "os": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9 ._()\\[\\]+-]+$",
+      "title": "Os",
+      "type": "string"
+    },
+    "runtime": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9 ._()\\[\\]+/:,-]+$",
+      "title": "Runtime",
+      "type": "string"
+    }
+  },
+  "required": [
+    "os",
+    "cpu",
+    "runtime",
+    "abi"
+  ],
+  "title": "TargetSpec",
+  "type": "object"
+}

@@ -1,2 +1,3 @@
 benchmarks/cases/** text eol=lf
 fixtures/toolchains/cpp/requirements-tools.txt text eol=lf
+docs/contracts/v1/** text eol=lf

@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "Dependency": {
+      "additionalProperties": false,
+      "properties": {
+        "constraint": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Constraint",
+          "type": "string"
+        },
+        "direct": {
+          "title": "Direct",
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "runtime",
+            "dev",
+            "build",
+            "tool",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "resolved": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolved"
+        }
+      },
+      "required": [
+        "name",
+        "constraint",
+        "direct",
+        "kind"
+      ],
+      "title": "Dependency",
+      "type": "object"
+    },
+    "DependencyEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "dependency": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Dependency",
+          "type": "string"
+        },
+        "requires": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "title": "Requires",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dependency",
+        "requires"
+      ],
+      "title": "DependencyEdge",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "dependencies": {
+      "items": {
+        "$ref": "#/$defs/Dependency"
+      },
+      "maxItems": 4096,
+      "title": "Dependencies",
+      "type": "array"
+    },
+    "edges": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DependencyEdge"
+      },
+      "maxItems": 4096,
+      "title": "Edges",
+      "type": "array"
+    },
+    "manifest": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Manifest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "manifest",
+    "dependencies"
+  ],
+  "title": "DependencyGraph",
+  "type": "object"
+}

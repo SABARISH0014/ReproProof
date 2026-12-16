@@ -1,0 +1,32 @@
+{
+  "expected_error": "Value error, Target fields must be nonblank and cannot use any",
+  "input": {
+    "execution": "native",
+    "observed": {
+      "abi": "any",
+      "cpu": "arm64",
+      "os": "linux",
+      "runtime": "go1.22.12 linux/arm64"
+    },
+    "provenance": [
+      {
+        "reference": "fixture.json",
+        "source": "fixture",
+        "subject": "dependency",
+        "target": {
+          "abi": "any",
+          "cpu": "arm64",
+          "os": "linux",
+          "runtime": "go1.22.12 linux/arm64"
+        },
+        "verdict": "supports"
+      }
+    ],
+    "requested": {
+      "abi": "any",
+      "cpu": "arm64",
+      "os": "linux",
+      "runtime": "go1.22.12 linux/arm64"
+    }
+  }
+}

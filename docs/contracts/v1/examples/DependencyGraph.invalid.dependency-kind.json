@@ -1,0 +1,15 @@
+{
+  "expected_error": "Input should be 'runtime', 'dev', 'build', 'tool' or 'unknown'",
+  "input": {
+    "dependencies": [
+      {
+        "constraint": "==1",
+        "direct": true,
+        "kind": "optional",
+        "name": "fixture",
+        "resolved": "1"
+      }
+    ],
+    "manifest": "requirements.txt"
+  }
+}

@@ -8,6 +8,8 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import TypedDict
 
+from reproproof.credential_patterns import CREDENTIAL_PATTERNS
+
 ROOT = Path(__file__).resolve().parents[1]
 SIGNOFF = "docs/g0-signoff.md"
 SPIKES = tuple(f"S{index}" for index in range(1, 9))
@@ -41,8 +43,7 @@ EVIDENCE = re.compile(r"(?<![\w/])(?:docs/)?(evidence/[^\s<>\x60)\]|,;]+)")
 ROW = re.compile(r"^\s*\|\s*(S[1-8])\s*\|\s*([^|]*)", re.IGNORECASE)
 RESTRICTED = {
     "placeholder": r"\b(?:TODO|TBD|fill[\s_-]+in)\b|<!--\s*-->|<>\s*",
-    "API key": r"\b(?:AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-v1-[\w-]{20,})\b",
-    "bearer token": r"\bbearer[ \t]+[A-Za-z0-9._~+/\-]+=*(?=\s|$|[^A-Za-z0-9._~+/\-=])",
+    **CREDENTIAL_PATTERNS,
     "account ID": r"(?<!\d)\d{12}(?!\d)",
     "tunnel hostname": r"(?<![\w.-])(?!api\.trycloudflare\.com\b)(?:[\w-]+\.)+trycloudflare\.com\b",
 }

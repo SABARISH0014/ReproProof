@@ -1,0 +1,8 @@
+{
+  "expected_error": "Field required",
+  "input": {
+    "cpu": "arm64",
+    "os": "linux",
+    "runtime": "go1.22.12 linux/arm64"
+  }
+}
