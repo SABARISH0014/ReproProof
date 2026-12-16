@@ -154,7 +154,7 @@ def test_real_signoff_passes(capsys: pytest.CaptureFixture[str]) -> None:
         "S3": "passed",
         "S4": "passed",
         "S5": "passed",
-        "S6": "partly",
+        "S6": "passed",
         "S7": "partly",
         "S8": "passed",
     }

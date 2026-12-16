@@ -239,3 +239,13 @@ ok, rustc 1.100.1, and three error-free fixture samples. It uses the same base
 image digest as the emulated cell that crashed under QEMU. Rust amd64 is
 verified natively and not under emulation on the laptop, so no G0 scope
 reduction is needed.
+
+## S6 closed (16 Dec 2026)
+
+At about 11:26 IST, a friend's laptop on the PSG network called the probe's
+`/whoami` endpoint through a quick tunnel from the developer laptop on the
+phone hotspot. It got 401 without a token, 401 with a wrong token, and 200 with
+the correct one. The probe and tunnel were then stopped, and the token was used
+only for this test. Hosting stays on the laptop with a quick tunnel started
+from the hotspot, and clients poll for progress. A stable hostname still needs
+guide consent for any domain cost.
