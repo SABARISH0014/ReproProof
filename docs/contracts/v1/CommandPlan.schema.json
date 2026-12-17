@@ -1,0 +1,103 @@
+{
+  "additionalProperties": false,
+  "else": {
+    "if": {
+      "properties": {
+        "test_status": {
+          "const": "none_detected"
+        }
+      },
+      "required": [
+        "test_status"
+      ]
+    },
+    "then": {
+      "properties": {
+        "test": {
+          "maxItems": 0
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "test_status": {
+        "const": "declared"
+      }
+    },
+    "required": [
+      "test_status"
+    ]
+  },
+  "properties": {
+    "build": {
+      "default": [],
+      "items": {
+        "items": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      },
+      "maxItems": 64,
+      "title": "Build",
+      "type": "array"
+    },
+    "install": {
+      "items": {
+        "items": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Install",
+      "type": "array"
+    },
+    "test": {
+      "items": {
+        "items": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 1,
+        "type": "array"
+      },
+      "maxItems": 64,
+      "title": "Test",
+      "type": "array"
+    },
+    "test_status": {
+      "enum": [
+        "declared",
+        "none_detected"
+      ],
+      "title": "Test Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "install",
+    "test",
+    "test_status"
+  ],
+  "then": {
+    "properties": {
+      "test": {
+        "minItems": 1
+      }
+    }
+  },
+  "title": "CommandPlan",
+  "type": "object"
+}

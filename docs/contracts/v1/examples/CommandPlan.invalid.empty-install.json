@@ -1,0 +1,14 @@
+{
+  "expected_error": "Tuple should have at least 1 item after validation, not 0",
+  "input": {
+    "install": [],
+    "test": [
+      [
+        "python",
+        "-m",
+        "pytest"
+      ]
+    ],
+    "test_status": "declared"
+  }
+}

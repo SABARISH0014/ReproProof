@@ -147,11 +147,8 @@ def check_adapter(
             require(isinstance(evidence, tuple), "Registry evidence must be a tuple")
             for item in evidence:
                 validate(EvidenceRef, item)
-            commands = validate(CommandPlan, adapter.commands(project, fixture.target))
-            require(
-                bool(commands.install and commands.test),
-                "Adapter omitted install or test commands",
-            )
+            # Round-trip validation checks argument vectors, install commands, and test status.
+            validate(CommandPlan, adapter.commands(project, fixture.target))
             require(
                 tree_entries(project) == original,
                 "Adapter mutated the copy while inspecting it",

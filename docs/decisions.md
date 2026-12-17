@@ -277,3 +277,73 @@ timestamp checks as status polls.
 A contradiction that applies to the observed execution target blocks repair
 verification even when supporting evidence is present. This rule was
 tightened before any producer existed. The contracts remain at v1.
+
+## V1 amendment (16 Dec 2026)
+
+Before any product adapter existed, v1 added an explicit `none_detected`
+test status to `CommandPlan`. Projects with no declared test commands can
+return an empty test list so M14 validation can report a missing test oracle.
+A `declared` plan requires test commands, and both statuses require install
+commands and argument lists. The other v1 contracts and transitions remain
+frozen, including the requirement for at least one passing validation check
+in a verified repair.
+
+The schema checks for the presence of `test_status` before applying either
+test-list condition. A missing status produces one required field error
+whether the test list is empty or populated.
+
+## Day 3 (17 Dec 2026)
+
+M02 acquires local directories into disposable, size-limited workspaces.
+It skips `.git` and `__pycache__`, rejects links and junctions, and compares
+the source before and after copying using the golden verifier's shared
+snapshot and tree digest. ZIP and Git URL acquisition are deferred.
+
+The Python adapter detects and parses requirements and PEP 621 manifests,
+records unsupported entries and original requirements text, and applies
+checksum-bound edits to workspace copies. The real adapter passes the
+full v1 conformance kit on the three Python baselines. Lockfile support
+is deferred.
+
+Command planning is minimal now and covers pip install argument lists and
+declared pytest projects. The static runtime profile records unknown
+observations and inconclusive provenance. The registry method returns no
+evidence, and the profile records that no registry was queried. Day 4
+replaces the static probe and extends command planning. Registry retrieval
+belongs to v0.2.
+
+### Day 3 review fixes
+
+Acquisition bounds directory count and depth before copying. Path
+collisions use NFC normalization followed by case folding, so
+`straße.txt` and `strasse.txt` collide. The shared acquisition device-name
+list includes COM0, LPT0, and the Windows superscript forms. The narrower
+frozen contract path pattern stays in place. Executable bits in acquired
+tree digests come from POSIX modes. Windows records every file as 0644.
+Cross-OS digest comparisons for trees with executable files are unsupported.
+
+Exact manifest names are required, and `requirements.txt` takes precedence
+over `pyproject.toml` when both exist. The parser bounds row length and count,
+preserves unsupported dependency metadata in its report, and ends a
+continuation when a comment starts. Optional-dependency kinds are inferred
+from group names: dev, test, tests, testing, lint, and docs map to dev, build
+maps to build, tool and tools map to tool, and other groups map to runtime.
+
+Pytest plans require `pytest.ini`, `[tool.pytest.ini_options]` in
+`pyproject.toml`, or a parsed pytest dependency. A `tests/` folder,
+`setup.cfg [tool:pytest]`, `tox.ini [pytest]`, and `conftest.py` alone each
+yield `none_detected`.
+
+### Day 3 review fixes 2
+
+Requirement syntax accepts horizontal tabs as whitespace, rejects other
+control characters in dependency strings, and rejects a trailing specifier
+comma. A dependency-based pytest plan requires the selected install command
+to include pytest through `requirements.txt` or PEP 621 project dependencies.
+Explicit `pytest.ini` and `[tool.pytest.ini_options]` still declare pytest
+independently of the dependency list. A malformed sibling `pyproject.toml`
+supplies no pytest configuration when requirements are selected. A malformed
+selected `pyproject.toml` raises a manifest parse error.
+
+An exact-case edit can proceed alongside a case-variant sibling. A
+case-folded match without an exact entry still blocks the edit.

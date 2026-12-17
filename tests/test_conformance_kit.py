@@ -45,6 +45,7 @@ from reproproof.interfaces import (
     Manifest,
     RunnerCapabilities,
     TargetMismatch,
+    TestStatus,
     validate_dispatch_input,
 )
 
@@ -197,7 +198,9 @@ class ReferenceAdapter:
         target.write_bytes(edit.replacement.encode())
 
     def commands(self, project: Path, target: TargetSpec) -> CommandPlan:
-        return CommandPlan(install=(("fake-install",),), test=(("fake-test",),))
+        return CommandPlan(
+            install=(("fake-install",),), test=(("fake-test",),), test_status="declared"
+        )
 
 
 @pytest.mark.parametrize(
@@ -231,6 +234,39 @@ def adapter_fixture(tmp_path: Path) -> tuple[Path, AdapterFixture]:
     return tmp_path, AdapterFixture(
         "requirements.txt", (("demo", "==1.0"),), target, ("requirements.txt",)
     )
+
+
+def test_kit_accepts_a_plan_with_no_detected_tests(
+    adapter_fixture: tuple[Path, AdapterFixture],
+) -> None:
+    class AdapterWithoutDeclaredTests(ReferenceAdapter):
+        def commands(self, project: Path, target: TargetSpec) -> CommandPlan:
+            return CommandPlan(
+                install=(("fake-install",),), test=(), test_status="none_detected"
+            )
+
+    baseline, fixture = adapter_fixture
+    check_adapter(AdapterWithoutDeclaredTests("python"), baseline, fixture)
+
+
+@pytest.mark.parametrize(
+    "test_status,commands",
+    [("declared", ()), ("none_detected", (("fake-test",),))],
+)
+def test_kit_rejects_a_plan_with_inconsistent_test_status(
+    adapter_fixture: tuple[Path, AdapterFixture],
+    test_status: TestStatus,
+    commands: tuple[tuple[str, ...], ...],
+) -> None:
+    class BrokenAdapter(ReferenceAdapter):
+        def commands(self, project: Path, target: TargetSpec) -> CommandPlan:
+            return CommandPlan.model_construct(
+                install=(("fake-install",),), test=commands, test_status=test_status
+            )
+
+    baseline, fixture = adapter_fixture
+    with pytest.raises(ConformanceError, match="Invalid CommandPlan result"):
+        check_adapter(BrokenAdapter("python"), baseline, fixture)
 
 
 def test_kit_catches_out_of_scope_write(

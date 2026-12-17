@@ -3,9 +3,9 @@
 import hashlib
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol, Self
 
-from pydantic import AwareDatetime, Field, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, field_validator, model_validator
 
 from reproproof.contracts import (
     BoundedString,
@@ -58,12 +58,39 @@ class Manifest(ContractModel):
 
 
 Argv = Annotated[tuple[BoundedString, ...], Field(min_length=1, max_length=128)]
+TestStatus = Literal["declared", "none_detected"]
 
 
 class CommandPlan(ContractModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "if": {
+                "properties": {"test_status": {"const": "declared"}},
+                "required": ["test_status"],
+            },
+            "then": {"properties": {"test": {"minItems": 1}}},
+            "else": {
+                "if": {
+                    "properties": {"test_status": {"const": "none_detected"}},
+                    "required": ["test_status"],
+                },
+                "then": {"properties": {"test": {"maxItems": 0}}},
+            },
+        }
+    )
+
     install: Annotated[tuple[Argv, ...], Field(min_length=1, max_length=64)]
     build: Annotated[tuple[Argv, ...], Field(max_length=64)] = ()
-    test: Annotated[tuple[Argv, ...], Field(min_length=1, max_length=64)]
+    test: Annotated[tuple[Argv, ...], Field(max_length=64)]
+    test_status: TestStatus
+
+    @model_validator(mode="after")
+    def validate_test_status(self) -> Self:
+        if self.test_status == "declared" and not self.test:
+            raise ValueError("Declared tests require at least one test command")
+        if self.test_status == "none_detected" and self.test:
+            raise ValueError("A plan with none_detected requires an empty test list")
+        return self
 
 
 class RunnerCapabilities(ContractModel):

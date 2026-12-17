@@ -1,0 +1,19 @@
+{
+  "install": [
+    [
+      "python",
+      "-m",
+      "pip",
+      "install",
+      "."
+    ]
+  ],
+  "test": [
+    [
+      "python",
+      "-m",
+      "pytest"
+    ]
+  ],
+  "test_status": "declared"
+}

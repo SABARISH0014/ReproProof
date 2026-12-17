@@ -1,0 +1,18 @@
+{
+  "expected_error": "Input should be a valid array",
+  "input": {
+    "install": [
+      [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "."
+      ]
+    ],
+    "test": [
+      "python -m pytest"
+    ],
+    "test_status": "declared"
+  }
+}
