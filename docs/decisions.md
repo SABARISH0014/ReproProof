@@ -277,3 +277,17 @@ timestamp checks as status polls.
 A contradiction that applies to the observed execution target blocks repair
 verification even when supporting evidence is present. This rule was
 tightened before any producer existed. The contracts remain at v1.
+
+## V1 amendment (16 Dec 2026)
+
+Before any product adapter existed, v1 added an explicit `none_detected`
+test status to `CommandPlan`. Projects with no declared test commands can
+return an empty test list so M14 validation can report a missing test oracle.
+A `declared` plan requires test commands, and both statuses require install
+commands and argument lists. The other v1 contracts and transitions remain
+frozen, including the requirement for at least one passing validation check
+in a verified repair.
+
+The schema checks for the presence of `test_status` before applying either
+test-list condition. A missing status produces one required field error
+whether the test list is empty or populated.

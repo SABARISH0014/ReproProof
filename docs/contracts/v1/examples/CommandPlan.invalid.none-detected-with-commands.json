@@ -1,0 +1,22 @@
+{
+  "expected_error": "Value error, A plan with none_detected requires an empty test list",
+  "input": {
+    "install": [
+      [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "."
+      ]
+    ],
+    "test": [
+      [
+        "python",
+        "-m",
+        "pytest"
+      ]
+    ],
+    "test_status": "none_detected"
+  }
+}

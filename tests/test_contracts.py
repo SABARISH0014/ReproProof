@@ -36,13 +36,14 @@ from reproproof.interfaces import (
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "docs/contracts/v1"
 EXAMPLES = SCHEMAS / "examples"
+FROZEN_MODELS = (*CONTRACTS, CommandPlan)
 
 
 def example(name: str) -> dict[str, Any]:
     return json.loads((EXAMPLES / f"{name}.valid.json").read_bytes())
 
 
-@pytest.mark.parametrize("model", CONTRACTS, ids=lambda model: model.__name__)
+@pytest.mark.parametrize("model", FROZEN_MODELS, ids=lambda model: model.__name__)
 def test_frozen_models_schemas_and_examples(model: type[ContractModel]) -> None:
     assert CONTRACT_VERSION == SCHEMAS.name.removeprefix("v")
     assert (
@@ -70,10 +71,19 @@ def test_frozen_verified_evidence_examples(name: str) -> None:
     assert RepairResult.model_validate_json(result.model_dump_json()) == result
 
 
+def test_frozen_plan_without_detected_tests() -> None:
+    plan = CommandPlan.model_validate_json(
+        (EXAMPLES / "CommandPlan.valid.none-detected.json").read_bytes()
+    )
+    assert plan.test_status == "none_detected"
+    assert plan.install and not plan.test
+    assert CommandPlan.model_validate_json(plan.model_dump_json()) == plan
+
+
 @pytest.mark.parametrize("path", INVALID_EXAMPLES, ids=lambda path: path.stem)
 def test_frozen_invalid_examples_have_expected_errors(path: Path) -> None:
     model_name = path.name.split(".", 1)[0]
-    model = next(model for model in CONTRACTS if model.__name__ == model_name)
+    model = next(model for model in FROZEN_MODELS if model.__name__ == model_name)
     record = json.loads(path.read_bytes())
     with pytest.raises(ValidationError) as caught:
         model.model_validate_json(json.dumps(record["input"]))
@@ -85,9 +95,13 @@ def test_frozen_invalid_examples_have_expected_errors(path: Path) -> None:
 def test_frozen_file_lists() -> None:
     assert {path.name for path in SCHEMAS.iterdir() if path.is_file()} == {
         "transitions.json",
-        *(f"{model.__name__}.schema.json" for model in CONTRACTS),
+        *(f"{model.__name__}.schema.json" for model in FROZEN_MODELS),
     }
     broken_examples = {
+        "CommandPlan": (
+            "declared-empty none-detected-with-commands missing-test-status "
+            "empty-install shell-string"
+        ),
         "DependencyGraph": "dependency-kind",
         "EnvironmentProfile": "observed-any",
         "ExecutionResult": (
@@ -115,7 +129,8 @@ def test_frozen_file_lists() -> None:
         "ValidationResult": "passing-with-failed-test passing-with-issue",
     }
     assert {path.name for path in EXAMPLES.iterdir()} == {
-        *(f"{model.__name__}.valid.json" for model in CONTRACTS),
+        *(f"{model.__name__}.valid.json" for model in FROZEN_MODELS),
+        "CommandPlan.valid.none-detected.json",
         *VERIFIED_EVIDENCE_EXAMPLES,
         *(
             f"{model}.invalid.{rule}.json"
@@ -123,6 +138,56 @@ def test_frozen_file_lists() -> None:
             for rule in rules.split()
         ),
     }
+
+
+def test_command_plan_schema_reports_only_required_for_missing_status() -> None:
+    def errors(schema: dict[str, Any], value: object) -> list[str]:
+        # Evaluate the assertion keywords used by the CommandPlan schema.
+        failures: list[str] = []
+        types = {"object": dict, "array": list, "string": str}
+        if "type" in schema and not isinstance(value, types[schema["type"]]):
+            return ["type"]
+        if "const" in schema and value != schema["const"]:
+            failures.append("const")
+        if "enum" in schema and value not in schema["enum"]:
+            failures.append("enum")
+        if isinstance(value, dict):
+            failures.extend(
+                "required" for name in schema.get("required", []) if name not in value
+            )
+            properties = schema.get("properties", {})
+            if (
+                schema.get("additionalProperties") is False
+                and value.keys() - properties.keys()
+            ):
+                failures.append("additionalProperties")
+            for name in value.keys() & properties.keys():
+                failures.extend(errors(properties[name], value[name]))
+        if isinstance(value, list):
+            if "items" in schema:
+                for item in value:
+                    failures.extend(errors(schema["items"], item))
+            if len(value) < schema.get("minItems", 0):
+                failures.append("minItems")
+            if len(value) > schema.get("maxItems", len(value)):
+                failures.append("maxItems")
+        if isinstance(value, str):
+            if len(value) < schema.get("minLength", 0):
+                failures.append("minLength")
+            if len(value) > schema.get("maxLength", len(value)):
+                failures.append("maxLength")
+        if "if" in schema:
+            branch = "else" if errors(schema["if"], value) else "then"
+            failures.extend(errors(schema.get(branch, {}), value))
+        return failures
+
+    schema = json.loads((SCHEMAS / "CommandPlan.schema.json").read_bytes())
+    fixture = EXAMPLES / "CommandPlan.invalid.missing-test-status.json"
+    payload = json.loads(fixture.read_bytes())["input"]
+    assert errors(schema, payload) == ["required"]
+    assert errors(schema, {**payload, "test": example("CommandPlan")["test"]}) == [
+        "required"
+    ]
 
 
 def test_nested_models_are_frozen() -> None:
@@ -316,7 +381,10 @@ def test_budget_accepts_schema_ceilings() -> None:
     [
         (Manifest, {"path": "a" * 4097}),
         (RunnerCapabilities, {"backend": "a" * 4097, "targets": []}),
-        (CommandPlan, {"install": [["a" * 4097]], "test": [["test"]]}),
+        (
+            CommandPlan,
+            {"install": [["a" * 4097]], "test": [["test"]], "test_status": "declared"},
+        ),
     ],
 )
 def test_interface_strings_are_bounded(
@@ -518,15 +586,28 @@ def test_edit_operations_and_size_limits() -> None:
             )
 
 
-def test_commands_are_argument_vectors_and_status_uses_utc() -> None:
+@pytest.mark.parametrize("field", ["install", "build", "test"])
+def test_commands_are_argument_vectors(field: str) -> None:
+    data = example("CommandPlan")
+    data[field] = ["echo shell string"]
+    with pytest.raises(ValidationError, match="Input should be a valid array"):
+        CommandPlan.model_validate_json(json.dumps(data))
+
+
+def test_no_detected_tests_cannot_verify_repair_without_checks() -> None:
     plan = CommandPlan.model_validate_json(
-        '{"install":[["pip","install"]],"test":[["pytest"]]}'
+        (EXAMPLES / "CommandPlan.valid.none-detected.json").read_bytes()
     )
-    assert plan.install == (("pip", "install"),)
-    with pytest.raises(ValidationError):
-        CommandPlan.model_validate_json(
-            '{"install":["pip install"],"test":[["pytest"]]}'
-        )
+    assert not plan.test
+    repair = example("RepairResult")
+    repair["validation"] = {"passed": True, "tests": []}
+    with pytest.raises(
+        ValidationError, match="passing validation with at least one check"
+    ):
+        RepairResult.model_validate_json(json.dumps(repair))
+
+
+def test_status_uses_utc() -> None:
     status = {
         "job_id": "job",
         "state": "running",

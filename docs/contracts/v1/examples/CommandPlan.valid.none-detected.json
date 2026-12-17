@@ -1,0 +1,13 @@
+{
+  "install": [
+    [
+      "python",
+      "-m",
+      "pip",
+      "install",
+      "."
+    ]
+  ],
+  "test": [],
+  "test_status": "none_detected"
+}

@@ -1,0 +1,15 @@
+{
+  "expected_error": "Field required",
+  "input": {
+    "install": [
+      [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "."
+      ]
+    ],
+    "test": []
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "expected_error": "Value error, Declared tests require at least one test command",
+  "input": {
+    "install": [
+      [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "."
+      ]
+    ],
+    "test": [],
+    "test_status": "declared"
+  }
+}
