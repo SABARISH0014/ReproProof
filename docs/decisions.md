@@ -344,3 +344,6 @@ Explicit `pytest.ini` and `[tool.pytest.ini_options]` still declare pytest
 independently of the dependency list. A malformed sibling `pyproject.toml`
 supplies no pytest configuration when requirements are selected. A malformed
 selected `pyproject.toml` raises a manifest parse error.
+
+An exact-case edit can proceed alongside a case-variant sibling. A
+case-folded match without an exact entry still blocks the edit.

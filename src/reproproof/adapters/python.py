@@ -315,6 +315,13 @@ def _pytest_configured(project: Path, entries: set[str], manifest: Manifest) -> 
     return pytest_ini
 
 
+def _case_conflict(names: list[str], target_name: str) -> bool:
+    if target_name in names:
+        return False
+    folded = target_name.casefold()
+    return any(name.casefold() == folded for name in names)
+
+
 def _edit_path(root: Path, relative: str) -> Path:
     target = root / relative
     for part in Path(relative).parts[:-1]:
@@ -326,10 +333,7 @@ def _edit_path(root: Path, relative: str) -> Path:
             )
     if target.parent.resolve(strict=True) != target.parent:
         raise EditRejected("Edit parent traverses a link")
-    if any(
-        entry.name.casefold() == target.name.casefold() and entry.name != target.name
-        for entry in target.parent.iterdir()
-    ):
+    if _case_conflict([entry.name for entry in target.parent.iterdir()], target.name):
         raise EditRejected("Edit path must match the file's case exactly")
     return target
 

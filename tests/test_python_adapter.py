@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from reproproof.acquisition import acquire_local
-from reproproof.adapters.python import ManifestParseError, PythonAdapter
+from reproproof.adapters.python import ManifestParseError, PythonAdapter, _case_conflict
 from reproproof.conformance import AdapterFixture, check_adapter
 from reproproof.contracts import ManifestEdit, RepairResult, TargetSpec
 from reproproof.interfaces import EcosystemAdapter, EditRejected, Manifest
@@ -415,6 +415,44 @@ def test_unprobed_profile_cannot_verify_even_with_a_wildcard_job(
     )
     with pytest.raises(ValidationError, match="Success requires known execution"):
         RepairResult.model_validate_json(json.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    ("names", "conflict"),
+    [
+        (["Requirements.txt", "requirements.txt"], False),
+        (["Requirements.txt"], True),
+        (["pyproject.toml"], False),
+        (["requirements.txt"], False),
+    ],
+    ids=["exact-with-decoy", "variant-only", "available-for-create", "exact-only"],
+)
+def test_case_conflict_requires_an_absent_exact_name(
+    names: list[str], conflict: bool
+) -> None:
+    assert _case_conflict(names, "requirements.txt") is conflict
+
+
+def test_edit_exact_case_leaves_case_variant_decoy_untouched(tmp_path: Path) -> None:
+    target = tmp_path / "requirements.txt"
+    decoy = tmp_path / "Requirements.txt"
+    original = b"demo==1\n"
+    target.write_bytes(original)
+    try:
+        with decoy.open("xb") as stream:
+            stream.write(b"decoy==1\n")
+    except FileExistsError:
+        pytest.skip("This filesystem treats case variants as the same file")
+
+    edit = ManifestEdit(
+        path=target.name,
+        op="replace",
+        before_sha256=hashlib.sha256(original).hexdigest(),
+        replacement="demo==2\n",
+    )
+    PythonAdapter().apply_edit(tmp_path, edit, (target.name,))
+    assert target.read_bytes() == b"demo==2\n"
+    assert decoy.read_bytes() == b"decoy==1\n"
 
 
 def test_apply_edits_preserve_original_and_reject_invalid_edits(tmp_path: Path) -> None:
