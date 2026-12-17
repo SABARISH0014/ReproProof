@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -19,6 +18,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 
 from reproproof.cases import CaseId, CaseSpec
+from reproproof.source_tree import SourceMismatch, snapshot, tree_hash
 
 ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT = 600
@@ -54,10 +54,6 @@ printf '%s EXIT %s\n' "$token" "$status"
 """
 
 
-class SourceMismatch(ValueError):
-    pass
-
-
 class OracleHashMismatch(ValueError):
     pass
 
@@ -85,40 +81,6 @@ class Observation:
     seconds: float | None = None
     error_class: str | None = None
     cleanup_confirmed: bool | None = None
-
-
-def snapshot(project: Path) -> dict[str, tuple[str, int]]:
-    if project.is_symlink() or project.is_junction() or not project.is_dir():
-        raise SourceMismatch
-    files = {}
-    for path in sorted(project.rglob("*")):
-        relative = path.relative_to(project).as_posix()
-        if (
-            path.is_symlink()
-            or path.is_junction()
-            or "\n" in relative
-            or "\r" in relative
-        ):
-            raise SourceMismatch
-        if path.is_file():
-            files[relative] = (
-                hashlib.sha256(path.read_bytes()).hexdigest(),
-                0o755 if path.stat().st_mode & stat.S_IXUSR else 0o644,
-            )
-        elif not path.is_dir():
-            raise SourceMismatch
-    return files
-
-
-def tree_hash(files: dict[str, tuple[str, int]], executable_files: list[str]) -> str:
-    executable = set(executable_files)
-    if not executable.issubset(files):
-        raise SourceMismatch
-    manifest = "".join(
-        f"{digest}  {'0755' if name in executable else '0644'}  {name}\n"
-        for name, (digest, _) in sorted(files.items())
-    )
-    return hashlib.sha256(manifest.encode()).hexdigest()
 
 
 def parse_observation(output: str, token: str) -> Observation:

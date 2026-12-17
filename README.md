@@ -25,10 +25,11 @@ exist today.
 **Day 2: the v1 contracts and the conformance kit are frozen.** See
 [docs/contracts.md](docs/contracts.md).
 
+**Day 3: local source acquisition and the Python adapter support offline parsing and bounded edits.**
+
 **Not built yet:**
 - CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
-- The product ecosystem adapters and runners. The conformance kit is tested
-  with reference adapters and test doubles only.
+- The remaining ecosystem adapters and product runners.
 - Rule-based, agentic and hybrid repair search.
 - The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
 - The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
