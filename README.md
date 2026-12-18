@@ -29,6 +29,8 @@ exist today.
 
 **Day 4: the Python adapter can use an injected Linux container probe for pinned images already available locally.**
 
+**Day 5: the offline failure classifier labels Python and pip diagnostics for later repair search.**
+
 **Not built yet:**
 - CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
 - The remaining ecosystem adapters and product runners.

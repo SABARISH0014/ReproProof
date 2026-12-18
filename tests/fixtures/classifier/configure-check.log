@@ -1,0 +1,3 @@
+checking for architecture mismatch... no
+configure: creating ./config.status
+AssertionError: unexpected return value

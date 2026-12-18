@@ -1,0 +1,4 @@
+error: subprocess-exited-with-error
+  src/native.c:1:10: fatal error: sample_config.h: No such file or directory
+  error: command '/usr/bin/gcc' failed with exit code 1
+  ERROR: Failed building wheel for sample-widget

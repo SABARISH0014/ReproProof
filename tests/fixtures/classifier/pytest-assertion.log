@@ -1,0 +1,2 @@
+E       AssertionError: wrong architecture
+FAILED tests/test_sample.py::test_sample - AssertionError: wrong architecture
