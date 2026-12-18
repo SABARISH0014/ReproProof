@@ -31,10 +31,12 @@ exist today.
 
 **Day 5: the offline failure classifier labels Python and pip diagnostics for later repair search.**
 
+**Day 6: `scripts/repair_python.py` tries bounded Python pin repairs against a locally cached Linux image.**
+
 **Not built yet:**
 - CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
 - The remaining ecosystem adapters and product runners.
-- Rule-based, agentic and hybrid repair search.
+- Full repair search and scoring, including agentic and hybrid strategies.
 - The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
 - The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
 - The website.

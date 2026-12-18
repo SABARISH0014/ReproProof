@@ -88,6 +88,7 @@ class CommandResult:
     stdout: bytes = b""
     stderr: bytes = b""
     interruption: Interruption | None = None
+    startup_failed: bool = False
 
 
 class CommandExecutor(Protocol):
@@ -100,6 +101,12 @@ def subprocess_executor(
     argv: Sequence[str], *, timeout: float, output_limit: int
 ) -> CommandResult:
     """Capture both streams with a shared byte budget and a bounded wait."""
+    return _capture_process(argv, timeout=timeout, output_limit=output_limit, tail=False)
+
+
+def _capture_process(
+    argv: Sequence[str], *, timeout: float, output_limit: int, tail: bool
+) -> CommandResult:
     if isinstance(argv, str) or not argv or timeout <= 0 or output_limit <= 0:
         raise ValueError("Expected an argument vector and positive execution limits")
     ended, overflow, read_failed = Event(), Event(), Event()
@@ -111,6 +118,14 @@ def subprocess_executor(
             with stream:
                 while chunk := os.read(stream.fileno(), 4096):
                     with lock:
+                        if tail:
+                            excess = len(destination) + len(chunk) - output_limit
+                            if excess > 0:
+                                removed = min(excess, len(destination))
+                                del destination[:removed]
+                                chunk = chunk[excess - removed :]
+                            destination.extend(chunk)
+                            continue
                         available = output_limit - len(stdout) - len(stderr)
                         destination.extend(chunk[:available])
                         if len(chunk) > available:
@@ -428,30 +443,7 @@ def probe_target(
     reference["host"] = host
     container = f"reproproof-probe-{uuid4().hex}"
     argv = (
-        "docker",
-        "run",
-        "--rm",
-        "--pull=never",
-        "--name",
-        container,
-        "--platform",
-        requested_platform,
-        "--network",
-        "none",
-        "--memory",
-        "2g",
-        "--memory-swap",
-        "2g",
-        "--cpus",
-        "2",
-        "--pids-limit",
-        "256",
-        "--cap-drop=ALL",
-        "--security-opt",
-        "no-new-privileges",
-        "--read-only",
-        "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,size=16m",
+        *container_arguments(container, requested_platform, "none"),
         "--entrypoint",
         "python",
         image_ref,
@@ -467,13 +459,7 @@ def probe_target(
             _diagnosed("Docker run could not be started", str(error))
         ) from None
     except BaseException as error:
-        try:
-            cleanup_note = _kill_container(executor, container)
-        except BaseException:  # noqa: BLE001 - Cleanup must preserve the original exception.
-            error.add_note("Docker cleanup raised another exception")
-        else:
-            if cleanup_note:
-                error.add_note(cleanup_note.removeprefix("; "))
+        _cleanup_before_raise(executor, container, error)
         raise
     if result.exit_code is None:
         reason = _diagnosed(
@@ -503,6 +489,47 @@ def probe_target(
         raise unavailable(
             f"Invalid container probe output: {error}", result.exit_code
         ) from error
+
+
+def container_arguments(
+    container: str, requested_platform: str, network: Literal["none", "bridge"]
+) -> tuple[str, ...]:
+    return (
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--name",
+        container,
+        "--platform",
+        requested_platform,
+        "--network",
+        network,
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--cpus",
+        "2",
+        "--pids-limit",
+        "256",
+        "--cap-drop=ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,nodev,size=16m",
+    )
+
+
+def _cleanup_before_raise(executor: CommandExecutor, container: str, error: BaseException) -> None:
+    try:
+        cleanup_note = _kill_container(executor, container)
+    except BaseException:  # noqa: BLE001 - Cleanup must preserve the original exception.
+        error.add_note("Docker cleanup raised another exception")
+    else:
+        if cleanup_note:
+            error.add_note(cleanup_note.removeprefix("; "))
 
 
 def _observed_profile(

@@ -250,6 +250,12 @@ def test_colour_and_tabs_preserve_safe_package_extraction() -> None:
     assert classify(log, "python").package == "sample-widget"
 
 
+def test_colour_inside_wheel_diagnostic_preserves_package_extraction() -> None:
+    log = "ERROR: \x1b[31msample_widget\x1b[0m-2.1-py3-none-any.whl is not a supported wheel on this platform"
+    diagnosis = classify(log, "python")
+    assert (diagnosis.category, diagnosis.package) == ("platform", "sample-widget")
+
+
 def test_output_is_bounded_sanitized_and_redacted_before_truncation() -> None:
     secret = "ghp_" + "a" * 36
     header = "Bearer" + " " + "synthetic-token"
@@ -390,7 +396,14 @@ def test_classifier_sources_and_fixtures_have_no_case_or_patch_leaks() -> None:
                 forbidden.add(package[2:])
     sources = [
         ROOT / "src/reproproof/classifier.py",
+        ROOT / "src/reproproof/execution.py",
+        ROOT / "src/reproproof/python_candidates.py",
+        ROOT / "src/reproproof/python_index.py",
+        ROOT / "src/reproproof/repair.py",
         ROOT / "scripts/classify_log.py",
+        ROOT / "scripts/repair_python.py",
+        ROOT / "tests/test_repair.py",
+        ROOT / "tests/test_repair_index.py",
         Path(__file__),
     ]
     sources.extend(path for path in FIXTURES.iterdir() if path.is_file())

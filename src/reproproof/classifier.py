@@ -113,7 +113,8 @@ RULES: dict[Ecosystem, tuple[_Rule, ...]] = {
             "pip.unsupported-wheel",
             "platform",
             3,
-            r"^(?:(?:error|warning): )?\S{1,240}\.whl is not a supported wheel on this platform\b",
+            r"^(?:(?:error|warning): )?(?:(?=(?P<package>[a-z0-9][a-z0-9._]{0,127})-))?"
+            r"\S{1,240}\.whl is not a supported wheel on this platform\b",
         ),
         _rule(
             "pip.architecture-mismatch",
@@ -282,6 +283,12 @@ def redact(text: str) -> str:
 
 def _excerpt(*lines: str) -> str:
     return redact("\n".join(lines))[:MAX_EXCERPT]
+
+
+def sanitized_log(log: bytes) -> str:
+    """Bound and sanitize log evidence before persistence."""
+    lines, _ = _bounded_lines(log)
+    return _excerpt(*(line for line, _ in lines[-4:]))
 
 
 @dataclass(frozen=True)

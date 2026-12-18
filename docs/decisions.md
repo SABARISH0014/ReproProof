@@ -409,3 +409,58 @@ password assignments, GitLab tokens, and Hugging Face tokens. Excerpts fit
 within 300 characters. Fixtures are synthetic examples of generic pip or
 process wording. `python scripts/classify_log.py PATH` reads a regular
 file and prints the offline result.
+
+## Day 6 (18 Dec 2026)
+
+`scripts/repair_python.py` runs a Python 3.12 install and any declared tests
+in a locally cached, digest-pinned Linux image. Each run gets a fresh
+acquired copy as its sole bind mount at `/work`. Install and test steps have
+network access. Probes and build steps have no network. The executor uses a
+non-root user, a disposable virtual environment, and a named container
+for timeout cleanup. Project steps drain both streams and keep the last
+256 KiB of each. Log volume alone cannot interrupt a step or replace its
+exit status. The probe retains its 16 KiB shared hard cap.
+
+The candidate rule uses version or platform evidence for an allowlisted,
+supported single-line `==` pin in `requirements.txt`. Runtime-classified
+failures produce no candidates today because their classifier excerpts lack
+the explicit package pin the candidate rule requires. The rule fetches
+one project's release metadata from PyPI and tries at most three stable
+releases. Platform failures try releases with a matching wheel first and
+source-only releases second. Wheel eligibility checks architecture, Python
+tags including abi3 and universal Python 3 wheels, and the reported libc
+family and minimum version for manylinux and musllinux tags. Both wheel and
+source files must satisfy their Requires-Python constraint against the
+probed Python version. Within each group the rule compares absolute
+distances over numeric version components, with the lower version first
+on ties. Version failures rank wheel and source releases together.
+
+S7 recorded an emulated Python median of about 42 seconds per oracle run
+and had no matched native Python timing. The per-step limits are 120 seconds
+for emulation and 60 seconds for native execution, with a 600-second
+job deadline and bounded cleanup. The native limit has no supporting
+measurement. The input digest includes tar mode bits and is platform
+specific across Windows and POSIX.
+The public index request has its own 15-second deadline and an 8 MiB cap.
+
+A passing baseline is `compatible`. A candidate must pass twice from
+fresh copies to be `repaired`. When the plan has no test command, the
+result says “no project tests; install-only validation”. The independent
+case oracle remains the live test of application behavior. An interrupted
+candidate is recorded and the search continues within the budgets. A missing
+Docker executable or daemon stops candidate execution. If every attempted
+candidate was interrupted, the result is `unavailable`. A genuine candidate
+failure with no successful candidate gives `not_repaired`. The first failed
+confirmation ends the search. Contradicting evidence cites the candidate runs
+that actually failed. Baseline rejection and refusals contribute no candidate
+validation verdict. The output directory is checked before probing. Only
+`repaired` publishes a fresh project copy and a dependency diff. Compatibility
+and repair are both successful executions in the frozen v1 contract, and
+only the latter verifies a repair.
+
+For the independent live check, load the case metadata with `CaseSpec`,
+copy only its declared oracle files to a separate temporary directory,
+and pass that directory and the repaired `output/project` to
+`scripts.verify_case.run_docker` with `pinned_image(spec)`. The verifier
+uses the command in `case.json` and returns the observed exit code and failure
+class. Use the original project for a control with no repaired output.
