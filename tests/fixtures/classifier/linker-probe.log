@@ -1,0 +1,5 @@
+checking optional library
+/usr/bin/ld: cannot find -lzstd: No such file or directory
+checking optional library... no
+ERROR: Could not find a version that satisfies the requirement sample-widget==9.1 (from versions: 1.0, 1.1)
+ERROR: No matching distribution found for sample-widget==9.1

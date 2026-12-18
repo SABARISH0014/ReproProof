@@ -380,3 +380,32 @@ A missing local image gives an unavailable result and the probe never pulls.
 The dev script takes its Python version from the S4 toolchain Dockerfile
 and its default manifest pins from S4 evidence for arm64 and amd64 and the
 S5 Python verification evidence for ppc64le.
+
+## Day 5 (18 Dec 2026)
+
+The pure failure classifier labels Python and pip evidence as version,
+platform, runtime, conflict, build, or unknown. Ecosystem rule tables
+declare specificity and match anchored diagnostic shapes. Pip's final error
+block takes precedence over diagnostics in configure, compiler, and test
+output. A body match needs corroboration in that block to earn high
+confidence. Medium covers general diagnostics and truncated evidence. Weak
+and equal-specificity conflicting matches yield low-confidence unknown with
+candidate categories. A resolver miss with no available versions is unknown
+with version and platform candidates unless other evidence resolves it.
+An ignored Python version summary supports runtime only when the resolver
+lines agree on the package and the exact rejected pin.
+
+Interrupted runs and infrastructure failures take precedence over
+dependency diagnostics. Bare execution-format and illegal-instruction
+errors need explicit architecture evidence before they can indicate a
+platform failure. A zero exit code is rejected as a successful run. The
+classifier performs no repair search.
+
+Analysis uses the last 256 KiB of the log, splits on carriage returns
+and newlines, and clips individual lines to 2,048 bytes. Truncation caps
+confidence at medium and is recorded in the reason. Excerpts strip ANSI and
+control characters and redact shared credential shapes, URL user-info,
+password assignments, GitLab tokens, and Hugging Face tokens. Excerpts fit
+within 300 characters. Fixtures are synthetic examples of generic pip or
+process wording. `python scripts/classify_log.py PATH` reads a regular
+file and prints the offline result.

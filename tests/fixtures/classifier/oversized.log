@@ -1,0 +1,1 @@
+ERROR: Package 'sample-widget' requires a different Python: 3.11.9 not in '>=3.12'

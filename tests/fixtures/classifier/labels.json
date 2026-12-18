@@ -1,0 +1,23 @@
+[
+  {"file": "version.log", "origin": "synthetic", "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
+  {"file": "platform.log", "origin": "synthetic", "category": "platform", "confidence": "high", "rule_id": "pip.unsupported-wheel"},
+  {"file": "runtime.log", "origin": "synthetic", "category": "runtime", "confidence": "high", "rule_id": "pip.python-incompatible"},
+  {"file": "runtime-and-version.log", "origin": "synthetic", "category": "runtime", "confidence": "medium", "rule_id": "pip.ignored-python-versions"},
+  {"file": "conflict.log", "origin": "synthetic", "category": "conflict", "confidence": "high", "rule_id": "pip.conflicting-dependencies"},
+  {"file": "build.log", "origin": "synthetic", "category": "build", "confidence": "high", "rule_id": "pip.compiler-command"},
+  {"file": "empty.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "warnings.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "mixed.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.ambiguous"},
+  {"file": "oversized.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient", "warning_padding": 10000},
+  {"file": "interrupted.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "exit_code": null, "rule_id": "execution.interrupted"},
+  {"file": "oom.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "execution.oom"},
+  {"file": "timeout.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "execution.timeout"},
+  {"file": "unrecognised.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "compiler-probe.log", "origin": "synthetic", "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
+  {"file": "linker-probe.log", "origin": "synthetic", "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
+  {"file": "configure-check.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "pytest-assertion.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "no-versions.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.no-distributions"},
+  {"file": "legacy-build-fallback.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
+  {"file": "installable-wheels.log", "origin": "synthetic", "category": "build", "confidence": "medium", "rule_id": "pip.installable-wheels-failed"}
+]
