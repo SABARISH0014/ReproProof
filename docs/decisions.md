@@ -347,3 +347,36 @@ selected `pyproject.toml` raises a manifest parse error.
 
 An exact-case edit can proceed alongside a case-variant sibling. A
 case-folded match without an exact entry still blocks the edit.
+
+## Day 4 (17 Dec 2026)
+
+M03 measures the Python environment inside the Linux container and records
+the Docker daemon platform separately in provenance. Native or emulated
+execution compares the daemon and observed CPUs. A failed or unrecognised
+daemon response leaves execution unknown. This slice accepts only arm64,
+amd64, ppc64le, riscv64, and s390x targets. Only CPython 3 yields a
+`python 3.x` runtime. PyPy leaves the runtime unknown. A conflicting SOABI
+or platform tag is marked unknown, with the reason recorded in provenance,
+and cannot support the target. Known target mismatches produce
+contradictory evidence. The Python adapter uses a static profile by
+default and returns the unavailable profile when the injected probe
+cannot run for the request.
+
+M13 runs the probe through an injectable argument-vector executor with a
+timeout and a shared stdout and stderr size cap. Docker uses `--rm`,
+`--pull=never`, a unique name, the requested `--platform`, `--network none`,
+`--memory 2g`, `--memory-swap 2g`, `--cpus 2`, `--pids-limit 256`, `--cap-drop=ALL`,
+`--security-opt no-new-privileges`, and `--read-only` with a 16 MiB
+`/tmp` tmpfs. The isolated Python entrypoint runs a fixed stdlib probe.
+Images that declare volumes are refused. Interrupted or killed processes
+have a null exit code. The executor stops the local process, and the probe
+requests `docker kill` by name so Docker can remove it under `--rm`. It
+also requests this cleanup before propagating an unexpected executor
+exception. Failure diagnostics include up to 512 characters from the
+sanitized stderr tail. The tail is dropped entirely if it matches the
+shared credential patterns.
+
+A missing local image gives an unavailable result and the probe never pulls.
+The dev script takes its Python version from the S4 toolchain Dockerfile
+and its default manifest pins from S4 evidence for arm64 and amd64 and the
+S5 Python verification evidence for ppc64le.

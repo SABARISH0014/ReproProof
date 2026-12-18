@@ -9,6 +9,7 @@
 - Update `docs/g0-signoff.md` when an evidence file changes.
 - Contracts are frozen at v1. Adapters and runners must pass the conformance kit. Contract changes require a `docs/decisions.md` entry and updated schemas.
 - Run the full conformance kit for every new adapter against its golden baseline projects.
+- Run container probes through the injected command executor. Probe tests must run without Docker.
 - Check whether tools are installed before relying on them.
 - Ensure paths and commands work on Windows.
 - Keep known fixes and negative-control patches outside the repository and out of agents' discovery context. Only the independent verifier may read them, using its explicit directory setting and the repository's SHA-256 manifest.

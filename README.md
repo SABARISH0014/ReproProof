@@ -27,6 +27,8 @@ exist today.
 
 **Day 3: local source acquisition and the Python adapter support offline parsing and bounded edits.**
 
+**Day 4: the Python adapter can use an injected Linux container probe for pinned images already available locally.**
+
 **Not built yet:**
 - CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
 - The remaining ecosystem adapters and product runners.
