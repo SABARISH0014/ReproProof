@@ -1,0 +1,559 @@
+"""Offline-capable Linux environment probes for pinned Python images."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from threading import Event, Lock, Thread
+from typing import Any, BinaryIO, Literal, Protocol
+from uuid import uuid4
+
+from pydantic import ValidationError
+
+from reproproof.contracts import (
+    EnvironmentProfile,
+    EvidenceRef,
+    ObservedTarget,
+    TargetSpec,
+)
+from reproproof.credential_patterns import contains_credentials
+
+OUTPUT_LIMIT = 16 * 1024
+TIMEOUT = 30.0
+CLEANUP_TIMEOUT = 5.0
+REFERENCE_LIMIT = 4096
+STDERR_LIMIT = 512
+REPOSITORY_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+PINNED_IMAGE = re.compile(
+    rf"{REPOSITORY_COMPONENT}(?:/{REPOSITORY_COMPONENT})*@sha256:[0-9a-f]{{64}}\Z"
+)
+TARGET_CPUS = frozenset({"arm64", "amd64", "ppc64le", "riscv64", "s390x"})
+CPU = {
+    "aarch64": "arm64",
+    "arm64": "arm64",
+    "x86_64": "amd64",
+    "amd64": "amd64",
+    "ppc64le": "ppc64le",
+    "s390x": "s390x",
+    "riscv64": "riscv64",
+    "armv7l": "arm/v7",
+    "armv7": "arm/v7",
+    "arm/v7": "arm/v7",
+    "i386": "386",
+    "i686": "386",
+    "386": "386",
+}
+ARCHITECTURE = re.compile(
+    r"(?<![a-z0-9])(?:"
+    + "|".join(sorted(CPU, key=len, reverse=True))
+    + r")(?![a-z0-9])"
+)
+OS = {"linux": "linux", "darwin": "macos", "windows": "windows"}
+SOABI = re.compile(r"(?:cpython-|pypy)[a-z0-9][a-z0-9._-]{0,119}\Z")
+Interruption = Literal["timeout", "output limit", "interrupted", "read failure"]
+
+CONTAINER_PROBE = """\
+import json
+import platform
+import struct
+import sys
+import sysconfig
+
+uname = platform.uname()
+libc_name, libc_version = platform.libc_ver()
+print(json.dumps({
+    "machine": platform.machine(),
+    "uname": {
+        "system": uname.system, "release": uname.release,
+        "version": uname.version, "machine": uname.machine,
+    },
+    "implementation": sys.implementation.name,
+    "version_info": list(sys.version_info),
+    "soabi": sysconfig.get_config_var("SOABI"),
+    "ext_suffix": sysconfig.get_config_var("EXT_SUFFIX"),
+    "libc": {"name": libc_name, "version": libc_version},
+    "pointer_bits": struct.calcsize("P") * 8,
+    "platform_tags": [sysconfig.get_platform().replace("-", "_").replace(".", "_")],
+}))
+"""
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    exit_code: int | None
+    stdout: bytes = b""
+    stderr: bytes = b""
+    interruption: Interruption | None = None
+
+
+class CommandExecutor(Protocol):
+    def __call__(
+        self, argv: Sequence[str], *, timeout: float, output_limit: int
+    ) -> CommandResult: ...
+
+
+def subprocess_executor(
+    argv: Sequence[str], *, timeout: float, output_limit: int
+) -> CommandResult:
+    """Capture both streams with a shared byte budget and a bounded wait."""
+    if isinstance(argv, str) or not argv or timeout <= 0 or output_limit <= 0:
+        raise ValueError("Expected an argument vector and positive execution limits")
+    ended, overflow, read_failed = Event(), Event(), Event()
+    lock = Lock()
+    stdout, stderr = bytearray(), bytearray()
+
+    def drain(stream: BinaryIO, destination: bytearray) -> None:
+        try:
+            with stream:
+                while chunk := os.read(stream.fileno(), 4096):
+                    with lock:
+                        available = output_limit - len(stdout) - len(stderr)
+                        destination.extend(chunk[:available])
+                        if len(chunk) > available:
+                            overflow.set()
+                            ended.set()
+                            return
+        except OSError:
+            read_failed.set()
+            ended.set()
+
+    deadline = time.monotonic() + timeout
+    process = subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        shell=False,
+    )
+    assert process.stdout is not None and process.stderr is not None
+    readers = (
+        Thread(target=drain, args=(process.stdout, stdout), daemon=True),
+        Thread(target=drain, args=(process.stderr, stderr), daemon=True),
+    )
+    for reader in readers:
+        reader.start()
+
+    interruption: Interruption | None = None
+    try:
+        while (
+            process.poll() is None
+            and not ended.is_set()
+            and time.monotonic() < deadline
+        ):
+            ended.wait(min(0.02, max(0.0, deadline - time.monotonic())))
+        code = process.poll()
+        if read_failed.is_set():
+            interruption = "read failure"
+        elif code is None:
+            interruption = "output limit" if overflow.is_set() else "timeout"
+        else:
+            for reader in readers:
+                reader.join(max(0.0, deadline - time.monotonic()))
+            if read_failed.is_set():
+                interruption = "read failure"
+            elif any(reader.is_alive() for reader in readers):
+                interruption = "timeout"
+            elif overflow.is_set():
+                interruption = "output limit"
+            elif code < 0 or 128 < code <= 192 or code == 0xC000013A:
+                interruption = "interrupted"
+    finally:
+        if process.poll() is None:
+            try:
+                process.kill()
+                process.wait(timeout=CLEANUP_TIMEOUT)
+            except (OSError, subprocess.TimeoutExpired):
+                interruption = interruption or "interrupted"
+
+    with lock:
+        return CommandResult(
+            None if interruption else process.returncode,
+            bytes(stdout),
+            bytes(stderr),
+            interruption,
+        )
+
+
+class ProbeUnavailable(RuntimeError):
+    """An execution attempt produced no usable environment observation."""
+
+    outcome = "unavailable"
+
+    def __init__(
+        self, reason: str, profile: EnvironmentProfile, exit_code: int | None
+    ) -> None:
+        super().__init__(reason)
+        self.profile = profile
+        self.exit_code = exit_code
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return result
+
+
+def _invalid_constant(value: str) -> None:
+    raise ValueError("Non-finite JSON number")
+
+
+def _decode_probe(stdout: bytes) -> dict[str, Any]:
+    if len(stdout) > OUTPUT_LIMIT:
+        raise ValueError("Probe output exceeds the size limit")
+    data = json.loads(
+        stdout.decode("utf-8"),
+        object_pairs_hook=_unique_object,
+        parse_constant=_invalid_constant,
+    )
+    if not isinstance(data, dict):
+        raise TypeError("Expected one probe JSON object")
+    return data
+
+
+def _field[T](data: dict[str, Any], key: str, expected: type[T]) -> T | None:
+    value = data.get(key)
+    if value is not None and type(value) is not expected:
+        raise ValueError(f"Invalid probe field {key}")
+    return value
+
+
+def _string(data: dict[str, Any], key: str) -> str:
+    value = _field(data, key, str)
+    if not value or not value.isprintable() or len(value) > 160:
+        return "unknown"
+    return str(value)
+
+
+def _architecture_disagrees(value: str, cpu: str) -> bool:
+    return cpu != "unknown" and any(
+        CPU[match[0]] != cpu for match in ARCHITECTURE.finditer(value)
+    )
+
+
+def _facts(stdout: bytes) -> tuple[ObservedTarget, dict[str, object], tuple[str, ...]]:
+    data = _decode_probe(stdout)
+    uname = _field(data, "uname", dict) or {}
+    libc = _field(data, "libc", dict) or {}
+    version = _field(data, "version_info", list)
+    if version is not None and (
+        not 2 <= len(version) <= 5
+        or any(type(part) is not int or not 0 <= part <= 999 for part in version[:3])
+        or (
+            len(version) >= 4
+            and version[3] not in ("alpha", "beta", "candidate", "final")
+        )
+        or (
+            len(version) == 5
+            and (type(version[4]) is not int or not 0 <= version[4] <= 999)
+        )
+    ):
+        raise ValueError("Invalid probe version_info")
+    implementation = _string(data, "implementation").lower()
+    runtime = "unknown"
+    if implementation == "cpython" and version and version[0] == 3:
+        runtime = f"python {version[0]}.{version[1]}"
+    abi = _string(data, "soabi").lower()
+    tags = _field(data, "platform_tags", list) or []
+    if any(type(tag) is not str for tag in tags):
+        raise ValueError("Invalid probe platform_tags")
+    pointer_bits = _field(data, "pointer_bits", int)
+    cpu = CPU.get(_string(data, "machine").lower(), "unknown")
+    issues: list[str] = []
+    if SOABI.fullmatch(abi):
+        parts = abi.split("-", 2)
+        if len(parts) == 3 and _architecture_disagrees(parts[2], cpu):
+            issues.append("SOABI architecture disagrees with observed CPU")
+            abi = "unknown"
+        elif len(abi) > 64:
+            abi = "unknown"
+    else:
+        abi = "unknown"
+    if any(_architecture_disagrees(tag.lower(), cpu) for tag in tags):
+        issues.append("Platform tag architecture disagrees with observed CPU")
+        tags = ["unknown"]
+    observed = ObservedTarget(
+        os=OS.get(_string(uname, "system").lower(), "unknown"),
+        cpu=cpu,
+        runtime=runtime,
+        abi=abi,
+    )
+    details: dict[str, object] = {
+        "uname": {
+            key: _string(uname, key)
+            for key in ("system", "release", "version", "machine")
+        },
+        "implementation": implementation,
+        "version_info": version if version is not None else "unknown",
+        "ext_suffix": _string(data, "ext_suffix"),
+        "libc": {key: _string(libc, key) for key in ("name", "version")},
+        "pointer_bits": pointer_bits if pointer_bits in (32, 64) else "unknown",
+        "platform_tags": [
+            tag for tag in tags[:8] if tag.isprintable() and len(tag) <= 80
+        ],
+    }
+    return observed, details, tuple(issues)
+
+
+def _daemon_host(executor: CommandExecutor) -> dict[str, str]:
+    unknown = {"os": "unknown", "cpu": "unknown"}
+    try:
+        result = executor(
+            ("docker", "version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"),
+            timeout=TIMEOUT,
+            output_limit=OUTPUT_LIMIT,
+        )
+        if result.exit_code != 0 or len(result.stdout) > OUTPUT_LIMIT:
+            return unknown
+        system, slash, machine = (
+            result.stdout.decode("ascii").strip().lower().partition("/")
+        )
+    except (OSError, UnicodeError):
+        return unknown
+    if not slash:
+        return unknown
+    return {"os": OS.get(system, "unknown"), "cpu": CPU.get(machine, "unknown")}
+
+
+def _reference(base: dict[str, object], details: dict[str, object]) -> str:
+    data = dict(base)
+    for key, value in details.items():
+        if len(json.dumps({**data, key: value}, ensure_ascii=False)) <= REFERENCE_LIMIT:
+            data[key] = value
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _diagnosed(reason: str, stderr: str) -> str:
+    if contains_credentials(stderr):
+        return reason
+    printable = "".join(
+        " " if char.isspace() else char
+        for char in stderr
+        if char.isprintable() or char.isspace()
+    )
+    compact = " ".join(printable.split())
+    if not compact or contains_credentials(compact):
+        return reason
+    return f"{reason}: {compact[-STDERR_LIMIT:]}"
+
+
+def _kill_container(executor: CommandExecutor, container: str) -> str:
+    try:
+        result = executor(
+            ("docker", "kill", container),
+            timeout=CLEANUP_TIMEOUT,
+            output_limit=OUTPUT_LIMIT,
+        )
+    except OSError:
+        return "; Docker cleanup could not be started"
+    return "" if result.exit_code == 0 else "; Docker cleanup was not confirmed"
+
+
+def probe_target(
+    executor: CommandExecutor,
+    image_ref: str,
+    target: TargetSpec,
+) -> EnvironmentProfile:
+    """Probe a local pinned image or raise an explicit unavailable outcome."""
+    if len(image_ref) > 256 or not PINNED_IMAGE.fullmatch(image_ref):
+        raise ValueError("Expected a digest-pinned image reference")
+    requested_platform = f"{target.os}/{target.cpu}"
+    reference: dict[str, object] = {
+        "image": image_ref,
+        "platform": requested_platform,
+        "host": {"os": "unknown", "cpu": "unknown"},
+    }
+
+    def unavailable(reason: str, exit_code: int | None = None) -> ProbeUnavailable:
+        return ProbeUnavailable(
+            reason,
+            EnvironmentProfile(
+                requested=target,
+                observed=ObservedTarget(
+                    os="unknown", cpu="unknown", runtime="unknown", abi="unknown"
+                ),
+                execution="unknown",
+                provenance=(
+                    EvidenceRef(
+                        source="docker",
+                        reference=_reference(reference, {"reason": reason}),
+                        subject="runtime probe",
+                        target=target,
+                        verdict="inconclusive",
+                    ),
+                ),
+            ),
+            exit_code,
+        )
+
+    if target.cpu not in TARGET_CPUS:
+        raise unavailable(f"Cannot probe unsupported target CPU: {target.cpu}")
+    if target.os != "linux" or target.runtime == "any":
+        raise unavailable(
+            "A concrete Linux OS and runtime are required for a container probe"
+        )
+
+    try:
+        inspection = executor(
+            (
+                "docker",
+                "image",
+                "inspect",
+                "--format",
+                "{{json .Config.Volumes}}",
+                image_ref,
+            ),
+            timeout=TIMEOUT,
+            output_limit=OUTPUT_LIMIT,
+        )
+    except OSError as error:
+        raise unavailable("Docker executable could not be started") from error
+    if inspection.exit_code != 0:
+        if (
+            b"no such image" in inspection.stderr.lower()
+            or b"no such object" in inspection.stderr.lower()
+        ):
+            raise unavailable("Pinned image is unavailable locally")
+        raise unavailable("Docker could not inspect the local pinned image")
+    if inspection.stdout.strip() not in (b"null", b"{}"):
+        raise unavailable(
+            "The local image declares volumes or returned invalid volume metadata"
+        )
+
+    host = _daemon_host(executor)
+    reference["host"] = host
+    container = f"reproproof-probe-{uuid4().hex}"
+    argv = (
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--name",
+        container,
+        "--platform",
+        requested_platform,
+        "--network",
+        "none",
+        "--memory",
+        "2g",
+        "--memory-swap",
+        "2g",
+        "--cpus",
+        "2",
+        "--pids-limit",
+        "256",
+        "--cap-drop=ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--read-only",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,nodev,size=16m",
+        "--entrypoint",
+        "python",
+        image_ref,
+        "-I",
+        "-B",
+        "-c",
+        CONTAINER_PROBE,
+    )
+    try:
+        result = executor(argv, timeout=TIMEOUT, output_limit=OUTPUT_LIMIT)
+    except OSError as error:
+        raise unavailable(
+            _diagnosed("Docker run could not be started", str(error))
+        ) from None
+    except BaseException as error:
+        try:
+            cleanup_note = _kill_container(executor, container)
+        except BaseException:  # noqa: BLE001 - Cleanup must preserve the original exception.
+            error.add_note("Docker cleanup raised another exception")
+        else:
+            if cleanup_note:
+                error.add_note(cleanup_note.removeprefix("; "))
+        raise
+    if result.exit_code is None:
+        reason = _diagnosed(
+            f"Container probe interrupted ({result.interruption or 'unknown reason'})",
+            result.stderr.decode("utf-8", errors="replace"),
+        )
+        raise unavailable(reason + _kill_container(executor, container))
+    if result.exit_code != 0:
+        raise unavailable(
+            _diagnosed(
+                f"Container probe exited with status {result.exit_code}",
+                result.stderr.decode("utf-8", errors="replace"),
+            ),
+            result.exit_code,
+        )
+    try:
+        observed, details, issues = _facts(result.stdout)
+        return _observed_profile(
+            reference, target, host, observed, details, issues, result.stdout
+        )
+    except ValidationError:
+        raise unavailable(
+            "Container probe facts did not validate against the environment profile",
+            result.exit_code,
+        ) from None
+    except (TypeError, ValueError, RecursionError) as error:
+        raise unavailable(
+            f"Invalid container probe output: {error}", result.exit_code
+        ) from error
+
+
+def _observed_profile(
+    reference: dict[str, object],
+    target: TargetSpec,
+    host: dict[str, str],
+    observed: ObservedTarget,
+    details: dict[str, object],
+    issues: tuple[str, ...],
+    stdout: bytes,
+) -> EnvironmentProfile:
+    verdict: Literal["supports", "contradicts", "inconclusive"]
+    requested_values = target.model_dump()
+    observed_values = observed.model_dump()
+    if any(
+        measured not in ("unknown", requested_values[key])
+        and requested_values[key] != "any"
+        for key, measured in observed_values.items()
+    ):
+        verdict = "contradicts"
+    elif not issues and target.accepts(observed):
+        verdict = "supports"
+    else:
+        verdict = "inconclusive"
+    execution: Literal["native", "emulated", "unknown"] = "unknown"
+    if (
+        host["os"] != "unknown"
+        and host["cpu"] != "unknown"
+        and observed.cpu != "unknown"
+    ):
+        execution = "native" if host["cpu"] == observed.cpu else "emulated"
+    if issues:
+        details = {"reason": "; ".join(issues), **details}
+    evidence_target = TargetSpec.model_validate(
+        {
+            key: "any" if measured == "unknown" else measured
+            for key, measured in observed_values.items()
+        }
+    )
+    return EnvironmentProfile(
+        requested=target,
+        observed=observed,
+        execution=execution,
+        provenance=(
+            EvidenceRef(
+                source="docker",
+                reference=_reference(reference, details),
+                subject="runtime probe",
+                target=evidence_target,
+                verdict=verdict,
+                sha256=hashlib.sha256(stdout).hexdigest(),
+            ),
+        ),
+    )

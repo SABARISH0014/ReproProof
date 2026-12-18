@@ -7,7 +7,7 @@ import re
 import stat
 import tomllib
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -25,6 +25,7 @@ from reproproof.contracts import (
     TargetSpec,
     is_project_path,
 )
+from reproproof.environment import ProbeUnavailable
 from reproproof.interfaces import CommandPlan, EditRejected, Manifest
 from reproproof.source_tree import SourceMismatch, is_link, read_regular_file
 
@@ -361,6 +362,11 @@ def _write_edit(target: Path, op: str, data: bytes) -> None:
 
 
 class PythonAdapter:
+    def __init__(
+        self, prober: Callable[[TargetSpec], EnvironmentProfile] | None = None
+    ) -> None:
+        self._prober = prober
+
     def detect(self, project: Path) -> Manifest | None:
         try:
             root = _project_root(project)
@@ -424,6 +430,11 @@ class PythonAdapter:
         return result.graph
 
     def probe_runtime(self, project: Path, target: TargetSpec) -> EnvironmentProfile:
+        if self._prober is not None:
+            try:
+                return self._prober(target)
+            except ProbeUnavailable as error:
+                return error.profile
         provenance = (
             EvidenceRef(
                 source="local",
