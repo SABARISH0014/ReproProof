@@ -180,7 +180,9 @@ def _capture_process(
         if process.poll() is None:
             try:
                 process.kill()
-                process.wait(timeout=CLEANUP_TIMEOUT)
+                process.wait(
+                    timeout=max(0.0, deadline - time.monotonic()) if tail else CLEANUP_TIMEOUT
+                )
             except (OSError, subprocess.TimeoutExpired):
                 interruption = interruption or "interrupted"
 
@@ -492,7 +494,8 @@ def probe_target(
 
 
 def container_arguments(
-    container: str, requested_platform: str, network: Literal["none", "bridge"]
+    container: str, requested_platform: str, network: Literal["none", "bridge"],
+    *, tmpfs: str = "/tmp:rw,noexec,nosuid,nodev,size=16m",
 ) -> tuple[str, ...]:
     return (
         "docker",
@@ -518,7 +521,7 @@ def container_arguments(
         "no-new-privileges",
         "--read-only",
         "--tmpfs",
-        "/tmp:rw,noexec,nosuid,nodev,size=16m",
+        tmpfs,
     )
 
 

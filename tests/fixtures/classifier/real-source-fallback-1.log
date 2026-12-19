@@ -1,0 +1,233 @@
+Collecting orjson==3.13.0 (from -r requirements.txt (line 1))
+  Downloading orjson-3.13.0.tar.gz (2.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 2.7/2.7 MB 1.7 MB/s eta 0:00:00
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Installing backend dependencies: started
+  Installing backend dependencies: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): still running...
+  Preparing metadata (pyproject.toml): finished with status 'error'
+  error: subprocess-exited-with-error
+  
+  × Preparing metadata (pyproject.toml) did not run successfully.
+  │ exit code: 1
+  ╰─> [203 lines of output]
+      Python reports SOABI: cpython-312-powerpc64le-linux-gnu
+      Computed rustc target triple: powerpc64le-unknown-linux-gnu
+      Installation directory: /tmp/.cache/puccinialin
+      Downloading rustup-init from https://static.rust-lang.org/rustup/dist/powerpc64le-unknown-linux-gnu/rustup-init
+      Checking for Rust toolchain....
+      Rust not found, installing into a temporary directory
+      
+      Downloading rustup-init:   0%|          | 0.00/18.5M [00:00<?, ?B/s]
+      Downloading rustup-init:   5%|▌         | 975k/18.5M [00:00<00:01, 9.16MB/s]
+      Downloading rustup-init:  10%|█         | 1.89M/18.5M [00:00<00:03, 5.51MB/s]
+      Downloading rustup-init:  14%|█▎        | 2.52M/18.5M [00:00<00:03, 4.17MB/s]
+      Downloading rustup-init:  16%|█▌        | 3.00M/18.5M [00:00<00:04, 3.29MB/s]
+      Downloading rustup-init:  18%|█▊        | 3.38M/18.5M [00:00<00:05, 3.01MB/s]
+      Downloading rustup-init:  20%|█▉        | 3.70M/18.5M [00:01<00:05, 2.62MB/s]
+      Downloading rustup-init:  22%|██▏       | 3.98M/18.5M [00:01<00:05, 2.43MB/s]
+      Downloading rustup-init:  23%|██▎       | 4.24M/18.5M [00:01<00:08, 1.64MB/s]
+      Downloading rustup-init:  24%|██▍       | 4.43M/18.5M [00:01<00:09, 1.47MB/s]
+      Downloading rustup-init:  25%|██▍       | 4.60M/18.5M [00:01<00:09, 1.46MB/s]
+      Downloading rustup-init:  26%|██▌       | 4.77M/18.5M [00:02<00:09, 1.43MB/s]
+      Downloading rustup-init:  27%|██▋       | 4.92M/18.5M [00:02<00:09, 1.39MB/s]
+      Downloading rustup-init:  27%|██▋       | 5.07M/18.5M [00:02<00:09, 1.40MB/s]
+      Downloading rustup-init:  28%|██▊       | 5.22M/18.5M [00:02<00:10, 1.29MB/s]
+      Downloading rustup-init:  29%|██▉       | 5.39M/18.5M [00:02<00:09, 1.38MB/s]
+      Downloading rustup-init:  30%|██▉       | 5.54M/18.5M [00:02<00:10, 1.21MB/s]
+      Downloading rustup-init:  31%|███       | 5.72M/18.5M [00:02<00:09, 1.31MB/s]
+      Downloading rustup-init:  32%|███▏      | 5.92M/18.5M [00:02<00:08, 1.46MB/s]
+      Downloading rustup-init:  33%|███▎      | 6.08M/18.5M [00:03<00:09, 1.27MB/s]
+      Downloading rustup-init:  34%|███▍      | 6.27M/18.5M [00:03<00:09, 1.33MB/s]
+      Downloading rustup-init:  35%|███▍      | 6.41M/18.5M [00:03<00:09, 1.24MB/s]
+      Downloading rustup-init:  36%|███▌      | 6.59M/18.5M [00:03<00:08, 1.36MB/s]
+      Downloading rustup-init:  36%|███▋      | 6.74M/18.5M [00:03<00:08, 1.36MB/s]
+      Downloading rustup-init:  37%|███▋      | 6.91M/18.5M [00:03<00:08, 1.37MB/s]
+      Downloading rustup-init:  38%|███▊      | 7.05M/18.5M [00:03<00:09, 1.16MB/s]
+      Downloading rustup-init:  39%|███▉      | 7.21M/18.5M [00:03<00:09, 1.23MB/s]
+      Downloading rustup-init:  40%|███▉      | 7.34M/18.5M [00:04<00:11, 968kB/s]
+      Downloading rustup-init:  40%|████      | 7.47M/18.5M [00:04<00:10, 1.03MB/s]
+      Downloading rustup-init:  41%|████▏     | 7.65M/18.5M [00:04<00:08, 1.21MB/s]
+      Downloading rustup-init:  42%|████▏     | 7.81M/18.5M [00:04<00:08, 1.29MB/s]
+      Downloading rustup-init:  43%|████▎     | 8.00M/18.5M [00:04<00:07, 1.35MB/s]
+      Downloading rustup-init:  44%|████▍     | 8.23M/18.5M [00:04<00:06, 1.56MB/s]
+      Downloading rustup-init:  45%|████▌     | 8.40M/18.5M [00:04<00:06, 1.53MB/s]
+      Downloading rustup-init:  46%|████▋     | 8.58M/18.5M [00:04<00:06, 1.57MB/s]
+      Downloading rustup-init:  47%|████▋     | 8.79M/18.5M [00:05<00:05, 1.70MB/s]
+      Downloading rustup-init:  48%|████▊     | 8.98M/18.5M [00:05<00:05, 1.73MB/s]
+      Downloading rustup-init:  49%|████▉     | 9.16M/18.5M [00:05<00:06, 1.46MB/s]
+      Downloading rustup-init:  51%|█████     | 9.37M/18.5M [00:05<00:05, 1.61MB/s]
+      Downloading rustup-init:  52%|█████▏    | 9.54M/18.5M [00:05<00:06, 1.37MB/s]
+      Downloading rustup-init:  52%|█████▏    | 9.70M/18.5M [00:05<00:08, 1.05MB/s]
+      Downloading rustup-init:  53%|█████▎    | 9.85M/18.5M [00:05<00:07, 1.14MB/s]
+      Downloading rustup-init:  54%|█████▍    | 10.0M/18.5M [00:07<00:29, 288kB/s]
+      Downloading rustup-init:  55%|█████▌    | 10.2M/18.5M [00:07<00:20, 397kB/s]
+      Downloading rustup-init:  56%|█████▌    | 10.3M/18.5M [00:07<00:17, 463kB/s]
+      Downloading rustup-init:  56%|█████▋    | 10.4M/18.5M [00:07<00:15, 512kB/s]
+      Downloading rustup-init:  58%|█████▊    | 10.7M/18.5M [00:07<00:10, 743kB/s]
+      Downloading rustup-init:  59%|█████▉    | 10.9M/18.5M [00:08<00:08, 952kB/s]
+      Downloading rustup-init:  60%|██████    | 11.1M/18.5M [00:08<00:05, 1.25MB/s]
+      Downloading rustup-init:  62%|██████▏   | 11.4M/18.5M [00:08<00:04, 1.47MB/s]
+      Downloading rustup-init:  63%|██████▎   | 11.6M/18.5M [00:08<00:04, 1.65MB/s]
+      Downloading rustup-init:  64%|██████▍   | 11.8M/18.5M [00:08<00:04, 1.66MB/s]
+      Downloading rustup-init:  65%|██████▌   | 12.0M/18.5M [00:08<00:04, 1.54MB/s]
+      Downloading rustup-init:  66%|██████▌   | 12.2M/18.5M [00:08<00:04, 1.49MB/s]
+      Downloading rustup-init:  67%|██████▋   | 12.5M/18.5M [00:08<00:03, 1.68MB/s]
+      Downloading rustup-init:  68%|██████▊   | 12.6M/18.5M [00:09<00:03, 1.67MB/s]
+      Downloading rustup-init:  69%|██████▉   | 12.8M/18.5M [00:09<00:03, 1.44MB/s]
+      Downloading rustup-init:  70%|███████   | 13.0M/18.5M [00:09<00:04, 1.29MB/s]
+      Downloading rustup-init:  71%|███████   | 13.1M/18.5M [00:09<00:05, 1.00MB/s]
+      Downloading rustup-init:  71%|███████▏  | 13.2M/18.5M [00:09<00:05, 1.01MB/s]
+      Downloading rustup-init:  72%|███████▏  | 13.4M/18.5M [00:09<00:05, 1.02MB/s]
+      Downloading rustup-init:  73%|███████▎  | 13.5M/18.5M [00:09<00:05, 871kB/s]
+      Downloading rustup-init:  73%|███████▎  | 13.6M/18.5M [00:10<00:05, 907kB/s]
+      Downloading rustup-init:  74%|███████▍  | 13.7M/18.5M [00:10<00:05, 929kB/s]
+      Downloading rustup-init:  75%|███████▍  | 13.8M/18.5M [00:10<00:05, 935kB/s]
+      Downloading rustup-init:  75%|███████▌  | 13.9M/18.5M [00:10<00:04, 989kB/s]
+      Downloading rustup-init:  76%|███████▌  | 14.0M/18.5M [00:10<00:04, 1.00MB/s]
+      Downloading rustup-init:  77%|███████▋  | 14.2M/18.5M [00:10<00:03, 1.10MB/s]
+      Downloading rustup-init:  77%|███████▋  | 14.3M/18.5M [00:10<00:03, 1.08MB/s]
+      Downloading rustup-init:  78%|███████▊  | 14.4M/18.5M [00:10<00:04, 985kB/s]
+      Downloading rustup-init:  79%|███████▊  | 14.6M/18.5M [00:11<00:03, 1.04MB/s]
+      Downloading rustup-init:  79%|███████▉  | 14.7M/18.5M [00:11<00:04, 848kB/s]
+      Downloading rustup-init:  80%|███████▉  | 14.8M/18.5M [00:11<00:05, 725kB/s]
+      Downloading rustup-init:  80%|████████  | 14.9M/18.5M [00:11<00:08, 458kB/s]
+      Downloading rustup-init:  81%|████████  | 14.9M/18.5M [00:12<00:09, 361kB/s]
+      Downloading rustup-init:  81%|████████  | 15.0M/18.5M [00:12<00:11, 309kB/s]
+      Downloading rustup-init:  81%|████████  | 15.0M/18.5M [00:12<00:16, 212kB/s]
+      Downloading rustup-init:  81%|████████▏ | 15.0M/18.5M [00:13<00:19, 173kB/s]
+      Downloading rustup-init:  81%|████████▏ | 15.1M/18.5M [00:13<00:21, 160kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.1M/18.5M [00:13<00:26, 129kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.1M/18.5M [00:13<00:26, 130kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.1M/18.5M [00:14<00:21, 153kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.2M/18.5M [00:14<00:18, 178kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.2M/18.5M [00:14<00:17, 190kB/s]
+      Downloading rustup-init:  82%|████████▏ | 15.3M/18.5M [00:14<00:13, 235kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.3M/18.5M [00:14<00:13, 237kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.3M/18.5M [00:14<00:15, 203kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.4M/18.5M [00:14<00:15, 208kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.4M/18.5M [00:15<00:13, 225kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.4M/18.5M [00:15<00:12, 242kB/s]
+      Downloading rustup-init:  83%|████████▎ | 15.5M/18.5M [00:15<00:16, 189kB/s]
+      Downloading rustup-init:  84%|████████▎ | 15.5M/18.5M [00:15<00:16, 187kB/s]
+      Downloading rustup-init:  84%|████████▍ | 15.5M/18.5M [00:15<00:13, 227kB/s]
+      Downloading rustup-init:  84%|████████▍ | 15.5M/18.5M [00:16<00:18, 159kB/s]
+      Downloading rustup-init:  84%|████████▍ | 15.6M/18.5M [00:16<00:17, 173kB/s]
+      Downloading rustup-init:  84%|████████▍ | 15.6M/18.5M [00:16<00:14, 201kB/s]
+      Downloading rustup-init:  84%|████████▍ | 15.6M/18.5M [00:16<00:13, 209kB/s]
+      Downloading rustup-init:  85%|████████▍ | 15.7M/18.5M [00:16<00:20, 138kB/s]
+      Downloading rustup-init:  85%|████████▍ | 15.7M/18.5M [00:16<00:19, 143kB/s]
+      Downloading rustup-init:  85%|████████▍ | 15.7M/18.5M [00:17<00:19, 144kB/s]
+      Downloading rustup-init:  85%|████████▌ | 15.7M/18.5M [00:17<00:15, 175kB/s]
+      Downloading rustup-init:  85%|████████▌ | 15.8M/18.5M [00:17<00:15, 181kB/s]
+      Downloading rustup-init:  85%|████████▌ | 15.8M/18.5M [00:17<00:14, 183kB/s]
+      Downloading rustup-init:  85%|████████▌ | 15.8M/18.5M [00:17<00:15, 173kB/s]
+      Downloading rustup-init:  86%|████████▌ | 15.9M/18.5M [00:17<00:13, 202kB/s]
+      Downloading rustup-init:  86%|████████▌ | 15.9M/18.5M [00:17<00:12, 205kB/s]
+      Downloading rustup-init:  86%|████████▌ | 15.9M/18.5M [00:17<00:12, 215kB/s]
+      Downloading rustup-init:  86%|████████▌ | 15.9M/18.5M [00:18<00:12, 203kB/s]
+      Downloading rustup-init:  86%|████████▋ | 16.0M/18.5M [00:18<00:10, 251kB/s]
+      Downloading rustup-init:  86%|████████▋ | 16.0M/18.5M [00:18<00:10, 229kB/s]
+      Downloading rustup-init:  87%|████████▋ | 16.1M/18.5M [00:18<00:07, 312kB/s]
+      Downloading rustup-init:  87%|████████▋ | 16.2M/18.5M [00:18<00:05, 458kB/s]
+      Downloading rustup-init:  88%|████████▊ | 16.3M/18.5M [00:18<00:04, 530kB/s]
+      Downloading rustup-init:  88%|████████▊ | 16.4M/18.5M [00:18<00:03, 645kB/s]
+      Downloading rustup-init:  89%|████████▊ | 16.4M/18.5M [00:19<00:03, 607kB/s]
+      Downloading rustup-init:  89%|████████▉ | 16.5M/18.5M [00:19<00:04, 502kB/s]
+      Downloading rustup-init:  89%|████████▉ | 16.6M/18.5M [00:19<00:03, 511kB/s]
+      Downloading rustup-init:  90%|████████▉ | 16.6M/18.5M [00:19<00:03, 488kB/s]
+      Downloading rustup-init:  90%|█████████ | 16.7M/18.5M [00:19<00:03, 495kB/s]
+      Downloading rustup-init:  90%|█████████ | 16.8M/18.5M [00:19<00:03, 531kB/s]
+      Downloading rustup-init:  91%|█████████ | 16.8M/18.5M [00:19<00:04, 360kB/s]
+      Downloading rustup-init:  91%|█████████ | 16.9M/18.5M [00:20<00:04, 368kB/s]
+      Downloading rustup-init:  91%|█████████▏| 16.9M/18.5M [00:20<00:04, 352kB/s]
+      Downloading rustup-init:  92%|█████████▏| 17.0M/18.5M [00:20<00:04, 353kB/s]
+      Downloading rustup-init:  92%|█████████▏| 17.0M/18.5M [00:20<00:04, 371kB/s]
+      Downloading rustup-init:  92%|█████████▏| 17.1M/18.5M [00:20<00:04, 359kB/s]
+      Downloading rustup-init:  92%|█████████▏| 17.1M/18.5M [00:20<00:03, 401kB/s]
+      Downloading rustup-init:  93%|█████████▎| 17.2M/18.5M [00:20<00:02, 495kB/s]
+      Downloading rustup-init:  93%|█████████▎| 17.3M/18.5M [00:21<00:03, 332kB/s]
+      Downloading rustup-init:  93%|█████████▎| 17.3M/18.5M [00:21<00:04, 284kB/s]
+      Downloading rustup-init:  94%|█████████▎| 17.4M/18.5M [00:21<00:04, 260kB/s]
+      Downloading rustup-init:  94%|█████████▍| 17.4M/18.5M [00:21<00:04, 268kB/s]
+      Downloading rustup-init:  94%|█████████▍| 17.4M/18.5M [00:21<00:03, 278kB/s]
+      Downloading rustup-init:  94%|█████████▍| 17.4M/18.5M [00:22<00:04, 250kB/s]
+      Downloading rustup-init:  94%|█████████▍| 17.5M/18.5M [00:22<00:03, 264kB/s]
+      Downloading rustup-init:  95%|█████████▍| 17.5M/18.5M [00:22<00:04, 217kB/s]
+      Downloading rustup-init:  95%|█████████▍| 17.5M/18.5M [00:22<00:04, 236kB/s]
+      Downloading rustup-init:  95%|█████████▍| 17.6M/18.5M [00:22<00:04, 223kB/s]
+      Downloading rustup-init:  95%|█████████▌| 17.6M/18.5M [00:22<00:04, 187kB/s]
+      Downloading rustup-init:  95%|█████████▌| 17.6M/18.5M [00:23<00:04, 200kB/s]
+      Downloading rustup-init:  95%|█████████▌| 17.7M/18.5M [00:23<00:04, 201kB/s]
+      Downloading rustup-init:  96%|█████████▌| 17.7M/18.5M [00:23<00:04, 190kB/s]
+      Downloading rustup-init:  96%|█████████▌| 17.7M/18.5M [00:23<00:03, 214kB/s]
+      Downloading rustup-init:  96%|█████████▌| 17.8M/18.5M [00:23<00:02, 261kB/s]
+      Downloading rustup-init:  96%|█████████▋| 17.8M/18.5M [00:23<00:02, 291kB/s]
+      Downloading rustup-init:  96%|█████████▋| 17.9M/18.5M [00:23<00:02, 245kB/s]
+      Downloading rustup-init:  97%|█████████▋| 17.9M/18.5M [00:24<00:03, 189kB/s]
+      Downloading rustup-init:  97%|█████████▋| 17.9M/18.5M [00:24<00:02, 200kB/s]
+      Downloading rustup-init:  97%|█████████▋| 18.0M/18.5M [00:24<00:02, 222kB/s]
+      Downloading rustup-init:  97%|█████████▋| 18.0M/18.5M [00:24<00:02, 229kB/s]
+      Downloading rustup-init:  97%|█████████▋| 18.0M/18.5M [00:24<00:02, 229kB/s]
+      Downloading rustup-init:  98%|█████████▊| 18.1M/18.5M [00:24<00:01, 251kB/s]
+      Downloading rustup-init:  98%|█████████▊| 18.1M/18.5M [00:24<00:01, 234kB/s]
+      Downloading rustup-init:  98%|█████████▊| 18.1M/18.5M [00:25<00:01, 213kB/s]
+      Downloading rustup-init:  98%|█████████▊| 18.2M/18.5M [00:25<00:01, 199kB/s]
+      Downloading rustup-init:  98%|█████████▊| 18.2M/18.5M [00:25<00:01, 218kB/s]
+      Downloading rustup-init:  99%|█████████▊| 18.2M/18.5M [00:25<00:01, 219kB/s]
+      Downloading rustup-init:  99%|█████████▉| 18.3M/18.5M [00:25<00:00, 250kB/s]
+      Downloading rustup-init:  99%|█████████▉| 18.3M/18.5M [00:25<00:00, 251kB/s]
+      Downloading rustup-init:  99%|█████████▉| 18.4M/18.5M [00:26<00:00, 257kB/s]
+      Downloading rustup-init:  99%|█████████▉| 18.4M/18.5M [00:26<00:00, 273kB/s]
+      Downloading rustup-init: 100%|█████████▉| 18.5M/18.5M [00:26<00:00, 398kB/s]
+      Downloading rustup-init: 100%|██████████| 18.5M/18.5M [00:26<00:00, 703kB/s]
+      Installing rust to /tmp/.cache/puccinialin/rustup
+      error: $HOME differs from euid-obtained home directory: you may be using sudo
+      error: $HOME directory: /tmp
+      error: euid-obtained home directory: /root
+      info: profile set to minimal
+      info: setting default host tuple to powerpc64le-unknown-linux-gnu
+      info: syncing channel updates for stable-powerpc64le-unknown-linux-gnu
+      info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
+      info: downloading 3 components
+      info: rolling back changes
+      error: failed to extract package: No space left on device (os error 28)
+      Traceback (most recent call last):
+        File "/usr/local/lib/python3.12/site-packages/pip/_vendor/pyproject_hooks/_in_process/_in_process.py", line 389, in <module>
+          main()
+        File "/usr/local/lib/python3.12/site-packages/pip/_vendor/pyproject_hooks/_in_process/_in_process.py", line 373, in main
+          json_out["return_val"] = hook(**hook_input["kwargs"])
+                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "/usr/local/lib/python3.12/site-packages/pip/_vendor/pyproject_hooks/_in_process/_in_process.py", line 175, in prepare_metadata_for_build_wheel
+          return hook(metadata_directory, config_settings)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        File "/tmp/pip-build-env-zphaasat/overlay/lib/python3.12/site-packages/maturin/__init__.py", line 200, in prepare_metadata_for_build_wheel
+          env = _get_env()
+                ^^^^^^^^^^
+        File "/tmp/pip-build-env-zphaasat/overlay/lib/python3.12/site-packages/maturin/__init__.py", line 83, in _get_env
+          extra_env = setup_rust()
+                      ^^^^^^^^^^^^
+        File "/tmp/pip-build-env-zphaasat/normal/lib/python3.12/site-packages/puccinialin/_setup_rust.py", line 144, in setup_rust
+          install_rust(rustup_init, rustup_home, cargo_home, file, target_triple)
+        File "/tmp/pip-build-env-zphaasat/normal/lib/python3.12/site-packages/puccinialin/_setup_rust.py", line 73, in install_rust
+          check_call(
+        File "/usr/local/lib/python3.12/subprocess.py", line 413, in check_call
+          raise CalledProcessError(retcode, cmd)
+      subprocess.CalledProcessError: Command '[PosixPath('/tmp/.cache/puccinialin/rustup-init/rustup-init'), '-y', '--no-modify-path', '--profile', 'minimal', '--default-host', 'powerpc64le-unknown-linux-gnu']' returned non-zero exit status 1.
+      [end of output]
+  
+  note: This error originates from a subprocess, and is likely not a problem with pip.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+error: metadata-generation-failed
+
+× Encountered error while generating package metadata.
+╰─> See above for output.
+
+note: This is an issue with the package mentioned above, not pip.
+hint: See above for details.

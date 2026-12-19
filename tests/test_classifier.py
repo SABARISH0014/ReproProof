@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 from pathlib import Path
@@ -50,12 +51,24 @@ def test_labelled_logs(label: dict[str, Any]) -> None:
     )
     assert result.rule_id == label["rule_id"]
     assert label["origin"] in {"real", "synthetic"}
+    if label["origin"] == "real":
+        assert isinstance(label["truncated"], bool)
+        requirement = re.search(
+            rb"^(?:Collecting |ERROR: .*?requirement )([a-zA-Z0-9._-]+)==",
+            raw,
+            re.MULTILINE,
+        )
+        assert requirement is not None
+        assert (
+            result.package
+            == re.sub(r"[-_.]+", "-", requirement[1].decode("ascii")).lower()
+        )
 
 
 def test_every_fixture_has_a_label() -> None:
-    assert {path.name for path in FIXTURES.glob("*.log")} == {
-        label["file"] for label in LABELS
-    }
+    assert {
+        path.relative_to(FIXTURES).as_posix() for path in FIXTURES.rglob("*.log")
+    } == {label["file"] for label in LABELS}
 
 
 def test_precedence_keeps_lower_specificity_matches() -> None:
@@ -382,6 +395,129 @@ def test_local_redactions_in_excerpt_and_cli(
         )
 
 
+def _literal_text(node: ast.AST) -> str | bytes | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _literal_text(node.left), _literal_text(node.right)
+        if isinstance(left, str) and isinstance(right, str):
+            return left + right
+        if isinstance(left, bytes) and isinstance(right, bytes):
+            return left + right
+    return None
+
+
+def _assert_no_case_leak(
+    source: Path,
+    forbidden: set[str],
+    fixture_dir: Path,
+    *,
+    check_private: bool = True,
+    verbatim: frozenset[Path] = frozenset(),
+) -> None:
+    # Real logs contain verbatim container output, including the package name.
+    if (
+        source in verbatim
+        and source.is_relative_to(fixture_dir)
+        and source.match("real-*.log")
+    ):
+        return
+    private_reference = re.compile(
+        r"reproproof-"
+        + r"(?:staging|golden)|known[-_]fix|oracle[.](?:sh|js|py)\b"
+        + r"|\."
+        + r"patch\b",
+        re.IGNORECASE,
+    )
+    content = source.read_text(encoding="utf-8")
+    literals: tuple[str, ...] = ()
+    if source.suffix == ".py":
+        literals = tuple(
+            value if isinstance(value, str) else value.decode("utf-8", errors="replace")
+            for node in ast.walk(ast.parse(content, filename=str(source)))
+            if (value := _literal_text(node)) is not None
+        )
+    inspected = "\n".join((source.name, content, *literals))
+    for name in forbidden:
+        assert not re.search(
+            r"(?<![^\W_])" + re.escape(name) + r"(?![^\W_])", inspected, re.IGNORECASE
+        ), source.name
+    if check_private:
+        assert not private_reference.search(content), source.name
+
+
+def test_only_verbatim_log_fixtures_are_exempt(tmp_path: Path) -> None:
+    fixture_dir = tmp_path / "fixtures"
+    fixture_dir.mkdir()
+    forbidden = {"sample-forbidden-name"}
+    real = fixture_dir / "real-output.log"
+    for path in (
+        real,
+        fixture_dir / "synthetic.log",
+        fixture_dir / "real-synthetic.log",
+        tmp_path / "real-output.log",
+        fixture_dir / "real-output.py",
+    ):
+        path.write_text("sample-forbidden-name\n", encoding="utf-8")
+        if path == real:
+            _assert_no_case_leak(
+                path, forbidden, fixture_dir, verbatim=frozenset({real})
+            )
+        else:
+            with pytest.raises(AssertionError, match=re.escape(path.name)):
+                _assert_no_case_leak(
+                    path, forbidden, fixture_dir, verbatim=frozenset({real})
+                )
+
+
+def _fixture_files(directory: Path) -> list[Path]:
+    return [path for path in directory.rglob("*") if path.is_file()]
+
+
+def test_real_label_does_not_exempt_a_synthetic_filename(tmp_path: Path) -> None:
+    fixture = tmp_path / "synthetic-x.log"
+    fixture.write_text("sample-forbidden-name\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match=fixture.name):
+        _assert_no_case_leak(
+            fixture, {"sample-forbidden-name"}, tmp_path, verbatim=frozenset({fixture})
+        )
+
+
+def test_clean_fixture_content_does_not_exempt_its_filename(tmp_path: Path) -> None:
+    case = next((ROOT / "benchmarks/cases").glob("py-*/case.json"))
+    package = case.parent.name.split("-")[1]
+    fixture = tmp_path / f"{package}.log"
+    fixture.write_text("generic failure\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match=re.escape(fixture.name)):
+        _assert_no_case_leak(fixture, {package}, tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("suffix", "content"),
+    [
+        (".log", "sample-name-wheel"),
+        (".log", "SAMPLE-NAME_rs"),
+        (".py", "pattern = r'^lib-sample-name-wheel'"),
+        (".py", 'pattern = ("sample-" "na" "me")'),
+        (".py", 'pattern = (b"sample-" b"na" b"me")'),
+        (".py", 'pattern = ("sample-" + "na" + "me")'),
+    ],
+)
+def test_leak_guard_finds_joined_and_split_names_in_subdirectories(
+    tmp_path: Path,
+    suffix: str,
+    content: str,
+) -> None:
+    nested = tmp_path / "fixture-set"
+    nested.mkdir()
+    fixture = nested / f"synthetic{suffix}"
+    fixture.write_text(content, encoding="utf-8")
+    assert _fixture_files(tmp_path) == [fixture]
+    with pytest.raises(AssertionError, match="synthetic"):
+        for source in _fixture_files(tmp_path):
+            _assert_no_case_leak(source, {"sample-name"}, tmp_path)
+
+
 def test_classifier_sources_and_fixtures_have_no_case_or_patch_leaks() -> None:
     case_dirs = sorted((ROOT / "benchmarks/cases").glob("*/case.json"))
     forbidden = {path.parent.name for path in case_dirs}
@@ -406,19 +542,46 @@ def test_classifier_sources_and_fixtures_have_no_case_or_patch_leaks() -> None:
         ROOT / "tests/test_repair_index.py",
         Path(__file__),
     ]
-    sources.extend(path for path in FIXTURES.iterdir() if path.is_file())
-    private_reference = re.compile(
-        r"reproproof-"
-        + r"(?:staging|golden)|known[-_]fix|oracle[.](?:sh|js|py)\b"
-        + r"|\."
-        + r"patch\b",
-        re.IGNORECASE,
+    sources.extend(_fixture_files(FIXTURES))
+    verbatim = frozenset(
+        FIXTURES / label["file"] for label in LABELS if label["origin"] == "real"
     )
     for source in sources:
-        content = source.read_text(encoding="utf-8")
-        for name in forbidden:
-            # Match whole names, including punctuation used in package names.
-            assert not re.search(
-                r"(?<![\w.-])" + re.escape(name) + r"(?![\w.-])", content, re.IGNORECASE
-            )
-        assert not private_reference.search(content)
+        _assert_no_case_leak(source, forbidden, FIXTURES, verbatim=verbatim)
+    for source in (ROOT / "src").rglob("*.py"):
+        if source not in sources:
+            _assert_no_case_leak(source, forbidden, FIXTURES, check_private=False)
+
+
+@pytest.mark.parametrize(
+    "terminal",
+    [
+        "error: metadata-generation-failed",
+        "error: subprocess-exited-with-error",
+    ],
+)
+def test_metadata_failure_requires_terminal_corroboration(terminal: str) -> None:
+    body = "Collecting sample_widget==2.0\nPreparing metadata (pyproject.toml) ... finished with status 'error'\n"
+    result = classify(body + terminal, "python")
+    assert (result.category, result.confidence, result.rule_id, result.package) == (
+        "build",
+        "medium",
+        "pip.metadata-generation-failed",
+        "sample-widget",
+    )
+    assert classify(body + terminal + "\n" + MISS, "python").category == "version"
+    assert classify(body + "ERROR: unexpected failure", "python").category == "unknown"
+
+
+def test_unresolved_distribution_exposes_only_a_safe_unambiguous_name() -> None:
+    result = classify(REQUIREMENT_MISS + " (from versions: none)", "python")
+    assert (result.category, result.rule_id, result.package) == (
+        "unknown",
+        "evidence.no-distributions",
+        "sample-widget",
+    )
+    for log in (
+        "ERROR: No matching distribution found for unsafe/name",
+        "ERROR: No matching distribution found for one==2.0\nERROR: No matching distribution found for another==2.0",
+    ):
+        assert classify(log, "python").package is None

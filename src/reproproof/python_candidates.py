@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from reproproof.adapters.python import ParseResult
-from reproproof.classifier import FailureClassification
+from reproproof.classifier import NO_DISTRIBUTIONS_RULE, FailureClassification
 from reproproof.contracts import (
     EnvironmentProfile,
     ManifestEdit,
@@ -197,6 +197,7 @@ def select_versions(
     *,
     platform_failure: bool = False,
     profile: EnvironmentProfile | None = None,
+    wheel_only: bool = False,
 ) -> tuple[str, ...]:
     pin = _version(current)
     runtime = RUNTIME.fullmatch(target.runtime)
@@ -218,7 +219,10 @@ def select_versions(
             _wheel_matches(filename, target.cpu, minor, family, libc)
             for filename in usable
         )
-        if wheel or any(filename.endswith((".tar.gz", ".zip")) for filename in usable):
+        if wheel or (
+            not wheel_only
+            and any(filename.endswith((".tar.gz", ".zip")) for filename in usable)
+        ):
             option = (int(platform_failure and not wheel), release.version)
             viable[version] = min(viable.get(version, option), option)
     ordered = sorted(
@@ -242,10 +246,14 @@ def propose_candidates(
     *,
     timeout: float,
     profile: EnvironmentProfile | None = None,
+    wheel_only: bool = False,
 ) -> tuple[RepairCandidate, ...]:
     path = parsed.graph.manifest
     package = failure.package
-    if package is None or failure.category not in {"version", "platform", "runtime"}:
+    eligible = failure.category in {"version", "platform", "runtime"} or (
+        failure.category == "unknown" and failure.rule_id == NO_DISTRIBUTIONS_RULE
+    )
+    if package is None or not eligible:
         raise CandidateRefused(
             "The failure did not identify a package eligible for a pin edit"
         )
@@ -302,6 +310,7 @@ def propose_candidates(
         target,
         profile=profile,
         platform_failure=failure.category == "platform",
+        wheel_only=wheel_only,
     ):
         lines[number] = (
             prefix

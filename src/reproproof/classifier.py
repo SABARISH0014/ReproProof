@@ -16,6 +16,10 @@ FailureCategory = Literal[
     "version", "platform", "runtime", "conflict", "build", "unknown"
 ]
 Confidence = Literal["high", "medium", "low"]
+RuleRole = Literal[
+    "diagnostic", "resolver", "ignored", "wrapper", "metadata", "collecting"
+]
+NO_DISTRIBUTIONS_RULE = "evidence.no-distributions"
 
 ANSI = re.compile(
     r"(?:\x1b\[|\x9b)[0-?]*+[ -/]*+[@-~]"
@@ -59,7 +63,7 @@ class _Rule:
     category: FailureCategory
     specificity: int
     pattern: re.Pattern[str]
-    role: Literal["diagnostic", "resolver", "ignored", "wrapper"] = "diagnostic"
+    role: RuleRole = "diagnostic"
 
 
 def _rule(
@@ -68,7 +72,7 @@ def _rule(
     specificity: int,
     pattern: str,
     *,
-    role: Literal["diagnostic", "resolver", "ignored", "wrapper"] = "diagnostic",
+    role: RuleRole = "diagnostic",
 ) -> _Rule:
     return _Rule(
         rule_id,
@@ -173,6 +177,27 @@ RULES: dict[Ecosystem, tuple[_Rule, ...]] = {
             2,
             r"^(?:(?:error:|×)\s*+)?failed to build installable wheels for some pyproject\.toml based projects\b"
             r"|^error: failed-wheel-build-for-install\b",
+        ),
+        _rule(
+            "pip.collecting-pin",
+            "build",
+            0,
+            r"^collecting (?P<package>[^ \t]{1,260}==[^ \t]{1,128})(?:\s|$)",
+            role="collecting",
+        ),
+        _rule(
+            "pip.metadata-generation-failed",
+            "build",
+            2,
+            r"^preparing metadata \(pyproject\.toml\)(?::| \.\.\.)\s*finished with status 'error'$",
+            role="metadata",
+        ),
+        _rule(
+            "pip.metadata-failure-wrapper",
+            "build",
+            0,
+            r"^error: metadata-generation-failed\b",
+            role="wrapper",
         ),
         _rule(
             "pip.subprocess-failure",
@@ -304,7 +329,10 @@ VERSION_LIST = re.compile(
     r"\(from versions: (?P<versions>[^)]{1,1800})\)$", re.IGNORECASE
 )
 VERSION_TOKEN = re.compile(r"[a-z0-9][a-z0-9.!_+-]{0,127}\Z", re.IGNORECASE)
-TERMINAL_ERROR = re.compile(r"^(?:error:|× failed to build)", re.IGNORECASE)
+TERMINAL_ERROR = re.compile(
+    r"^(?:error:|× failed to build|× encountered error while generating package metadata\.|╰─> see above for output\.)",
+    re.IGNORECASE,
+)
 LEGACY_SUCCESS = re.compile(
     r"^running setup\.py install for .{1,160}\bdone$", re.IGNORECASE
 )
@@ -356,6 +384,22 @@ def _corroborated_runtime(terminal: list[_Match]) -> list[_Match]:
     ]
 
 
+def _corroborated_metadata(
+    matches: list[_Match], terminal: list[_Match]
+) -> _Match | None:
+    if not any(match.rule.role == "wrapper" for match in terminal):
+        return None
+    collecting = None
+    failed = None
+    for match in matches:
+        if match.rule.role == "collecting":
+            collecting = _pin(match)
+            failed = None
+        elif match.rule.role == "metadata":
+            failed = replace(match, package=collecting[0] if collecting else None)
+    return failed
+
+
 def _bounded_lines(log: str | bytes) -> tuple[list[tuple[str, bool]], bool]:
     raw = log[-MAX_LOG_BYTES - 1 :]
     if isinstance(raw, str):
@@ -402,9 +446,16 @@ def _unknown(
     *,
     excerpt: str = "",
     candidates: tuple[FailureCategory, ...] = (),
+    package: str | None = None,
 ) -> FailureClassification:
     return FailureClassification(
-        "unknown", "low", rule_id, excerpt, other_candidates=candidates, reason=reason
+        "unknown",
+        "low",
+        rule_id,
+        excerpt,
+        package if rule_id == NO_DISTRIBUTIONS_RULE else None,
+        other_candidates=candidates,
+        reason=reason,
     )
 
 
@@ -502,6 +553,8 @@ def _classify_lines(
         or (match.rule.role == "resolver" and _available_versions(match))
     ]
     eligible.extend(_corroborated_runtime(terminal))
+    if last_resolver < 0 and (metadata := _corroborated_metadata(matches, terminal)):
+        eligible.append(metadata)
     terminals = {match.rule.category for match in eligible}
     if (
         last_resolver < 0
@@ -552,11 +605,13 @@ def _classify_lines(
         )
     if not ranked:
         if unresolved:
+            names = {match.package for match in unresolved}
             return _unknown(
-                "evidence.no-distributions",
+                NO_DISTRIBUTIONS_RULE,
                 "The resolver miss supplied no available versions",
                 excerpt=_excerpt(unresolved[-1].line),
                 candidates=candidates,
+                package=unresolved[-1].package if len(names) == 1 else None,
             )
         weak = [match for match in matches if match.rule.role == "diagnostic"]
         return _unknown(

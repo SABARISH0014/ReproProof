@@ -130,9 +130,10 @@ Groq quotas apply to an organization. Check the exact model limits in the Groq a
   `--fixes-dir` or `REPROPROOF_GOLDEN_FIXES`.
 - The repository tracks only the SHA-256 hashes of those patches, in
   [benchmarks/fixes-manifest.json](benchmarks/fixes-manifest.json).
-- Repair agents and the evaluation harness receive only a copy of the selected
-  case's `project/` and its failure output. They never see the `benchmarks/`
-  tree.
+- Repair agents and candidate generation receive a copy of the selected
+  case's `project/` and its failure output. The `--case` benchmark runner
+  reads in-repo case metadata and hash-checked oracle files for validation.
+  Candidate search receives no oracle data.
 
 ## Contracts
 
