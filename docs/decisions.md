@@ -409,3 +409,122 @@ password assignments, GitLab tokens, and Hugging Face tokens. Excerpts fit
 within 300 characters. Fixtures are synthetic examples of generic pip or
 process wording. `python scripts/classify_log.py PATH` reads a regular
 file and prints the offline result.
+
+## Day 6 (18 Dec 2026)
+
+`scripts/repair_python.py` runs a Python 3.12 install and any declared tests
+in a locally cached, digest-pinned Linux image. Each run gets a fresh
+acquired copy as its sole bind mount at `/work`. Install and test steps have
+network access. Probes and build steps have no network. Each attempt starts
+one named, non-root container and uses it for installation and any declared
+tests. A fresh container and source copy are used for the next attempt.
+Pip installs with `--user` into a container-local user base under `/tmp`,
+on a 512 MiB executable tmpfs. Tests see the same user site and script path.
+Python bytecode and pytest cache writes stay out of `/work`. The container
+is killed by name at the end of the attempt and Docker removes it under
+`--rm`. Its idle process also exits when the remaining job budget elapses.
+
+The user measured 107 seconds to create a virtual environment on the bind
+mount, 49 seconds to create one inside the container, and 23 seconds for a
+bare pip install on this host with emulated ppc64le and the same flags.
+The fresh container already provides isolation between attempts, so the
+user install avoids virtual environment setup.
+
+Project steps drain both streams and keep the last
+256 KiB of each. Log volume alone cannot interrupt a step or replace its
+exit status. The probe retains its 16 KiB shared hard cap.
+
+The compatible case passed in 29 seconds in the user's live emulated ppc64le
+run. Allowing source fallback let one case install from source in 65 seconds
+and sent another through a metadata build that failed after 211 seconds.
+v0.1 defaults to `--install-policy wheel-only`, matching the golden cases'
+policy for index-resolved dependencies. The runner passes
+`--only-binary=:all:` and reports the selected policy in its JSON output.
+`--install-policy allow-source` permits source distributions.
+
+The candidate rule uses version or platform evidence for an allowlisted,
+supported single-line `==` pin in `requirements.txt`. It also accepts the
+named `evidence.no-distributions` resolver result as a search trigger while
+the classifier keeps its category `unknown`. The source metadata failure
+rule requires a failed metadata preparation line and a corroborating final
+pip error. Verbatim container captures named `real-*.log` are exempt from
+the classifier fixture leak guard, since pip prints package names. Their
+filenames are generic. The guard checks nested synthetic fixtures and
+Python string and byte constants, including adjacent literals and explicit
+`+` between literals. The check does not decode `\x` escapes in raw
+strings or non-Python fixtures, and it does not evaluate runtime expressions.
+Runtime-classified
+failures produce no candidates today because their classifier excerpts lack
+the explicit package pin the candidate rule requires. The rule fetches
+one project's release metadata from PyPI and tries at most three stable
+releases. Under wheel-only each candidate needs a matching wheel. Under
+allow-source, platform failures try matching wheels first and source-only
+releases second. Wheel eligibility checks architecture, Python
+tags including abi3 and universal Python 3 wheels, and the reported libc
+family and minimum version for manylinux and musllinux tags. Both wheel and
+source files must satisfy their Requires-Python constraint against the
+probed Python version. Within each group the rule compares absolute
+distances over numeric version components, with the lower version first
+on ties. Version failures rank wheel and source releases together.
+
+S7 recorded an emulated Python median of about 42 seconds per oracle run
+and had no matched native Python timing. `--step-timeout SECONDS` defaults
+to 60 seconds native and 120 seconds emulated. Emulated allow-source uses
+240 seconds, allowing headroom over the measured 65-second successful
+source install and 211-second failed metadata build. `--total-timeout SECONDS`
+defaults to 600 seconds. The CLI and library accept 1–86,400 seconds.
+The CLI rejects a step timeout above the total before probing. A direct
+library call in that situation reports `unavailable` with insufficient
+wall-clock budget. Each command, including tests and the confirmation
+oracle, requires a full step budget before launch. The executor checks
+the remaining time again at dispatch. Command
+executor timeouts and Docker cleanup are capped by the remaining wall-clock
+budget. An attempt container also has a lifetime capped by that budget.
+Synchronous host filesystem operations are checked at phase boundaries.
+The native limit has no supporting
+measurement. The input digest includes tar mode bits and is platform
+specific across Windows and POSIX.
+The public index request has its own 15-second deadline and an 8 MiB cap.
+
+A passing baseline is `compatible`. A candidate must pass twice from
+fresh copies to be `repaired`. When neither a test nor a supplied oracle
+runs, the result says “no project tests; install-only validation”. For
+`--case benchmarks/cases/<id>/case.json` the runner reads the Python target,
+allowed edits, and pinned oracle files from the in-repo case directory.
+Install and declared tests select the first passing candidate. After those
+steps, the runner copies the oracle files into a fresh
+subdirectory of the attempt's sole bind mount and substitutes
+`{oracle}` in the declared argv. The oracle runs in the same container
+and must return its declared status on the selected candidate and its
+confirmation. An ordinary oracle failure ends the search with
+`not_repaired`. A baseline oracle failure prevents compatibility and
+ends the run before search. A missing exit status, interruption, Docker
+exit 125–127, or signal exit 129–192 is unavailable and contributes no
+contradicting evidence. A null exit from Docker startup failure has the
+same meaning at baseline, selection, and confirmation, even with no
+interruption flag. Candidate generation and search receive the project
+and its installation evidence. The `--case` runner reads oracle data from
+the repository solely for validation.
+
+All oracle commands go through a common launcher in the container. They
+inherit the container-local user base and executable search path.
+The launcher also exposes the user site to Python script commands with
+interpreter flags, including `-I` and `-X utf8`. The staged files are
+read-only, inside the writable work mount.
+A lingering project test process with the same user could still change
+permissions or replace a file. Published copies come from the pristine
+source with the selected edit applied. An interrupted
+candidate is recorded and the search continues within the budgets. A missing
+Docker executable or daemon stops candidate execution. If every attempted
+candidate was interrupted, the result is `unavailable`. A genuine candidate
+failure with no successful candidate gives `not_repaired`. The first failed
+confirmation ends the search. Contradicting evidence cites the candidate runs
+that actually failed. Baseline rejection and refusals contribute no candidate
+validation verdict. The output directory is checked before probing. Only
+`repaired` publishes a fresh project copy and a dependency diff. Compatibility
+and repair are both successful executions in the frozen v1 contract, and
+only the latter verifies a repair.
+
+Run the repair and its declared oracle together with
+`python scripts/repair_python.py --case benchmarks/cases/<id>/case.json --output-dir <new-dir>`.
+The separate case verifier remains available for independent Docker runs.

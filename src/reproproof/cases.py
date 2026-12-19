@@ -1,8 +1,19 @@
 """Schema for approved benchmark cases."""
 
+from collections.abc import Sequence
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+
+def resolve_oracle_command(command: Sequence[str], directory: str) -> tuple[str, ...]:
+    return tuple(
+        f"{directory}/{arg.removeprefix('{oracle}/')}"
+        if arg.startswith("{oracle}/")
+        else arg
+        for arg in command
+    )
+
 
 CaseId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_-]{0,79}$")]
 Nonempty = Annotated[str, StringConstraints(min_length=1)]

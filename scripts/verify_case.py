@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from reproproof.cases import CaseId, CaseSpec
+from reproproof.cases import CaseId, CaseSpec, resolve_oracle_command
 from reproproof.source_tree import SourceMismatch, snapshot, tree_hash
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -159,12 +159,7 @@ def run_docker(
     name = f"reproproof-s5-{token}"
     workdir = f"/tmp/{name}"
     oracle_dir = f"{workdir}-oracle"
-    command = [
-        arg.replace("{oracle}/", f"{oracle_dir}/", 1)
-        if arg.startswith("{oracle}/")
-        else arg
-        for arg in spec.oracle.command
-    ]
+    command = resolve_oracle_command(spec.oracle.command, oracle_dir)
 
     def invoke(*args: str) -> str:
         remaining = deadline - monotonic()

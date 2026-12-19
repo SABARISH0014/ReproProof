@@ -10,8 +10,9 @@
 - Contracts are frozen at v1. Adapters and runners must pass the conformance kit. Contract changes require a `docs/decisions.md` entry and updated schemas.
 - Run the full conformance kit for every new adapter against its golden baseline projects.
 - Run container probes through the injected command executor. Probe tests must run without Docker.
-- Keep classifier rules generic and keep golden case names out of rules and fixtures.
+- Use the injected executor and index client for repair. Repair tests never use Docker or the network.
+- Keep classifier rules generic. Keep golden case and package names out of rules and synthetic fixtures. Verbatim classifier logs named `real-*.log` may contain recorded package names.
 - Check whether tools are installed before relying on them.
 - Ensure paths and commands work on Windows.
 - Keep known fixes and negative-control patches outside the repository and out of agents' discovery context. Only the independent verifier may read them, using its explicit directory setting and the repository's SHA-256 manifest.
-- Repair agents and the evaluation harness receive only a copy of the selected case's `project/` and its failure output. The `benchmarks/` tree, including the compatible case's project, stays outside their view.
+- Repair agents and candidate generation receive a copy of the selected case's `project/` and its failure output. The `--case` benchmark runner reads the in-repo case metadata and its hash-checked oracle files for validation. Candidate search receives no oracle data.

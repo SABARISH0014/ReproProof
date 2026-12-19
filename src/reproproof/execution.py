@@ -1,0 +1,272 @@
+"""Run a Python attempt in one disposable Linux container."""
+
+import os
+import re
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from time import monotonic
+from typing import Literal
+from uuid import uuid4
+
+from reproproof.acquisition import AcquiredProject
+from reproproof.contracts import TargetSpec
+from reproproof.environment import (
+    PINNED_IMAGE,
+    TARGET_CPUS,
+    CommandExecutor,
+    CommandResult,
+    _capture_process,
+    _cleanup_before_raise,
+    _kill_container,
+    container_arguments,
+)
+
+Step = Literal["install", "build", "test", "oracle"]
+InstallPolicy = Literal["wheel-only", "allow-source"]
+STEP_OUTPUT_LIMIT = 256 * 1024
+WORKDIR = "/work"
+PROJECT_TMPFS = "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
+CONTAINER_IDLE = "import sys, time; time.sleep(float(sys.argv[1]))"
+ORACLE_LAUNCHER = """\
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+script_launcher, child_launcher, *command = sys.argv[1:]
+if re.fullmatch(r"python(?:3(?:\\.\\d+)?)?(?:\\.exe)?", Path(command[0]).name, re.I):
+    position = 1
+    while position < len(command) and command[position].startswith("-"):
+        option = command[position]
+        if option == "--":
+            command.pop(position)
+            break
+        if option in ("-m", "-c", "-"):
+            # These modes already inherit the container environment.
+            position = len(command)
+            break
+        position += 2 if option in ("-W", "-X") else 1
+    if position < len(command):
+        command[position:position] = ["-c", script_launcher, child_launcher]
+if os.name == "nt":
+    raise SystemExit(subprocess.call(command))
+os.execvp(command[0], command)
+"""
+ORACLE_CHILD = """\
+import os
+import runpy
+import site
+import sys
+
+args = sys.argv[1:]
+split = next((i for i, arg in enumerate(args) if not arg.startswith("-")), len(args))
+flags = args[:split]
+if "-I" in flags and not {"-c", "-m"}.intersection(flags) and split < len(args):
+    # Keep isolated imports and add only the container's pip user site.
+    sys.dont_write_bytecode = True
+    site.addsitedir(site.getusersitepackages())
+    sys.argv[:] = args[split:]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+else:
+    os.execv(sys.executable, [sys.executable, *args])
+"""
+ORACLE_PYTHON = """\
+import runpy
+import site
+import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+with NamedTemporaryFile(mode="w", encoding="utf-8", delete=False) as launcher:
+    launcher.write(f"#!{sys.executable} -I\\n")
+    launcher.write(sys.argv[1])
+path = Path(launcher.name)
+try:
+    path.chmod(0o700)
+    sys.executable = str(path)
+    sys.argv[:] = sys.argv[2:]
+    user_site = site.getusersitepackages()
+    if user_site not in sys.path:
+        site.addsitedir(user_site)
+    if not sys.flags.safe_path:
+        sys.path[0] = str(Path(sys.argv[0]).parent)
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    path.unlink(missing_ok=True)
+"""
+USER_BASE = "/tmp/reproproof-user"
+PROJECT_ENV = (
+    "HOME=/tmp",
+    "TMPDIR=/tmp",
+    f"PYTHONUSERBASE={USER_BASE}",
+    "PYTHONNOUSERSITE=",
+    "PYTHONDONTWRITEBYTECODE=1",
+    f"PATH={USER_BASE}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "PIP_CONFIG_FILE=/dev/null",
+    "PIP_DISABLE_PIP_VERSION_CHECK=1",
+    "PIP_NO_CACHE_DIR=1",
+    "PYTEST_ADDOPTS=-o cache_dir=/tmp/reproproof-pytest-cache",
+)
+DAEMON_UNAVAILABLE = re.compile(
+    rb"cannot connect to the docker daemon|is the docker daemon running|"
+    rb"error during connect:.*(?:docker_engine|docker\.sock|docker daemon)",
+    re.IGNORECASE,
+)
+
+
+def step_subprocess_executor(
+    argv: Sequence[str], *, timeout: float, output_limit: int
+) -> CommandResult:
+    """Drain project output while retaining only the end of each stream."""
+    return _capture_process(argv, timeout=timeout, output_limit=output_limit, tail=True)
+
+
+def _invoke(
+    executor: CommandExecutor, argv: Sequence[str], timeout: float
+) -> CommandResult:
+    if timeout <= 0:
+        return CommandResult(None, interruption="timeout")
+    try:
+        result = executor(argv, timeout=timeout, output_limit=STEP_OUTPUT_LIMIT)
+    except OSError:
+        return CommandResult(
+            None, stderr=b"Docker execution could not be started", startup_failed=True
+        )
+    if result.exit_code in (1, 125) and DAEMON_UNAVAILABLE.search(result.stderr):
+        return CommandResult(None, result.stdout, result.stderr, startup_failed=True)
+    return result
+
+
+def _unavailable(result: CommandResult) -> CommandResult:
+    return CommandResult(
+        None,
+        result.stdout,
+        result.stderr,
+        result.interruption or "interrupted",
+        result.startup_failed,
+    )
+
+
+@dataclass
+class ProjectContainer:
+    executor: CommandExecutor
+    name: str
+    startup: CommandResult
+    cleanup_note: str = ""
+
+    def run_step(
+        self,
+        step: Step,
+        command: Sequence[str],
+        *,
+        timeout: float,
+        install_policy: InstallPolicy = "wheel-only",
+    ) -> CommandResult:
+        if isinstance(command, str) or not command:
+            raise ValueError("Expected a command argument vector")
+        if timeout <= 0:
+            return CommandResult(None, interruption="timeout")
+        if self.startup.exit_code != 0:
+            return _unavailable(self.startup)
+        if step == "install":
+            if tuple(command[:4]) != ("python", "-m", "pip", "install"):
+                raise ValueError("Expected a pip install argument vector")
+            binary = ("--only-binary=:all:",) if install_policy == "wheel-only" else ()
+            command = (*command[:4], "--user", *binary, *command[4:])
+        elif step == "oracle":
+            command = oracle_argv("python", command)
+        deadline = monotonic() + timeout
+        if step == "build":
+            disconnected = _invoke(
+                self.executor,
+                ("docker", "network", "disconnect", "bridge", self.name),
+                timeout,
+            )
+            if disconnected.exit_code != 0:
+                return _unavailable(disconnected)
+        result = _invoke(
+            self.executor,
+            ("docker", "exec", self.name, *command),
+            deadline - monotonic(),
+        )
+        if step == "build" and result.exit_code == 0:
+            connected = _invoke(
+                self.executor,
+                ("docker", "network", "connect", "bridge", self.name),
+                deadline - monotonic(),
+            )
+            if connected.exit_code != 0:
+                return _unavailable(connected)
+        return result
+
+
+def oracle_argv(python: str, command: Sequence[str]) -> tuple[str, ...]:
+    return (python, "-c", ORACLE_LAUNCHER, ORACLE_PYTHON, ORACLE_CHILD, *command)
+
+
+@contextmanager
+def project_container(
+    executor: CommandExecutor,
+    image: str,
+    target: TargetSpec,
+    copy: AcquiredProject,
+    *,
+    timeout: float,
+    lifetime: float,
+) -> Iterator[ProjectContainer]:
+    if len(image) > 256 or not PINNED_IMAGE.fullmatch(image):
+        raise ValueError("Expected a digest-pinned image")
+    if target.os != "linux" or target.cpu not in TARGET_CPUS:
+        raise ValueError("Expected a supported Linux target")
+    path = copy.workspace
+    if (
+        not path.is_absolute()
+        or path.is_symlink()
+        or path.is_junction()
+        or not path.is_dir()
+    ):
+        raise ValueError("Expected an acquired workspace")
+    if any(char in str(path) for char in ',\r\n"'):
+        raise ValueError("Workspace path is unsafe for a Docker mount")
+    uid = getattr(os, "getuid", lambda: 0)()
+    gid = getattr(os, "getgid", lambda: 0)()
+    chown = getattr(os, "chown", None)
+    if chown is not None and uid == 0:
+        # The container user must be able to build in the acquired copy.
+        chown(path, 65532, gid or 65532, follow_symlinks=False)
+        for entry in path.rglob("*"):
+            chown(entry, 65532, gid or 65532, follow_symlinks=False)
+    name = f"reproproof-step-{uuid4().hex}"
+    argv = (
+        *container_arguments(
+            name, f"linux/{target.cpu}", "bridge", tmpfs=PROJECT_TMPFS
+        ),
+        "--detach",
+        "--user",
+        f"{uid or 65532}:{gid or 65532}",
+        "--mount",
+        f"type=bind,source={path},target={WORKDIR}",
+        "--workdir",
+        WORKDIR,
+        *(arg for value in PROJECT_ENV for arg in ("--env", value)),
+        "--entrypoint",
+        "python",
+        image,
+        "-I",
+        "-B",
+        "-c",
+        CONTAINER_IDLE,
+        str(lifetime),
+    )
+    try:
+        startup = _invoke(executor, argv, timeout)
+        container = ProjectContainer(executor, name, startup)
+        yield container
+    except BaseException as error:
+        _cleanup_before_raise(executor, name, error)
+        raise
+    else:
+        if timeout > 0 and not startup.startup_failed:
+            container.cleanup_note = _kill_container(executor, name)
