@@ -17,7 +17,20 @@ from reproproof.source_tree import (
     tree_hash,
 )
 
-SKIP_NAMES = frozenset({".git", "__pycache__"})
+SKIP_NAMES = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        "__pycache__",
+        ".venv",
+        "node_modules",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".env",
+    }
+)
 WINDOWS_DEVICES = frozenset(
     {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
     | {
@@ -26,6 +39,17 @@ WINDOWS_DEVICES = frozenset(
         for digit in "0123456789\u00b9\u00b2\u00b3"
     }
 )
+
+
+def exclusion_category(name: str) -> str | None:
+    key = name.casefold()
+    if key in (".git", ".hg", ".svn"):
+        return "version control"
+    if key == ".env" or key.startswith(".env."):
+        return "environment files"
+    if key in SKIP_NAMES or key.endswith(".pyc"):
+        return "caches and installed dependencies"
+    return None
 
 
 class AcquisitionError(ValueError):
@@ -128,7 +152,7 @@ def _inventory(source: Path, limits: AcquisitionLimits) -> _Inventory:
                 path = Path(entry.path)
                 relative = path.relative_to(source).as_posix()
                 key = unicodedata.normalize("NFC", path.name).casefold()
-                if key in SKIP_NAMES:
+                if exclusion_category(key) is not None:
                     skipped.append(relative)
                     continue
                 if not _safe_name(path.name) or key in names:

@@ -5,7 +5,12 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from reproproof.contracts import Ecosystem, ExecutionResult, JobState
-from reproproof.credential_patterns import SIGNATURES, contains_credentials
+from reproproof.credential_patterns import contains_credentials
+from reproproof.output_safety import (
+    decode_log,
+    redact_credentials,
+    redact_split_assignments,
+)
 
 MAX_LOG_BYTES = 256 * 1024
 MAX_LINE_BYTES = 2048
@@ -33,10 +38,6 @@ PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*+", re.ASCII)
 SEPARATORS = re.compile(r"[-_.]++")
 LOCAL_REDACTIONS = (
     re.compile(r"https?://[^@\s/]++@", re.IGNORECASE),
-    re.compile(
-        r"""\bpassword\s*+=\s*+(?:"[^"\n]*+"?|'[^'\n]*+'?|[^\s,;]++)""",
-        re.IGNORECASE,
-    ),
     re.compile(r"\b(?:glpat-[A-Za-z0-9_-]++|hf_[A-Za-z0-9]++)\b"),
 )
 COMPILER_LOCATION = r"(?:[a-z]:)?[^\s:\n]{1,160}:[0-9]{1,8}(?::[0-9]{1,8})?:\s*+"
@@ -301,7 +302,8 @@ def _package(value: str | None, unsafe: bool) -> str | None:
 
 
 def redact(text: str) -> str:
-    for signature in (*LOCAL_REDACTIONS, *SIGNATURES):
+    text = redact_credentials(text)
+    for signature in LOCAL_REDACTIONS:
         text = signature.sub("[redacted]", text)
     return text
 
@@ -310,9 +312,13 @@ def _excerpt(*lines: str) -> str:
     return redact("\n".join(lines))[:MAX_EXCERPT]
 
 
-def sanitized_log(log: bytes) -> str:
+def sanitized_log(log: bytes, *additional_streams: bytes) -> str:
     """Bound and sanitize log evidence before persistence."""
-    lines, _ = _bounded_lines(log)
+    decoded = "\n".join(
+        decode_log(stream[-MAX_LOG_BYTES:]) for stream in (log, *additional_streams)
+    )
+    safe = redact_credentials(ANSI.sub("", decoded))
+    lines, _ = _bounded_lines(safe.encode("utf-8"))
     return _excerpt(*(line for line, _ in lines[-4:]))
 
 
@@ -411,7 +417,7 @@ def _bounded_lines(log: str | bytes) -> tuple[list[tuple[str, bool]], bool]:
             boundary = re.search(rb"[\r\n]", raw)
             raw = raw[boundary.end() :] if boundary is not None else b""
     lines: list[tuple[str, bool]] = []
-    for row in raw.splitlines():
+    for row in redact_split_assignments(raw).splitlines():
         if len(row) < 6 and row.isalpha():
             # Preserve a boundary without storing each short progress record.
             if not lines or lines[-1][0] != "?":

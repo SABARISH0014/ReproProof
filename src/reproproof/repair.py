@@ -75,6 +75,7 @@ class Attempt:
     classification: FailureClassification | None = None
     interruption: str | None = None
     startup_failed: bool = False
+    duration_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,9 @@ class RepairReport:
     result: RepairResult
     attempts: tuple[Attempt, ...]
     install_policy: InstallPolicy
+    validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
+        "install-only"
+    )
 
 
 @dataclass(frozen=True)
@@ -121,6 +125,10 @@ class SuppliedValidation:
             resolve_oracle_command(command, f"{WORKDIR}/{directory.name}")
             for command in self.commands
         )
+
+
+class ProfileMismatch(ValueError):
+    """The current probe did not match a previously saved profile."""
 
 
 @contextmanager
@@ -282,7 +290,8 @@ def _run_steps(
                 JobState.UNAVAILABLE if infrastructure else JobState.FAILURE,
                 step,
                 None if infrastructure else result.exit_code,
-                sanitized_log(raw) or "Command failed without diagnostic output",
+                sanitized_log(result.stdout, result.stderr)
+                or "Command failed without diagnostic output",
                 diagnosis,
                 (result.interruption or diagnosis.rule_id) if infrastructure else None,
                 result.startup_failed,
@@ -410,6 +419,11 @@ def repair_project(
     step_timeout: int | None = None,
     install_policy: InstallPolicy = "wheel-only",
     supplied_validation: SuppliedValidation | None = None,
+    analyse_only: bool = False,
+    job_id: str | None = None,
+    expected_profile: EnvironmentProfile | None = None,
+    on_attempt: Callable[[Attempt], None] | None = None,
+    deadline: float | None = None,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation."""
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
@@ -421,13 +435,16 @@ def repair_project(
     budget = JobBudget(
         timeout_seconds=wall_seconds, memory_mb=2048, max_provider_calls=0, max_tokens=0
     )
-    deadline = clock() + wall_seconds
+    end = deadline if deadline is not None else clock() + wall_seconds
     adapter = PythonAdapter()
     attempts: list[Attempt] = []
     profile: EnvironmentProfile | None = None
+    validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
+        "supplied-oracle" if supplied_validation else "install-only"
+    )
 
     def remaining() -> float:
-        return deadline - clock()
+        return end - clock()
 
     def bounded(command_executor: CommandExecutor) -> CommandExecutor:
         def execute(
@@ -456,7 +473,7 @@ def repair_project(
     run_command = bounded(step_executor)
     with _copy(project) as source:
         job = JobSpec(
-            job_id=f"repair-{uuid4().hex}",
+            job_id=job_id or f"repair-{uuid4().hex}",
             ecosystem="python",
             target=target,
             source_tree_sha256=source.source_tree_sha256,
@@ -545,6 +562,7 @@ def repair_project(
                 ),
                 tuple(attempts),
                 install_policy,
+                validation_mode,
             )
 
         if step_timeout is not None and step_timeout > wall_seconds:
@@ -564,6 +582,14 @@ def repair_project(
                 "unavailable",
                 "The probe did not confirm the requested execution environment",
             )
+        if expected_profile is not None and (
+            profile.observed != expected_profile.observed
+            or profile.execution != expected_profile.execution
+            or profile.provenance != expected_profile.provenance
+        ):
+            raise ProfileMismatch(
+                "The saved profile differs from the current environment"
+            )
         timeout = (
             step_timeout
             if step_timeout is not None
@@ -579,8 +605,11 @@ def repair_project(
         if manifest is None:
             return report("not_repaired", "No supported Python manifest was found")
         plan = adapter.commands(source.workspace, target)
+        if plan.test and not supplied_validation:
+            validation_mode = "declared-tests"
 
         def run(label: str, candidate: RepairCandidate | None = None) -> Attempt:
+            started = clock()
             attempt = _attempt(
                 label,
                 adapter,
@@ -595,7 +624,12 @@ def repair_project(
                 install_policy=install_policy,
                 supplied_validation=supplied_validation,
             )
+            attempt = replace(
+                attempt, duration_seconds=round(max(0.0, clock() - started), 6)
+            )
             attempts.append(attempt)
+            if on_attempt is not None:
+                on_attempt(attempt)
             return attempt
 
         def oracle_rejection(
@@ -638,6 +672,8 @@ def repair_project(
                 if baseline.step == "oracle"
                 else "Baseline execution was unavailable",
             )
+        if analyse_only:
+            return report("not_repaired", "Baseline failed in analyse-only mode")
         if baseline.step != "install":
             return report(
                 "not_repaired",

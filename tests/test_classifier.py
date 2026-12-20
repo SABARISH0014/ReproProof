@@ -50,6 +50,10 @@ def test_labelled_logs(label: dict[str, Any]) -> None:
         label["confidence"],
     )
     assert result.rule_id == label["rule_id"]
+    if "assignment_value" in label:
+        assert label["assignment_value"] not in result.excerpt
+        assert "[redacted]" in result.excerpt
+        assert "sample-token==1.0" in result.excerpt
     assert label["origin"] in {"real", "synthetic"}
     if label["origin"] == "real":
         assert isinstance(label["truncated"], bool)
@@ -69,6 +73,19 @@ def test_every_fixture_has_a_label() -> None:
     assert {
         path.relative_to(FIXTURES).as_posix() for path in FIXTURES.rglob("*.log")
     } == {label["file"] for label in LABELS}
+
+
+@pytest.mark.parametrize("package", ["sample-token", "sample-password"])
+def test_excerpt_preserves_pins_ending_in_assignment_keywords(package: str) -> None:
+    requirement = f"{package}==9.9"
+    log = (
+        f"ERROR: Could not find a version that satisfies the requirement {requirement}"
+        " (from versions: 9.8)\n"
+        f"ERROR: No matching distribution found for {requirement}"
+    )
+    result = classify(log, "python")
+    assert result.package == package and result.category == "version"
+    assert requirement in result.excerpt and "[redacted]" not in result.excerpt
 
 
 def test_precedence_keeps_lower_specificity_matches() -> None:

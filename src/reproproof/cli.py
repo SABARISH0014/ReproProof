@@ -7,8 +7,17 @@ from typing import Annotated
 import typer
 
 from reproproof import __version__
+from reproproof.contracts import JobState
+from reproproof.environment import ProbeUnavailable
+from reproproof.execution import InstallPolicy
+from reproproof.job_output import clean_text
+from reproproof.jobs import JobInputError, JobRequest, JobService
 
-app = typer.Typer(invoke_without_command=True, no_args_is_help=True)
+EXIT_HELP = (
+    "Exit codes: 0 success or compatible, 1 baseline failed or not repaired, "
+    "2 input error, 3 unavailable, 4 internal error, 130 cancelled."
+)
+app = typer.Typer(invoke_without_command=True, no_args_is_help=True, help=EXIT_HELP)
 
 
 def environment_facts() -> dict[str, str | bool]:
@@ -23,7 +32,9 @@ def environment_facts() -> dict[str, str | bool]:
 
 
 @app.callback()
-def main(version: Annotated[bool, typer.Option("--version", is_eager=True)] = False) -> None:
+def main(
+    version: Annotated[bool, typer.Option("--version", is_eager=True)] = False,
+) -> None:
     if version:
         typer.echo(__version__)
         raise typer.Exit()
@@ -41,10 +52,187 @@ def doctor() -> None:
         typer.echo(f"{tool} on PATH: {status}")
 
 
-@app.command()
-def detect(output: Annotated[Path, typer.Option("--output", dir_okay=False)]) -> None:
-    """Write details about the current environment as JSON."""
+def _service(context: typer.Context) -> JobService:
+    return context.obj if isinstance(context.obj, JobService) else JobService()
+
+
+def _internal_error() -> typer.Exit:
+    typer.echo("Internal error.", err=True)
+    return typer.Exit(4)
+
+
+@app.command(epilog=EXIT_HELP)
+def detect(
+    context: typer.Context,
+    output: Annotated[Path, typer.Option("--output", dir_okay=False)],
+    target: Annotated[
+        str | None, typer.Option("--target", help="Linux platform, e.g. linux/arm64")
+    ] = None,
+    image: Annotated[
+        str | None, typer.Option("--image", help="Override the digest-pinned image")
+    ] = None,
+    machine: Annotated[
+        bool, typer.Option("--json", help="Write the target profile JSON to stdout")
+    ] = False,
+) -> None:
+    """Write a target environment profile. With no target, write legacy host facts."""
     try:
-        output.write_text(json.dumps(environment_facts(), indent=2) + "\n", encoding="utf-8")
-    except OSError as error:
-        raise typer.BadParameter(str(error), param_hint="--output") from error
+        if target is None and image is None:
+            with output.open("x", encoding="utf-8") as stream:
+                json.dump(environment_facts(), stream, indent=2)
+                stream.write("\n")
+            return
+        if target is None:
+            raise JobInputError("--image requires --target")
+        profile = _service(context).detect(target, output, image)
+    except ProbeUnavailable as error:
+        typer.echo(clean_text(f"Execution environment unavailable. {error}"), err=True)
+        raise typer.Exit(3) from error
+    except (OSError, JobInputError) as error:
+        typer.echo(clean_text(str(error)), err=True)
+        raise typer.Exit(2) from error
+    except KeyboardInterrupt as error:
+        typer.echo("Detection cancelled.", err=True)
+        raise typer.Exit(130) from error
+    except Exception as error:
+        raise _internal_error() from error
+    if machine:
+        typer.echo(profile.model_dump_json())
+    typer.echo(clean_text(f"Probed image {profile.image}"), err=True)
+
+
+Project = Annotated[
+    Path | None, typer.Option("--project", help="Local Python project directory")
+]
+Case = Annotated[
+    Path | None,
+    typer.Option("--case", help="In-repo Python case.json for benchmark runs"),
+]
+Target = Annotated[
+    str | None, typer.Option("--target", help="Linux platform, for example linux/arm64")
+]
+Image = Annotated[
+    str | None, typer.Option("--image", help="Override the digest-pinned image")
+]
+Profile = Annotated[
+    Path | None, typer.Option("--profile", help="Fresh environment profile from detect")
+]
+Output = Annotated[
+    Path,
+    typer.Option("--output-dir", help="New directory for the report and any package"),
+]
+Policy = Annotated[InstallPolicy, typer.Option("--install-policy")]
+StepTimeout = Annotated[
+    int | None, typer.Option("--step-timeout", help="Per-command budget in seconds")
+]
+TotalTimeout = Annotated[
+    int, typer.Option("--total-timeout", help="Job wall-clock budget in seconds")
+]
+Machine = Annotated[
+    bool, typer.Option("--json", help="Emit only the JSON report on stdout")
+]
+
+
+def _run_job(context: typer.Context, request: JobRequest, machine: bool) -> None:
+    service = _service(context)
+    try:
+        job_id = service.submit(request)
+        typer.echo(clean_text(f"Image {service.image(job_id)}"), err=True)
+        report = service.run(job_id)
+    except JobInputError as error:
+        typer.echo(clean_text(str(error)), err=True)
+        raise typer.Exit(2) from error
+    except KeyboardInterrupt as error:
+        raise typer.Exit(130) from error
+    except Exception as error:
+        raise _internal_error() from error
+    if machine:
+        typer.echo(report.model_dump_json())
+    typer.echo(clean_text(f"{report.outcome}. {report.reason}"), err=True)
+    typer.echo(
+        "Wrote repaired-source.zip and report."
+        if report.archive_sha256
+        else "Wrote report only. No repaired-source ZIP was produced.",
+        err=True,
+    )
+    raise typer.Exit(
+        {
+            JobState.SUCCESS: 0,
+            JobState.FAILURE: 1,
+            JobState.UNAVAILABLE: 3,
+            JobState.CANCELLED: 130,
+        }[report.state]
+    )
+
+
+@app.command(epilog=EXIT_HELP)
+def analyse(
+    context: typer.Context,
+    output: Output,
+    project: Project = None,
+    case: Case = None,
+    target: Target = None,
+    image: Image = None,
+    profile: Profile = None,
+    install_policy: Policy = "wheel-only",
+    step_timeout: StepTimeout = None,
+    total_timeout: TotalTimeout = 600,
+    machine: Machine = False,
+) -> None:
+    """Run and classify the baseline locally without searching for candidates."""
+    _run_job(
+        context,
+        JobRequest(
+            output=output,
+            project=project,
+            case=case,
+            target=target,
+            image=image,
+            profile=profile,
+            mode="analyse",
+            install_policy=install_policy,
+            step_timeout=step_timeout,
+            total_timeout=total_timeout,
+        ),
+        machine,
+    )
+
+
+@app.command(epilog=EXIT_HELP)
+def repair(
+    context: typer.Context,
+    output: Output,
+    project: Project = None,
+    case: Case = None,
+    target: Target = None,
+    image: Image = None,
+    profile: Profile = None,
+    install_policy: Policy = "wheel-only",
+    step_timeout: StepTimeout = None,
+    total_timeout: TotalTimeout = 600,
+    allow: Annotated[
+        list[str] | None, typer.Option("--allow", help="Allowed edit path; repeatable")
+    ] = None,
+    strategy: Annotated[
+        str, typer.Option("--strategy", help="Only rule is available in v0.1")
+    ] = "rule",
+    machine: Machine = False,
+) -> None:
+    """Repair a local Python project and publish a verified result."""
+    _run_job(
+        context,
+        JobRequest(
+            output=output,
+            project=project,
+            case=case,
+            target=target,
+            image=image,
+            profile=profile,
+            allowed_edits=tuple(allow or ()),
+            strategy=strategy,
+            install_policy=install_policy,
+            step_timeout=step_timeout,
+            total_timeout=total_timeout,
+        ),
+        machine,
+    )

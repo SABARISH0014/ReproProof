@@ -1,15 +1,14 @@
 """Try a bounded Python dependency repair using a locally available pinned image."""
 
 import argparse
-import hashlib
 import json
 import os
-import re
 from dataclasses import asdict
 from pathlib import Path
 
 from reproproof.adapters.python import ManifestParseError
-from reproproof.cases import CaseSpec
+from reproproof.case_input import CaseInputError
+from reproproof.case_input import case_settings as load_case
 from reproproof.classifier import sanitized_log
 from reproproof.contracts import TargetSpec
 from reproproof.environment import CommandExecutor, subprocess_executor
@@ -26,67 +25,15 @@ from reproproof.source_tree import is_link, read_regular_file
 CASE_ROOT = Path(__file__).resolve().parents[1] / "benchmarks/cases"
 
 
-class CaseInputError(ValueError):
-    pass
-
-
 def case_settings(
     path: Path,
 ) -> tuple[Path, TargetSpec, str, tuple[str, ...], SuppliedValidation]:
-    root = CASE_ROOT.resolve()
-    if str(path).replace("\\", "/").startswith("//"):
-        raise CaseInputError(
-            "Case input must be a local benchmarks/cases/<id>/case.json path"
-        )
-    path = Path(os.path.abspath(path))
-    if (
-        path.name != "case.json"
-        or path.parent.parent != root
-        or is_link(path.parent.lstat())
-        or is_link(path.lstat())
-        or path.resolve() != path
-    ):
-        raise CaseInputError("Case input must be benchmarks/cases/<id>/case.json")
-    spec = CaseSpec.model_validate_json(read_regular_file(path, 64 * 1024))
-    runtime = re.fullmatch(r"(?:python )?(3\.\d{1,3})(?:\.\d+)?", spec.target.runtime)
-    if spec.id != path.parent.name or spec.ecosystem != "python" or runtime is None:
-        raise CaseInputError("Case input must describe the selected Python case")
-    if spec.target.label != f"{spec.target.os}/{spec.target.cpu}":
-        raise CaseInputError("The case platform label does not match its target")
-    if spec.target.image is None or spec.pins.runner_image_digest is None:
-        raise CaseInputError("The case has no digest-pinned runner image")
-    reference, _, existing = spec.target.image.partition("@")
-    digest = spec.pins.runner_image_digest
-    if existing and existing != digest:
-        raise CaseInputError("The case runner image digests disagree")
-    repository, colon, suffix = reference.rpartition(":")
-    if colon and "/" not in suffix:
-        reference = repository
-    files = []
-    available = 1024 * 1024
-    for name in spec.oracle.files:
-        data = read_regular_file(path.parent / name, available)
-        if hashlib.sha256(data).hexdigest() != spec.pins.oracle_sha256[name]:
-            raise CaseInputError(
-                "A declared oracle file does not match its pinned digest"
-            )
-        available -= len(data)
-        files.append((name, data))
-    target = TargetSpec(
-        os=spec.target.os,
-        cpu=spec.target.cpu,
-        runtime=f"python {runtime[1]}",
-        abi="any",
-    )
-    validation = SuppliedValidation(
-        (tuple(spec.oracle.command),), spec.oracle.expected_exit_status, tuple(files)
-    )
-    return (
-        path.parent / "project",
-        target,
-        f"{reference}@{digest}",
-        tuple(spec.allowed_edits),
-        validation,
+    return load_case(
+        path,
+        CASE_ROOT,
+        read=read_regular_file,
+        linked=is_link,
+        absolute=os.path.abspath,
     )
 
 

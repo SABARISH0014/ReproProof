@@ -22,5 +22,16 @@
   {"file": "installable-wheels.log", "origin": "synthetic", "category": "build", "confidence": "medium", "rule_id": "pip.installable-wheels-failed"},
   {"file": "real-wheel-only-1.log", "origin": "real", "truncated": false, "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
   {"file": "real-wheel-only-2.log", "origin": "real", "truncated": false, "category": "unknown", "confidence": "low", "rule_id": "evidence.no-distributions"},
-  {"file": "real-source-fallback-1.log", "origin": "real", "truncated": false, "category": "build", "confidence": "medium", "rule_id": "pip.metadata-generation-failed"}
+  {"file": "real-source-fallback-1.log", "origin": "real", "truncated": false, "category": "build", "confidence": "medium", "rule_id": "pip.metadata-generation-failed"},
+  {"file":"assignment-flag-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-hunter2","matches_main":true},
+  {"file":"assignment-dotted-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-config","matches_main":true},
+  {"file":"assignment-hyphenated-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-db","matches_main":true},
+  {"file":"assignment-flag-token.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-flag-token","matches_main":false},
+  {"file":"assignment-dotted-token.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-api-token","matches_main":false},
+  {"file":"assignment-split-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-split","matches_main":false},
+  {"file":"assignment-underscore-token.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-my","matches_main":false},
+  {"file":"assignment-auth-token.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-auth","matches_main":false},
+  {"file":"assignment-token-header.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-header","matches_main":false},
+  {"file":"assignment-url-query-token.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-query-token","matches_main":false},
+  {"file":"assignment-url-query-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-query-password","matches_main":true}
 ]

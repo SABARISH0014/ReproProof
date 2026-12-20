@@ -295,8 +295,12 @@ whether the test list is empty or populated.
 ## Day 3 (17 Dec 2026)
 
 M02 acquires local directories into disposable, size-limited workspaces.
-It skips `.git` and `__pycache__`, rejects links and junctions, and compares
-the source before and after copying using the golden verifier's shared
+It skips `.git`, `.hg`, `.svn`, `__pycache__`, `.venv`, `node_modules`,
+`.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.env`, `.env.*`, and
+`*.pyc`. This acquisition policy also applies to Day 6 repairs. Project
+environment files and sourceless bytecode never reach those containers.
+Acquisition rejects links and junctions and compares the source before and
+after copying using the golden verifier's shared
 snapshot and tree digest. ZIP and Git URL acquisition are deferred.
 
 The Python adapter detects and parses requirements and PEP 621 manifests,
@@ -405,7 +409,10 @@ Analysis uses the last 256 KiB of the log, splits on carriage returns
 and newlines, and clips individual lines to 2,048 bytes. Truncation caps
 confidence at medium and is recorded in the reason. Excerpts strip ANSI and
 control characters and redact shared credential shapes, URL user-info,
-password assignments, GitLab tokens, and Hugging Face tokens. Excerpts fit
+password, passwd, secret and token assignments, GitLab tokens, and
+Hugging Face tokens. Assignment matching covers dot, hyphen and
+underscore prefixes and a separator on the next line. See the Day 7
+entry for the limits of assignment matching. Excerpts fit
 within 300 characters. Fixtures are synthetic examples of generic pip or
 process wording. `python scripts/classify_log.py PATH` reads a regular
 file and prints the offline result.
@@ -528,3 +535,97 @@ only the latter verifies a repair.
 Run the repair and its declared oracle together with
 `python scripts/repair_python.py --case benchmarks/cases/<id>/case.json --output-dir <new-dir>`.
 The separate case verifier remains available for independent Docker runs.
+
+## Day 7 (19 Dec 2026)
+
+The Typer CLI is the first client of the synchronous job service. The
+service validates and acquires a local Python directory, resolves its Linux
+target, calls the existing rule repair engine, and owns job state,
+cancellation, and publication. It keeps one job at a time. Cancellation
+during a container command interrupts the local process, triggers named
+container cleanup, and writes a cancellation report without publishing a
+repair. Cancellation is cooperative between local phases and bounded index
+requests.
+
+The Python image table uses the S4 arm64 and amd64 base manifests and the S5
+ppc64le runner manifest. An override must be digest-pinned. Detect writes
+versioned profile JSON with the image, UTC capture time, and a checksum.
+Repair and analyse reject future or expired timestamps, mismatched targets,
+and inconsistent or altered evidence before probing. A profile is valid for
+up to 24 hours. Its checksum detects accidental changes and a fresh probe
+confirms the current environment.
+The in-repo case adapter supplies the pinned target and allowed edits.
+Analyse runs the baseline and declared project tests. Repair can also
+run the supplied case oracle and search for candidates.
+
+The CLI exits 0 for a verified repair or compatible baseline, 1 for
+`baseline_failed` in analyse mode or `not_repaired` in repair mode, 2 for
+input errors, 3 for unavailability, 4 for an internal error, and 130 for
+cancellation. Internal errors use a short diagnostic. When an engine result
+exists and the service can publish a report, the service records
+`internal_error` with state `failure` and reason “Internal error.” and retains
+the engine result with verification cleared. A second interruption during
+cancellation reporting still leaves the job terminal. JSON mode reserves stdout for the machine-readable
+report. Standalone repair permits edits to requirements.txt by default.
+Callers can provide a repeatable allowlist. Only the rule strategy is
+available.
+
+The report envelope has its own v1 schema at
+[reports/v1.schema.json](reports/v1.schema.json). It embeds the frozen
+RepairResult when a source snapshot exists and records attempt and job
+timings, validation mode, install policy, checksums, and the pinned image.
+The tool digest hashes a sorted manifest of packaged Python source hashes.
+A compatible install without tests is labelled install-only. Unavailability
+describes the execution or publication environment.
+
+A verified repair publishes repaired-source.zip, dependency.diff,
+report.json, report.html, logs.txt, RUN.txt, and SHA256SUMS in one
+no-replace directory rename. Other terminal outcomes publish report.json,
+logs.txt, and SHA256SUMS. The checksum manifest covers every other file.
+The ZIP uses byte-sorted relative POSIX paths, fixed timestamps, stored
+entries, and fixed regular-file modes. It omits empty directories, the
+acquisition exclusions, and staged oracle directories. Acquisition retains
+user directories named `.reproproof-oracle-*`. ZIP packaging drops those
+directories and counts them under staged oracle directories. User files retain
+their names and contents, including files with names used by benchmark
+metadata. Exclusion counts by category appear in the report and in the run
+instructions when nonzero. The instructions also record the verified
+platform and native or emulated execution.
+
+Linked output directories and parents are rejected. Links, special files,
+duplicate portable names, credential-shaped contents or sensitive filenames,
+and archives beyond 128 MiB cause packaging to fail closed. The source
+and stored archive sizes are checked separately. Credential scanning and
+report redaction cover URL user-info, assignment-style secrets,
+authorization headers, and private-key markers. The archive scan also
+checks UTF-16 text. Assignment matching covers password, passwd, secret
+and token, including dotted, hyphenated and underscore prefixes, token
+headers and a separator on the next line. Single-equals and colon
+assignments are detected. Dependency pins and ranges are preserved.
+In URLs, user-info and query assignments such as `?token=…` or
+`&password=…` are detected. A path segment like `/token=1.0.whl`
+is allowed when the keyword immediately follows a slash.
+Names such as `api_key` are outside the assignment matcher.
+
+The service scans the selected manifest and local requirements and
+constraint includes before probing or running the project. It follows
+includes relative to the including file up to eight levels, visits a
+file once and refuses paths outside the project, remote paths and dynamic
+include paths. Missing includes remain unsupported input for pip to
+handle. Acquisition refuses an include reached through a symlink or
+junction with exit 2 before any Docker or index call. A credential
+refusal identifies the file that contains it.
+A standalone `pip.conf` is scanned only during ZIP packaging.
+
+Captured log text is decoded and redacted before an
+excerpt is selected so multiline private-key contents stay out of reports.
+The HTML renders only escaped report text and uses no
+scripts or external resources.
+
+The report model and JSON Schema enforce consistent outcomes, job states,
+and validation modes. A repaired report requires a verified result and an
+archive checksum. Other outcomes carry no archive. Compatible, baseline
+failed, not-repaired, internal error, unavailable and cancelled reports require any
+embedded result to be unverified. Declared-tests and supplied-oracle
+validation require the oracle flag to be true. Install-only requires
+false, and not-run allows false or null.
