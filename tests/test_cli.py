@@ -1,4 +1,5 @@
 import json
+import os
 import platform
 import stat
 from collections.abc import Sequence
@@ -8,16 +9,29 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rich.console import Console
 from test_repair import MANIFEST, FakeDocker, FakeIndex
+from typer import rich_utils
 from typer.testing import CliRunner
 
 from reproproof import cli
+from reproproof.classifier import ANSI
 from reproproof.environment import CommandResult
 from reproproof.job_output import ARCHIVE
 from reproproof.jobs import JobService, SavedProfile
 from reproproof.targets import resolve_python_target
 
 runner = CliRunner()
+
+
+def help_text(*command: str) -> str:
+    response = runner.invoke(
+        cli.app,
+        [*command, "--help"],
+        env={"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200", "FORCE_COLOR": None},
+    )
+    assert response.exit_code == 0, response.output
+    return " ".join(ANSI.sub("", response.output).split())
 
 
 @pytest.fixture
@@ -70,33 +84,55 @@ def project(tmp_path: Path) -> Path:
 
 
 def test_help_contains_commands_and_stable_exit_codes() -> None:
-    response = runner.invoke(cli.app, ["--help"])
-    assert response.exit_code == 0
-    text = " ".join(response.output.split())
-    for value in (
-        "detect",
-        "analyse",
-        "repair",
+    commands = ("detect", "analyse", "repair")
+    root = help_text()
+    for command in commands:
+        assert command in root
+    exit_codes = (
         "0 success",
         "1 baseline failed",
         "2 input error",
         "3 unavailable",
         "4 internal error",
         "130 cancelled",
-    ):
-        assert value in text
+    )
+    for text in (root, *(help_text(command) for command in commands)):
+        for code in exit_codes:
+            assert code in text
 
 
 def test_detect_help_explains_target_image_and_json() -> None:
-    response = runner.invoke(cli.app, ["detect", "--help"])
-    assert response.exit_code == 0
-    text = " ".join(response.output.split())
+    text = help_text("detect")
     for option, description in (
         ("--target", "Linux platform, e.g. linux/arm64"),
         ("--image", "Override the digest-pinned image"),
         ("--json", "Write the target profile JSON to stdout"),
     ):
         assert option in text and description in text
+
+
+def test_help_assertions_handle_forced_colour(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.setenv("COLUMNS", "60")
+
+    def styled_console(**options: Any) -> Console:
+        assert "FORCE_COLOR" not in os.environ
+        assert os.environ["NO_COLOR"] == "1"
+        assert os.environ["TERM"] == "dumb"
+        assert os.environ["COLUMNS"] == "200"
+        # Simulate a renderer that still emits ANSI under the plain environment.
+        options.update(
+            force_terminal=True,
+            color_system="standard",
+            no_color=False,
+            legacy_windows=False,
+        )
+        return Console(**options)
+
+    monkeypatch.setattr(rich_utils, "Console", styled_console)
+    text = help_text("detect")
+    assert "\x1b" not in text
+    assert "--target" in text and "Write the target profile JSON to stdout" in text
 
 
 def test_detect_keyboard_interrupt_exits_130_without_a_profile(tmp_path: Path) -> None:

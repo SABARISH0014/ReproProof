@@ -437,6 +437,9 @@ def test_openrouter_missing_key_skips_without_http(
     monkeypatch.setattr(probe_ai, "live_probe", probe)
     monkeypatch.setattr(probe_ai, "ROOT", tmp_path)
     monkeypatch.setattr(probe_ai, "load_dotenv", Mock())
+    monkeypatch.setattr(
+        probe_ai, "Console", partial(probe_ai.Console, width=200, color_system=None)
+    )
     monkeypatch.setattr(logging, "disable", Mock())
     monkeypatch.setattr(sys, "argv", ["probe_ai.py"])
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
