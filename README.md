@@ -33,8 +33,9 @@ exist today.
 
 **Day 6: `scripts/repair_python.py` tries bounded Python pin repairs against a locally cached Linux image.**
 
+**Day 7: the CLI can detect a Linux target, analyse a local Python project, and package a verified repair.**
+
 **Not built yet:**
-- CLI repair commands. The CLI has only `--version`, `doctor` and `detect`.
 - The remaining ecosystem adapters and product runners.
 - Full repair search and scoring, including agentic and hybrid strategies.
 - The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
@@ -122,6 +123,38 @@ The live probe writes one JSON report per provider to `docs/evidence/` and exits
 Gemini quotas apply to a project and vary by model. Record the active requests per minute, input tokens per minute, and requests per day for your selected model from [Gemini rate limits](https://aistudio.google.com/docs/rate-limits).
 
 Groq quotas apply to an organization. Check the exact model limits in the Groq account console. The probe records rate-limit headers when available. Groq's request-limit header reports requests per day, and its token-limit header reports tokens per minute. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+
+## Local Python CLI
+
+```powershell
+reproproof detect --target linux/arm64 --output environment.json
+reproproof analyse --project .\project --profile environment.json --output-dir analysis --json
+reproproof repair --project .\project --profile environment.json --output-dir repair --json
+```
+
+Use a cached pinned image. The CLI resolves pins for Linux arm64, amd64, and
+ppc64le and accepts a digest-pinned `--image` override. A saved profile is
+valid for up to 24 hours. Its checksum and target are checked before a
+fresh probe. Use
+`--target` for a run without a saved profile. For the in-repo benchmarks,
+`--case benchmarks/cases/<id>/case.json` supplies the project, image,
+target and edit allowlist. Repair also runs the case's declared oracle.
+
+The output directory must be new, outside the project, with existing
+parents free of symlinks and junctions. A verified repair writes a ZIP, dependency diff, run instructions,
+JSON and HTML reports, logs, and checksums. Other terminal outcomes write
+the JSON report and logs with their checksum manifest. `--json` keeps stdout
+reserved for the JSON report and sends human-readable status to stderr.
+Wheel-only installation and rule-based search are the defaults.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Repair verified or baseline compatible |
+| 1 | A failure was observed and no repair was verified |
+| 2 | Usage or input error |
+| 3 | Environment or package unavailable |
+| 4 | Internal error |
+| 130 | Cancelled |
 
 ## Golden cases and known fixes
 

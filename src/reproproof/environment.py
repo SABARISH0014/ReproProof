@@ -101,11 +101,18 @@ def subprocess_executor(
     argv: Sequence[str], *, timeout: float, output_limit: int
 ) -> CommandResult:
     """Capture both streams with a shared byte budget and a bounded wait."""
-    return _capture_process(argv, timeout=timeout, output_limit=output_limit, tail=False)
+    return _capture_process(
+        argv, timeout=timeout, output_limit=output_limit, tail=False
+    )
 
 
 def _capture_process(
-    argv: Sequence[str], *, timeout: float, output_limit: int, tail: bool
+    argv: Sequence[str],
+    *,
+    timeout: float,
+    output_limit: int,
+    tail: bool,
+    cancelled: Event | None = None,
 ) -> CommandResult:
     if isinstance(argv, str) or not argv or timeout <= 0 or output_limit <= 0:
         raise ValueError("Expected an argument vector and positive execution limits")
@@ -159,6 +166,8 @@ def _capture_process(
             and not ended.is_set()
             and time.monotonic() < deadline
         ):
+            if cancelled is not None and cancelled.is_set():
+                raise KeyboardInterrupt
             ended.wait(min(0.02, max(0.0, deadline - time.monotonic())))
         code = process.poll()
         if read_failed.is_set():
@@ -181,7 +190,9 @@ def _capture_process(
             try:
                 process.kill()
                 process.wait(
-                    timeout=max(0.0, deadline - time.monotonic()) if tail else CLEANUP_TIMEOUT
+                    timeout=max(0.0, deadline - time.monotonic())
+                    if tail
+                    else CLEANUP_TIMEOUT
                 )
             except (OSError, subprocess.TimeoutExpired):
                 interruption = interruption or "interrupted"
@@ -494,8 +505,11 @@ def probe_target(
 
 
 def container_arguments(
-    container: str, requested_platform: str, network: Literal["none", "bridge"],
-    *, tmpfs: str = "/tmp:rw,noexec,nosuid,nodev,size=16m",
+    container: str,
+    requested_platform: str,
+    network: Literal["none", "bridge"],
+    *,
+    tmpfs: str = "/tmp:rw,noexec,nosuid,nodev,size=16m",
 ) -> tuple[str, ...]:
     return (
         "docker",
@@ -525,7 +539,9 @@ def container_arguments(
     )
 
 
-def _cleanup_before_raise(executor: CommandExecutor, container: str, error: BaseException) -> None:
+def _cleanup_before_raise(
+    executor: CommandExecutor, container: str, error: BaseException
+) -> None:
     try:
         cleanup_note = _kill_container(executor, container)
     except BaseException:  # noqa: BLE001 - Cleanup must preserve the original exception.

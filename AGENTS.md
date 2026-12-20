@@ -11,6 +11,7 @@
 - Run the full conformance kit for every new adapter against its golden baseline projects.
 - Run container probes through the injected command executor. Probe tests must run without Docker.
 - Use the injected executor and index client for repair. Repair tests never use Docker or the network.
+- The CLI and API call the shared job service and contain no repair logic.
 - Keep classifier rules generic. Keep golden case and package names out of rules and synthetic fixtures. Verbatim classifier logs named `real-*.log` may contain recorded package names.
 - Check whether tools are installed before relying on them.
 - Ensure paths and commands work on Windows.
