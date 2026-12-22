@@ -1,0 +1,126 @@
+{
+  "$defs": {
+    "DoctorCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hint"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "warn",
+            "fail"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "required": [
+        "check",
+        "status",
+        "reason"
+      ],
+      "title": "DoctorCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "else": {
+    "properties": {
+      "ready": {
+        "const": true
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "checks": {
+        "contains": {
+          "properties": {
+            "status": {
+              "const": "fail"
+            }
+          },
+          "required": [
+            "status"
+          ]
+        }
+      }
+    },
+    "required": [
+      "checks"
+    ]
+  },
+  "properties": {
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/DoctorCheck"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "package_version": {
+      "title": "Package Version",
+      "type": "string"
+    },
+    "python_version": {
+      "title": "Python Version",
+      "type": "string"
+    },
+    "ready": {
+      "title": "Ready",
+      "type": "boolean"
+    },
+    "report_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Report Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "python_version",
+    "package_version",
+    "ready",
+    "checks"
+  ],
+  "then": {
+    "properties": {
+      "ready": {
+        "const": false
+      }
+    }
+  },
+  "title": "DoctorReport",
+  "type": "object"
+}

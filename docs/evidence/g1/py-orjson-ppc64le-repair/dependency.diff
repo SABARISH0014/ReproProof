@@ -1,0 +1,5 @@
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1 +1 @@
+-orjson==3.13.0
++orjson==3.11.0

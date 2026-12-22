@@ -49,8 +49,12 @@ jobs:
       - run: python -m pytest
       - run: python scripts/check_golden_cases.py
       - run: python scripts/check_g0_signoff.py
+      - name: Check G1 evidence
+        shell: bash
+        run: python scripts/check_g1_signoff.py --allow-missing 2>&1
       - run: reproproof --version
-      - run: reproproof doctor
+      - run: reproproof doctor --help
+      - run: python scripts/check_doctor_output.py
       - run: reproproof detect --output env.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

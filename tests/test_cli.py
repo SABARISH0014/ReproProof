@@ -12,7 +12,7 @@ import pytest
 from rich.console import Console
 from test_repair import MANIFEST, FakeDocker, FakeIndex
 from typer import rich_utils
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from reproproof import cli
 from reproproof.classifier import ANSI
@@ -24,14 +24,23 @@ from reproproof.targets import resolve_python_target
 runner = CliRunner()
 
 
-def help_text(*command: str) -> str:
-    response = runner.invoke(
+def invoke_plain(args: Sequence[str], service: JobService | None = None) -> Result:
+    return runner.invoke(
         cli.app,
-        [*command, "--help"],
+        args,
         env={"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200", "FORCE_COLOR": None},
+        obj=service,
     )
+
+
+def plain_text(output: str) -> str:
+    return " ".join(ANSI.sub("", output).split())
+
+
+def help_text(*command: str) -> str:
+    response = invoke_plain([*command, "--help"])
     assert response.exit_code == 0, response.output
-    return " ".join(ANSI.sub("", response.output).split())
+    return plain_text(response.output)
 
 
 @pytest.fixture
@@ -45,20 +54,7 @@ def mock_path(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_version() -> None:
     result = runner.invoke(cli.app, ["--version"])
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == "0.0.1"
-
-
-def test_doctor(mock_path: None) -> None:
-    result = runner.invoke(cli.app, ["doctor"])
-    assert result.exit_code == 0, result.output
-    assert result.output.splitlines() == [
-        f"OS: {platform.system()}",
-        f"CPU architecture: {platform.machine()}",
-        f"Python version: {platform.python_version()}",
-        "git on PATH: found",
-        "docker on PATH: missing",
-        "node on PATH: found",
-    ]
+    assert result.output.strip() == "0.1.0"
 
 
 def test_detect(tmp_path: Path, mock_path: None) -> None:

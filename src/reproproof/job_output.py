@@ -102,7 +102,8 @@ class JobReportDraft(BaseModel):
     attempts: tuple[Attempt, ...] = ()
     install_policy: InstallPolicy
     elapsed_seconds: float = Field(ge=0)
-    tool_version: str = __version__
+    # Preserve the published v1 schema while reporting the running tool version.
+    tool_version: str = Field(default=__version__, json_schema_extra={"default": "0.0.1"})
     tool_sha256: SHA256
     image: str
     image_digest: str

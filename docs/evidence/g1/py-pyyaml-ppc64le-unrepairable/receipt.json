@@ -1,0 +1,32 @@
+{
+  "evidence_version": "1",
+  "case_id": "py-pyyaml-ppc64le-unrepairable",
+  "command": [
+    "reproproof",
+    "repair",
+    "--case",
+    "benchmarks/cases/py-pyyaml-ppc64le-unrepairable/case.json",
+    "--output-dir",
+    "<artifacts>/py-pyyaml-ppc64le-unrepairable",
+    "--json"
+  ],
+  "exit_code": 1,
+  "outcome": "not_repaired",
+  "state": "failure",
+  "elapsed_seconds": 28.780860799990478,
+  "verified": false,
+  "observed": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "python 3.12",
+    "execution": "emulated"
+  },
+  "image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "artifact_sha256": {
+    "logs.txt": "a58ede965f288ec2fdb5d6c7cf9878c3abd3b256d178b56629e0e3acb24a420b",
+    "report.json": "bb5dc5702b24f8a49e1bf04c5a6d07321c0ac675a0ba82307e6e8e46109bdfdf",
+    "SHA256SUMS": "6c601d622e32f976a29755a1e4d1c5a1550f38dd5bed2ef3c40981094ac1dc0b"
+  },
+  "original_before": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+  "original_after": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f"
+}

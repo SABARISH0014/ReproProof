@@ -37,6 +37,7 @@ from reproproof.contracts import (
     is_project_path,
 )
 from reproproof.credential_patterns import contains_credentials
+from reproproof.doctor import DoctorInputError, DoctorReport, check_doctor
 from reproproof.environment import (
     PINNED_IMAGE,
     CommandExecutor,
@@ -278,6 +279,12 @@ class JobService:
             return answer
 
         return run
+
+    def doctor(self, targets: list[str], image: str | None = None) -> DoctorReport:
+        try:
+            return check_doctor(self._command(Event(), tail=False), targets, image)
+        except DoctorInputError as error:
+            raise JobInputError(str(error)) from error
 
     def detect(
         self, target: str, output: Path, image: str | None = None
