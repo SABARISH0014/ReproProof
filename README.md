@@ -8,6 +8,9 @@ exist today.
 
 ## Status
 
+**v0.1 is complete.** The CLI provides `detect`, `analyse`, `repair`, and
+`doctor`. Python repair uses wheels only. G1 passed. [G1 sign-off](docs/gates/g1.md)
+
 **Day 0 (G0 preparation) is complete.** Details and evidence links are in
 [docs/g0-signoff.md](docs/g0-signoff.md).
 
@@ -34,6 +37,8 @@ exist today.
 **Day 6: `scripts/repair_python.py` tries bounded Python pin repairs against a locally cached Linux image.**
 
 **Day 7: the CLI can detect a Linux target, analyse a local Python project, and package a verified repair.**
+
+**Day 8: doctor checks local runner readiness, and the G1 tools record and check CLI acceptance evidence.** See [the G1 gate](docs/gates/g1.md).
 
 **Not built yet:**
 - The remaining ecosystem adapters and product runners.
@@ -90,7 +95,7 @@ python -m mypy src tests scripts fixtures
 python -m pytest
 ```
 
-CI runs these checks, plus the two offline scripts below.
+CI runs these checks and the offline evidence checks below.
 
 | Check | What it proves |
 | --- | --- |
@@ -99,6 +104,7 @@ CI runs these checks, plus the two offline scripts below.
 | `python -m pytest` | The offline test suite passes, including the contract and conformance kit tests. Sockets are disabled. |
 | `python scripts/check_golden_cases.py` | Golden case pins, isolation and coverage are consistent, without running oracles or Docker. |
 | `python scripts/check_g0_signoff.py` | The G0 sign-off page is consistent with its evidence files and contains no credentials or private identifiers. |
+| `python scripts/check_g1_signoff.py --allow-missing` | Present evidence must pass offline validation, including completeness checks. An absent evidence directory is reported as pending. |
 | `python scripts/verify_clean_clone.py` | A disposable Git clone (default: `main` from origin) bootstraps with `--locked` and passes ruff, mypy, the golden case check and pytest. It writes a JSON report. |
 
 ## Run
@@ -127,6 +133,7 @@ Groq quotas apply to an organization. Check the exact model limits in the Groq a
 ## Local Python CLI
 
 ```powershell
+reproproof doctor --target linux/arm64
 reproproof detect --target linux/arm64 --output environment.json
 reproproof analyse --project .\project --profile environment.json --output-dir analysis --json
 reproproof repair --project .\project --profile environment.json --output-dir repair --json
@@ -145,16 +152,25 @@ parents free of symlinks and junctions. A verified repair writes a ZIP, dependen
 JSON and HTML reports, logs, and checksums. Other terminal outcomes write
 the JSON report and logs with their checksum manifest. `--json` keeps stdout
 reserved for the JSON report and sends human-readable status to stderr.
-Wheel-only installation and rule-based search are the defaults.
+
+Doctor uses the cached pins for all three supported platforms by default.
+Supply repeatable `--target` options to check fewer platforms. Doctor checks
+Docker, the isolated runtime probe, and a writable temporary directory with
+at least 512 MiB free. It checks no package index and pulls no images. Use
+`doctor --json` for a machine-readable readiness report.
+With exactly one `--target`, `--image repository@sha256:DIGEST` selects a
+different cached image, including for Linux riscv64 and s390x.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Repair verified or baseline compatible |
-| 1 | A failure was observed and no repair was verified |
-| 2 | Usage or input error |
-| 3 | Environment or package unavailable |
+| 0 | Ready, successful analysis, verified repair, or compatible baseline |
+| 1 | Failed doctor check, failed baseline, or project not repaired |
+| 2 | Invalid input |
+| 3 | Execution or publication unavailable |
 | 4 | Internal error |
 | 130 | Cancelled |
+
+Wheel-only installation and rule-based search are the defaults.
 
 ## Golden cases and known fixes
 

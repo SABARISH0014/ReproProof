@@ -29,6 +29,7 @@ REFERENCE_LIMIT = 4096
 STDERR_LIMIT = 512
 REPOSITORY_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 PINNED_IMAGE = re.compile(
+    rf"(?:{REPOSITORY_COMPONENT}:[0-9]+/)?"
     rf"{REPOSITORY_COMPONENT}(?:/{REPOSITORY_COMPONENT})*@sha256:[0-9a-f]{{64}}\Z"
 )
 TARGET_CPUS = frozenset({"arm64", "amd64", "ppc64le", "riscv64", "s390x"})

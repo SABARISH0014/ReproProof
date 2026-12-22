@@ -1,0 +1,128 @@
+{
+  "report_version": "1",
+  "job_id": "c87d6c3bc44349c0a11041aa0dd945d8",
+  "state": "failure",
+  "outcome": "not_repaired",
+  "reason": "The requirements manifest is outside the edit allowlist",
+  "result": {
+    "job": {
+      "contract_version": "1",
+      "job_id": "c87d6c3bc44349c0a11041aa0dd945d8",
+      "ecosystem": "python",
+      "target": {
+        "os": "linux",
+        "cpu": "ppc64le",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+      "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+      "budget": {
+        "timeout_seconds": 600,
+        "memory_mb": 2048,
+        "max_provider_calls": 0,
+        "max_tokens": 0
+      },
+      "requested_execution": "any",
+      "allowed_edits": []
+    },
+    "execution": {
+      "job_id": "c87d6c3bc44349c0a11041aa0dd945d8",
+      "state": "failure",
+      "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+      "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+      "requested_execution": "any",
+      "execution": "emulated",
+      "environment": {
+        "requested": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "any"
+        },
+        "observed": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "execution": "emulated",
+        "provenance": [
+          {
+            "source": "docker",
+            "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.33.2-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:38:49 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+            "subject": "runtime probe",
+            "target": {
+              "os": "linux",
+              "cpu": "ppc64le",
+              "runtime": "python 3.12",
+              "abi": "cpython-312-powerpc64le-linux-gnu"
+            },
+            "verdict": "supports",
+            "sha256": "fd015aae472b4887ca49ac9a8dc58bfb6cc7722a15d69bb21aff8d1a7599ae12"
+          }
+        ]
+      },
+      "exit_code": 1,
+      "failure_class": "RepairNotCompleted",
+      "logs": "ERROR: Could not find a version that satisfies the requirement pyyaml==6.0.4 (from versions: none)\nERROR: No matching distribution found for pyyaml==6.0.4",
+      "diff": "",
+      "tests": [],
+      "artifacts": []
+    },
+    "candidate": null,
+    "validation": null,
+    "verified": false,
+    "evidence": [
+      {
+        "source": "docker",
+        "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.33.2-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:38:49 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+        "subject": "runtime probe",
+        "target": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "verdict": "supports",
+        "sha256": "fd015aae472b4887ca49ac9a8dc58bfb6cc7722a15d69bb21aff8d1a7599ae12"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "label": "baseline",
+      "state": "failure",
+      "step": "install",
+      "exit_code": 1,
+      "logs": "ERROR: Could not find a version that satisfies the requirement pyyaml==6.0.4 (from versions: none)\nERROR: No matching distribution found for pyyaml==6.0.4",
+      "classification": {
+        "category": "unknown",
+        "confidence": "low",
+        "rule_id": "evidence.no-distributions",
+        "excerpt": "ERROR: No matching distribution found for pyyaml==6.0.4",
+        "package": "pyyaml",
+        "other_candidates": [
+          "version",
+          "platform"
+        ],
+        "reason": "The resolver miss supplied no available versions"
+      },
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 24.545857
+    }
+  ],
+  "install_policy": "wheel-only",
+  "elapsed_seconds": 27.626008,
+  "tool_version": "0.0.1",
+  "tool_sha256": "a1085f911dc9b9a837d1d5a1623652ed96d2c052b679a95355d1c008e206c2a4",
+  "image": "python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+  "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+  "validation": "supplied-oracle",
+  "test_oracle_existed": true,
+  "archive_sha256": null,
+  "exclusions": {}
+}

@@ -40,16 +40,43 @@ def main(
         raise typer.Exit()
 
 
-@app.command()
-def doctor() -> None:
-    """Print details about the current environment."""
-    facts = environment_facts()
-    typer.echo(f"OS: {facts['os']}")
-    typer.echo(f"CPU architecture: {facts['architecture']}")
-    typer.echo(f"Python version: {facts['python_version']}")
-    for tool in ("git", "docker", "node"):
-        status = "found" if facts[tool] else "missing"
-        typer.echo(f"{tool} on PATH: {status}")
+@app.command(
+    epilog="Exit codes: 0 ready, 1 check failed, 2 input error, 4 internal error, 130 cancelled."
+)
+def doctor(
+    context: typer.Context,
+    target: Annotated[
+        list[str] | None,
+        typer.Option("--target", help="Pinned Linux platform, repeatable"),
+    ] = None,
+    image: Annotated[
+        str | None,
+        typer.Option("--image", help="Digest-pinned image for exactly one --target"),
+    ] = None,
+    machine: Annotated[
+        bool, typer.Option("--json", help="Write the readiness report as JSON")
+    ] = False,
+) -> None:
+    """Check readiness using cached images and the isolated runtime probe."""
+    try:
+        report = _service(context).doctor(target or [], image)
+    except JobInputError as error:
+        typer.echo(clean_text(str(error)), err=True)
+        raise typer.Exit(2) from error
+    except KeyboardInterrupt as error:
+        typer.echo("Doctor cancelled.", err=True)
+        raise typer.Exit(130) from error
+    except Exception as error:
+        raise _internal_error() from error
+    if machine:
+        typer.echo(report.model_dump_json())
+    else:
+        for check in report.checks:
+            label = f"{check.check} {check.target}" if check.target else check.check
+            hint = f" Hint: {check.hint}" if check.hint else ""
+            typer.echo(f"{check.status} {label}: {check.reason}.{hint}")
+        typer.echo("Summary: ready" if report.ready else "Summary: checks failed")
+    raise typer.Exit(0 if report.ready else 1)
 
 
 def _service(context: typer.Context) -> JobService:

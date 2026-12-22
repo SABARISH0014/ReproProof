@@ -52,6 +52,8 @@ IP_CANDIDATE = re.compile(
     r"[a-f0-9]*:[a-f0-9:.]*:[a-f0-9:.]*(?![\w:]))",
     re.IGNORECASE,
 )
+RELEASE_SUFFIX = re.compile(r"-[a-zA-Z]")
+VERSION_LABEL = re.compile(r"\bversion(?:[\"']?\s*[:=]\s*|\s+)[\"']?$", re.IGNORECASE)
 
 
 class Report(TypedDict):
@@ -61,11 +63,23 @@ class Report(TypedDict):
     errors: list[str]
 
 
-def has_ip_address(line: str) -> bool:
+def has_ip_address(line: str, *, allow_release_versions: bool = False) -> bool:
     for match in IP_CANDIDATE.finditer(line):
         try:
-            ipaddress.ip_address(match[0].rstrip("."))
+            address = ipaddress.ip_address(match[0].rstrip("."))
         except ValueError:
+            continue
+        if (
+            allow_release_versions
+            and isinstance(address, ipaddress.IPv4Address)
+            and (
+                RELEASE_SUFFIX.match(line, match.end())
+                or (
+                    VERSION_LABEL.search(line, 0, match.start())
+                    and not line[match.end() :].startswith(":")
+                )
+            )
+        ):
             continue
         return True
     return False

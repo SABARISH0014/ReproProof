@@ -629,3 +629,37 @@ failed, not-repaired, internal error, unavailable and cancelled reports require 
 embedded result to be unverified. Declared-tests and supplied-oracle
 validation require the oracle flag to be true. Install-only requires
 false, and not-run allows false or null.
+
+## Day 8 (20 Dec 2026)
+
+Doctor reports local readiness using bounded commands. It checks Docker
+availability, daemon architecture, the pinned local image and the
+existing isolated probe for each requested platform. It also checks that
+the temporary directory is writable and has at least 512 MiB free.
+Doctor creates and removes a `--rm` probe container and checks temporary
+write access. It is read-only otherwise. It uses
+`--pull=never`, never runs privileged commands, and prints a manual binfmt
+hint when an emulated target fails with an executable format error. It
+does not check the package index or publish raw Docker diagnostics.
+
+G1 requires a verified repair, an independently compatible baseline and
+an unrepairable result through the public CLI, with unchanged original
+trees. The manual runner checks artifact bytes and retains the receipt,
+report, checksum manifest, and any repair ZIP and dependency diff.
+The offline checker verifies internal consistency. Artifact hashes match,
+verdicts re-derive from the report, and the ZIP and diff match the case
+pins. It rejects ZIP comments and extra fields and scans member names.
+The checker cannot establish actual use of Docker, emulation, or the package
+index. A run of the real CLI with a fake executor can pass it. G1 is
+accepted by the live acceptance run plus review. CI checks doctor help
+and validates that UTF-8 doctor JSON agrees with the readiness exit status.
+
+The G1 scan exempts four-octet tokens immediately followed by a letter-led
+hyphen suffix, including an ambiguous token such as `10.1.2.3-prod`, and
+explicitly version-labelled tuples so public runtime versions can pass the
+privacy check.
+
+G1 passed on 22 December 2026 after the live acceptance run and review.
+The private-data scan stopped the first live attempt when it interpreted
+the observed WSL2 kernel release as an IP address. The narrow release
+suffix exemption above resolved that false positive.
