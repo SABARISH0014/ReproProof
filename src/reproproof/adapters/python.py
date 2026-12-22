@@ -114,7 +114,7 @@ def _valid_name(name: str) -> bool:
     return bool(NAME.fullmatch(name) and name[-1].isalnum())
 
 
-def _requirement(text: str, kind: Kind) -> Dependency | None:
+def parse_requirement(text: str, kind: Kind) -> Dependency | None:
     if len(text) > REQUIREMENT_LIMIT or any(
         char != "\t" and unicodedata.category(char) == "Cc" for char in text
     ):
@@ -169,7 +169,7 @@ def _without_comment(line: str) -> str:
     return line
 
 
-def _requirements(text: str) -> Iterator[tuple[RequirementSource, str | None, Kind]]:
+def requirement_rows(text: str) -> Iterator[tuple[RequirementSource, str | None, Kind]]:
     parts: list[str] = []
     length = start_offset = offset = 0
     start_line = 1
@@ -390,7 +390,7 @@ class PythonAdapter:
                 "Could not resolve the project directory"
             ) from error
         if manifest.path == "requirements.txt":
-            rows = _requirements(_read_text(path))
+            rows = requirement_rows(_read_text(path))
         else:
             rows = _pep621(_read_pyproject(path))
         dependencies: list[Dependency] = []
@@ -401,7 +401,7 @@ class PythonAdapter:
                 raise ManifestParseError(
                     "Python manifest exceeds the 4096-row graph limit"
                 )
-            dependency = _requirement(text, kind) if text is not None else None
+            dependency = parse_requirement(text, kind) if text is not None else None
             if dependency is None:
                 unsupported.append(original)
             else:
