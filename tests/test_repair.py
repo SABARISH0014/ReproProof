@@ -2,6 +2,7 @@ import hashlib
 import importlib
 import json
 import os
+import random
 import stat
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from uuid import UUID
 
 import pytest
 
+from reproproof import execution
 from reproproof.acquisition import acquire_local
 from reproproof.adapters.python import PythonAdapter
 from reproproof.classifier import FailureClassification, _unknown, classify
@@ -1546,6 +1548,58 @@ def test_wall_deadline_skips_underfunded_oracle_and_caps_cleanup(
     assert docker.installs == ["2.0"] and not docker.oracle_runs
     assert report.attempts[-1].step == ("install" if tick == total == 10 else "oracle")
     assert report.attempts[-1].interruption == "wall-clock budget"
+
+
+def test_step_timeout_does_not_round_above_240(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = 320.36879570332366
+    assert (started + 240) - started == 240.00000000000006
+    monkeypatch.setattr(execution, "monotonic", lambda: started)
+    received = []
+
+    def executor(
+        argv: Sequence[str], *, timeout: float, output_limit: int
+    ) -> CommandResult:
+        received.append(timeout)
+        return CommandResult(0)
+
+    container = ProjectContainer(executor, "synthetic", CommandResult(0))
+    assert container.run_step("test", ("python", "-V"), timeout=240).exit_code == 0
+    assert len(received) == 1 and 0 < received[0] <= 240
+
+
+def test_step_timeout_respects_limits_across_clock_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    randomizer = random.Random(3)
+    starts = [320.36879570332366]
+    starts.extend(randomizer.uniform(0, 512) for _ in range(250))
+    starts.extend(
+        10.0**power + randomizer.random() for power in range(5, 10) for _ in range(150)
+    )
+    received: list[float] = []
+
+    def executor(
+        argv: Sequence[str], *, timeout: float, output_limit: int
+    ) -> CommandResult:
+        received.append(timeout)
+        return CommandResult(0)
+
+    container = ProjectContainer(executor, "synthetic", CommandResult(0))
+    for started in starts:
+        for remaining_total, elapsed in ((600, 0), (239.9, 0.1), (600, 17.25)):
+            configured_limit = min(240, remaining_total)
+            now = started + elapsed
+            clock = iter((started, now))
+            monkeypatch.setattr(execution, "monotonic", clock.__next__)
+            assert (
+                container.run_step(
+                    "test", ("python", "-V"), timeout=configured_limit
+                ).exit_code
+                == 0
+            )
+            assert 0 < received.pop() <= configured_limit - (now - started)
 
 
 def test_run_step_with_expired_budget_returns_interruption() -> None:

@@ -431,6 +431,11 @@ Python bytecode and pytest cache writes stay out of `/work`. The container
 is killed by name at the end of the attempt and Docker removes it under
 `--rm`. Its idle process also exits when the remaining job budget elapses.
 
+Compute step and job time remaining by subtracting elapsed monotonic time
+from the configured limit and cap the result at that limit. Subtracting
+the current clock from a rounded absolute deadline could grant a step
+slightly more time than requested.
+
 The user measured 107 seconds to create a virtual environment on the bind
 mount, 49 seconds to create one inside the container, and 23 seconds for a
 bare pip install on this host with emulated ppc64le and the same flags.

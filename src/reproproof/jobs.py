@@ -46,7 +46,7 @@ from reproproof.environment import (
     _capture_process,
     probe_target,
 )
-from reproproof.execution import InstallPolicy
+from reproproof.execution import InstallPolicy, remaining_seconds
 from reproproof.job_output import (
     JobOutcome,
     JobReport,
@@ -625,7 +625,10 @@ class JobService:
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
             def package_checkpoint() -> None:
                 checkpoint()
-                if self._clock() >= started + request.total_timeout:
+                if (
+                    remaining_seconds(request.total_timeout, started, self._clock())
+                    <= 0
+                ):
                     raise PackageError(
                         "Job deadline expired before package publication"
                     )
@@ -687,7 +690,7 @@ class JobService:
                         index=self._index if self._index is not None else PyPIClient(),
                         clock=self._clock,
                         wall_seconds=request.total_timeout,
-                        deadline=started + request.total_timeout,
+                        started_at=started,
                         step_timeout=request.step_timeout,
                         install_policy=request.install_policy,
                         supplied_validation=job.oracle,
