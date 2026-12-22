@@ -431,6 +431,11 @@ Python bytecode and pytest cache writes stay out of `/work`. The container
 is killed by name at the end of the attempt and Docker removes it under
 `--rm`. Its idle process also exits when the remaining job budget elapses.
 
+Compute step and job time remaining by subtracting elapsed monotonic time
+from the configured limit and cap the result at that limit. Subtracting
+the current clock from a rounded absolute deadline could grant a step
+slightly more time than requested.
+
 The user measured 107 seconds to create a virtual environment on the bind
 mount, 49 seconds to create one inside the container, and 23 seconds for a
 bare pip install on this host with emulated ppc64le and the same flags.
@@ -663,3 +668,38 @@ G1 passed on 22 December 2026 after the live acceptance run and review.
 The private-data scan stopped the first live attempt when it interpreted
 the observed WSL2 kernel release as an IP address. The narrow release
 suffix exemption above resolved that false positive.
+
+## Day 9 search components (22 Dec 2026)
+
+The rule-based search components are offline and independent of the active
+repair path. The v1 contracts and schemas stay frozen. Scoring, execution
+wiring, registry retrieval, and the search loop remain for later work.
+
+- `search_state` represents net constraint edits relative to one baseline.
+  The key uses normalized package names and destination constraints. The v1
+  bridge supports unambiguous plain lines in requirements.txt and verifies the
+  baseline checksum when decoding its candidates. The `source_rule` ID must
+  match `[a-z][a-z0-9._-]{0,63}`. Destinations containing whitespace are
+  rejected, so callers must pre-normalise them to forms such as `>=1,<2`.
+  The bridge rejects continuation characters, checks parsed rows, and
+  round-trips every encoded candidate before returning it.
+- `search_control` bounds visited states, the priority queue, and generation
+  and execution attempts. A full queue raises without dropping anything.
+  Popping an empty queue raises `EmptyQueue`, a subclass of `IndexError`.
+  Score ties use the canonical key. Termination depends on the caller
+  charging `generate` once per attempt before requesting a candidate,
+  including candidates later rejected as duplicates. The depth limit is
+  inclusive. The meter expects a monotonic clock and permanently exhausts
+  the time budget on a backwards or non-finite reading.
+- `search_constraints` reuses the Python adapter and intersects direct and
+  transitive constraints with packaging. The allowlist controls direct
+  manifest edits. The adapter helpers were renamed to the public names
+  `parse_requirement` and `requirement_rows`. Conditional rows are retained as unsupported until the
+  caller can evaluate target markers. Packaging is a runtime dependency
+  using the version already pinned in CI.
+- `search_trace` stores typed events with a fixed record limit, rejects
+  details above 8,192 characters, and redacts accepted details before truncation.
+  The shared credential scanner checks a URL scheme once per character run.
+  The previous scan could stall on v0.1 logs and report fields even within
+  their existing limits. Those limits continue to bound processing and the
+  new scan preserves redaction output.

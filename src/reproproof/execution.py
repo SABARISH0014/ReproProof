@@ -177,7 +177,7 @@ class ProjectContainer:
             command = (*command[:4], "--user", *binary, *command[4:])
         elif step == "oracle":
             command = oracle_argv("python", command)
-        deadline = monotonic() + timeout
+        started = monotonic()
         if step == "build":
             disconnected = _invoke(
                 self.executor,
@@ -189,17 +189,22 @@ class ProjectContainer:
         result = _invoke(
             self.executor,
             ("docker", "exec", self.name, *command),
-            deadline - monotonic(),
+            remaining_seconds(timeout, started, monotonic()),
         )
         if step == "build" and result.exit_code == 0:
             connected = _invoke(
                 self.executor,
                 ("docker", "network", "connect", "bridge", self.name),
-                deadline - monotonic(),
+                remaining_seconds(timeout, started, monotonic()),
             )
             if connected.exit_code != 0:
                 return _unavailable(connected)
         return result
+
+
+def remaining_seconds(limit: float, started: float, now: float) -> float:
+    """Subtract elapsed time without rounding an absolute deadline."""
+    return min(limit, limit - (now - started))
 
 
 def oracle_argv(python: str, command: Sequence[str]) -> tuple[str, ...]:

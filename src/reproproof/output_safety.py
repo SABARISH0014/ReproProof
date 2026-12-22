@@ -15,9 +15,13 @@ ASSIGNMENT = re.compile(
     r"""(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s,;}]+)""",
     re.IGNORECASE,
 )
+URL_CREDENTIALS = re.compile(
+    r"(?<![a-z0-9+.-])(?P<prefix>[0-9+.-]*+)[a-z][a-z0-9+.-]*+://[^@\s/]++@",
+    re.IGNORECASE,
+)
 SECRETS = (
     PEM,
-    re.compile(r"[a-z][a-z0-9+.-]*://[^@\s/]+@", re.IGNORECASE),
+    URL_CREDENTIALS,
     ASSIGNMENT,
     re.compile(
         r"\bauthorization[\"']?\s*:\s*[\"']?(?:basic|bearer)\s+[^\s\"',;}]+",
@@ -40,7 +44,11 @@ def sensitive_path(path: str) -> bool:
 
 def redact_credentials(text: str) -> str:
     for pattern in (*SECRETS, *SIGNATURES):
-        text = pattern.sub("[redacted]", text)
+        # Try a scheme once per character run, preserving any leading nonletters.
+        replacement = (
+            r"\g<prefix>[redacted]" if pattern is URL_CREDENTIALS else "[redacted]"
+        )
+        text = pattern.sub(replacement, text)
     return text
 
 

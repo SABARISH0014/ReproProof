@@ -50,6 +50,7 @@ from reproproof.execution import (
     ProjectContainer,
     Step,
     project_container,
+    remaining_seconds,
     step_subprocess_executor,
 )
 from reproproof.interfaces import Argv, CommandPlan
@@ -424,6 +425,7 @@ def repair_project(
     expected_profile: EnvironmentProfile | None = None,
     on_attempt: Callable[[Attempt], None] | None = None,
     deadline: float | None = None,
+    started_at: float | None = None,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation."""
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
@@ -435,7 +437,7 @@ def repair_project(
     budget = JobBudget(
         timeout_seconds=wall_seconds, memory_mb=2048, max_provider_calls=0, max_tokens=0
     )
-    end = deadline if deadline is not None else clock() + wall_seconds
+    started = clock() if started_at is None else started_at
     adapter = PythonAdapter()
     attempts: list[Attempt] = []
     profile: EnvironmentProfile | None = None
@@ -444,7 +446,9 @@ def repair_project(
     )
 
     def remaining() -> float:
-        return end - clock()
+        now = clock()
+        available = remaining_seconds(wall_seconds, started, now)
+        return min(available, deadline - now) if deadline is not None else available
 
     def bounded(command_executor: CommandExecutor) -> CommandExecutor:
         def execute(
