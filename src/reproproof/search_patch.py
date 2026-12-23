@@ -15,6 +15,16 @@ class PatchLineEndingError(ValueError):
     """The manifest cannot be represented by the supported patch format."""
 
 
+class PatchAllowlistError(ValueError):
+    """The supplied patch allowlist is malformed."""
+
+
+def is_edit_allowlist(value: object) -> bool:
+    return isinstance(value, (tuple, frozenset, list)) and all(
+        isinstance(path, str) for path in value
+    )
+
+
 @dataclass(frozen=True)
 class RecordedPatch:
     updated_text: str
@@ -28,6 +38,8 @@ def record_patch(
     allowed_edits: Collection[str],
     destination: str = DESTINATION,
 ) -> RecordedPatch:
+    if not is_edit_allowlist(allowed_edits):
+        raise PatchAllowlistError("Expected an allowlist of file paths")
     if destination != DESTINATION or destination not in allowed_edits:
         raise ValueError("Patch destination is not allowed")
     if len(root_text) > READ_LIMIT or len(root_text.encode("utf-8")) > READ_LIMIT:

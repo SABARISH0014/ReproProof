@@ -738,3 +738,27 @@ Sets, frozensets, and dictionary views are refused. Callers supply ordered
 proposals so first-seen provenance is deterministic.
 Pre-execution rejections use the append-only trace with a separate
 depth-limit reason. These records have no execution or scoring policy.
+
+## Day 11 dependency attribution (23 Dec 2026)
+
+The offline graph uses the Python adapter's requirements rows and the
+search bridge's plain-line edit check. The caller supplies exact metadata
+version keys. A missing selection or metadata entry leaves dependencies
+unknown, while an explicit empty list establishes a leaf. Ambiguous
+canonical metadata keys are refused. Duplicate manifest declarations are
+visible but cannot be edited by the single-row bridge.
+Ancestry includes all reachable direct declarations when the graph is
+complete. If any node has unknown dependencies, attribution and constraint
+queries report \`complete=False\`, even if they found results over known
+edges. Attribution filters those results to rows the search bridge can edit.
+The graph and patch recorder accept allowlists as tuples, frozensets, or
+lists of strings and require an exact path match. Package names share a
+length limit after canonicalisation, including metadata keys and queries.
+The requirement size limit caps the raw input before normalisation.
+
+Traversal is iterative and depth is measured by the shortest distance from
+any direct declaration. Duplicate metadata declarations count toward the
+input edge limit and identical edges appear once. Markers and extras are
+inert. Constraint checks cover known specifiers only, including those with
+markers, and only opt into prereleases when requested. Attribution trace
+records contain only status, row count, and the completeness flag.
