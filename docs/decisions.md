@@ -762,3 +762,70 @@ input edge limit and identical edges appear once. Markers and extras are
 inert. Constraint checks cover known specifiers only, including those with
 markers, and only opt into prereleases when requested. Attribution trace
 records contain only status, row count, and the completeness flag.
+
+## Day 12 failure evidence and repair targets (23 Dec 2026)
+
+The Python evidence layer keeps the Day 5 classifier and Day 6 consumer
+unchanged. It reads the same bounded log tail, drops clipped diagnostic
+lines, and rejects credential-bearing requirements before canonicalisation.
+Named resolver and conflict diagnostics are exact. A matching Collecting
+line corroborated by the existing metadata rule is inferred. An ignored
+Python version summary or bare ResolutionImpossible supplies no package.
+
+Wheel build, subprocess, metadata and build-requirement failures are build
+sub-reasons. When pip names a package, a release with a compatible wheel
+may avoid a source build. Unsupported wheel and platform-tag messages
+belong to platform. A named artifact can support investigating another
+release, while a bare tag or wheel complaint gives no target. These signals
+are interpreted the same way under wheel-only and allow-source installs.
+Missing compilers, headers, libraries and build tools are informative only.
+A failed compiler command alone does not establish a dependency pin error.
+Neither kind yields a manifest edit target.
+
+Attribution returns eligible rows only when graph metadata is complete,
+all named packages are known, and the requirements file is allowlisted.
+A confirmed system tooling issue yields not_editable. Unknown package
+evidence and incomplete metadata have separate statuses. Trace events
+record the status, row count, precision and completeness without copying
+names, specifiers or manifest text.
+
+The evidence layer can intentionally refine the category for offline
+attribution. For example, pip 23's named “Could not build wheels” diagnostic
+is `unknown/evidence.insufficient` in the legacy classifier and `build`
+with exact package precision in the evidence layer. The legacy classifier
+continues to drive v0.1 repair and reports. The evidence layer drives the
+v0.2 target query. A named wheel-build diagnostic with no recognized system
+tooling signal can supply an exact package target when graph and allowlist
+checks pass. It does not establish that a version change will fix the build.
+Recognized system diagnostics in the build output, including structural
+compiler or tool errors in the terminal block, block manifest targets.
+A completed legacy build separates its earlier diagnostics from later failures.
+
+The first review's mutation checks covered canonical names, absent-name
+guessing, incomplete metadata, the system-failure gate, wheel sub-reasons,
+clipped lines, redaction, target ordering, inferred precision, and requested
+specifiers. The follow-up checks covered partially parsed conflicts (F7),
+the inferred package agreement check (F8), system diagnostics before the
+terminal block (F9), legacy recovery (F10), and terminal-only resolver
+evidence (F12).
+
+System-tooling detection covers MSVC compiler and linker diagnostics,
+macOS linker and developer-tool errors, executable lookup failures from
+shells and Python, and discovery diagnostics from configure, Meson, CMake,
+pkg-config and pkgconf. The same checks apply to both the build output and
+the terminal block after the last successful legacy build. Resolver
+diagnostics retain their precedence.
+
+Ambiguous file-lookup messages count as tooling when the basename is a
+known build tool, matches a config-script name, ends in `.exe`, or is
+extensionless in a `bin` directory. Shell-style lookup messages can also
+name a bare extensionless command. A Python file lookup for ordinary
+package data falls through to wheel attribution. MSVC diagnostics accept
+source locations with a drive letter, relative paths, and UNC paths.
+
+Coverage is best-effort. Unrecognized build output falls through to an
+exactly named wheel target when the graph and allowlist checks pass. A
+plain Python import exception in a build script falls through because it
+does not establish that a system tool is missing. Every candidate still
+has to pass the oracle. A wrong target can cost an attempt, and oracle
+failure prevents a false repair.
