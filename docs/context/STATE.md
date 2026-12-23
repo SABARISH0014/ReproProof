@@ -13,7 +13,7 @@ Updated at the end of every task. If this file disagrees with the code or git ta
 - ChatGPT (planner): writes the task spec for each day (scope, boundaries, what to report), triages review findings, explains design. It cannot see the repo or run anything.
 - Claude Code (desktop app, Code tab): implements, debugs, runs all checks, runs an independent read-only review in a fresh session/subagent, and pushes the branch ONLY when the reviewer says exactly "Ready to commit", full pytest is green and the key-shape grep is clean. Never merges. Max 3 fix rounds then stops.
 - The user: runs the live/privileged steps (Docker binfmt, live verify), opens/merges PRs after all three CI jobs (ubuntu, windows, macos) are green, tags and deletes the branch.
-- Repo rule files: AGENTS.md (project rules) and CLAUDE.md (workflow, hard stops, steps) imported by Claude Code; .claude/settings.json deny rules; .claude/agents/reviewer.md read-only reviewer.
+- Repo rule files: AGENTS.md (project rules) and CLAUDE.md (workflow, hard stops, steps) imported by Claude Code; .claude/settings.json deny rules (do not add more reader patterns; if one blocks a needed command, tell the user which command); .claude/agents/reviewer.md read-only reviewer.
 
 ## 3. Status
 Completed and tagged on main: g0-final, p26-d2 .. p32-d8 complete, v0.1.0 (G1 passed 22 Dec 2026; evidence under docs/evidence/g1/), p33-d9-complete (search core), p34-g2-cases-complete (two native arm64 Python repair cases, 16 golden cases), p35-d10-complete (search nodes/results/patch/merge), p36-d11-complete (dependency graph), p37-d12 (failure evidence + graph-linked repair targets) merged 23 Dec 2026 (tags p36-d11-complete and p37-d12-complete checked on 23 Dec 2026: both exist).

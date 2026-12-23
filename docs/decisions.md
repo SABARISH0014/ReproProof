@@ -829,3 +829,17 @@ plain Python import exception in a build script falls through because it
 does not establish that a system tool is missing. Every candidate still
 has to pass the oracle. A wrong target can cost an attempt, and oracle
 failure prevents a false repair.
+
+## Agent deny rules and workflow order (23 Dec 2026)
+
+`.claude/settings.json` also denies the common PowerShell and Bash file
+readers for `.env` and the golden folder. No further reader patterns will
+be added. The rules match command text and are not a security boundary,
+and each one also blocks harmless commands that mention the same text. If
+a rule blocks a command a task needs, report the command and the user
+decides whether to relax that rule. The protections relied on are keeping
+the keys outside the repository (planned for the Day 19 spec), keeping the
+golden folder outside the repository, and the user alone merging to `main`.
+
+The `STATE.md` update in the `CLAUDE.md` task steps now comes before the
+commit step, so the update is part of the same commit.
