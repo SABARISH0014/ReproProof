@@ -20,7 +20,7 @@ exist today.
 | S2 | passed | Python on native arm64 and five emulated Linux CPUs |
 | S3 | passed | Checksum-verified dispatch fixture on Linux, Windows and macOS runners |
 | S4 | passed | Toolchain fixtures in 12 of 12 cells; Rust amd64 verified on a native runner |
-| S5 | passed | Independent verification of all 14 golden cases |
+| S5 | passed | Independent verification of all 16 golden cases, including two native arm64 Python repairs. |
 | S6 | passed | Laptop hosting through a quick tunnel, including an authenticated test |
 | S7 | partly | Timings and a projection exist. Limits: no matched native/emulated pair, and the AI latency comes from synthetic tool loops |
 | S8 | passed | Clean-clone scaffold check |
@@ -52,7 +52,7 @@ exist today.
 | Path | Contents |
 | --- | --- |
 | [src/reproproof/](src/reproproof/) | CLI (`cli.py`), golden case metadata (`cases.py`), v1 contracts (`contracts.py`), adapter and runner interfaces (`interfaces.py`), conformance kit (`conformance.py`), shared credential patterns (`credential_patterns.py`) |
-| [benchmarks/cases/](benchmarks/cases/) | 14 golden cases across six ecosystems (Python, npm, Cargo, Go, Maven, C++ with Conan) and two CPU architectures (linux/arm64, linux/ppc64le). See [benchmarks/README.md](benchmarks/README.md). |
+| [benchmarks/cases/](benchmarks/cases/) | 16 golden cases across six ecosystems (Python, npm, Cargo, Go, Maven, C++ with Conan) and two CPU architectures (linux/arm64, linux/ppc64le). See [benchmarks/README.md](benchmarks/README.md). |
 | [scripts/](scripts/) | Bootstrap, offline checks, the case verifier, gap finders and Day 0 probes |
 | [docs/evidence/](docs/evidence/) | Day 0 evidence files |
 | [docs/contracts/](docs/contracts/) | v1 JSON Schemas, valid and invalid examples, and `transitions.json` |

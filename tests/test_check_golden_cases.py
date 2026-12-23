@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -224,9 +225,36 @@ def test_missing_coverage(
     assert not report["passed"] and message in report["errors"]
 
 
+def test_reports_relabelled_arm64_repair(tmp_path: Path) -> None:
+    case_id = "py-psutil-arm64-repair"
+    folder = tmp_path / case_id
+    shutil.copytree(gate.ROOT / "benchmarks/cases" / case_id, folder)
+    path = folder / "case.json"
+    metadata = json.loads(path.read_bytes())
+    assert metadata["target"]["cpu"] == "arm64"
+    metadata["target"]["label"] = "linux/ppc64le"
+    write_json(path, metadata)
+
+    errors: list[str] = []
+    gate.check_case(folder, set(), errors)
+    assert errors == [
+        f"{case_id}: pinned image does not resolve (target label does not match OS/CPU)"
+    ]
+
+
 def test_real_repository_passes_gate(capsys: pytest.CaptureFixture[str]) -> None:
     status = gate.main([])
     output = capsys.readouterr()
     assert status == 0, output.err
     report = json.loads(output.out)
     assert report["passed"] and report["errors"] == []
+    assert report["cases_checked"] == 16
+    python_repairs = {
+        (row["platform"], row["execution"]): row["cases"]
+        for row in report["coverage"]
+        if row["ecosystem"] == "py" and row["outcome_class"] == "repair"
+    }
+    assert python_repairs == {
+        ("linux/arm64", "native"): 2,
+        ("linux/ppc64le", "emulated"): 1,
+    }

@@ -1,5 +1,11 @@
 # Golden cases
 
+The inventory has 16 cases, including five Python cases. The two native
+`linux/arm64` repair cases are `py-psutil-arm64-repair` and
+`py-ormsgpack-arm64-repair`. They use the committed Python arm64 image pin.
+The [arm64 wheel evidence](../docs/evidence/s5_gaps_arm64_python.json) records
+the index scan and binary-only pip dry runs. Both cases passed live native arm64 verification with two baseline failures, two successful fix runs, and a failing negative control.
+
 Each case has a `benchmarks/cases/<case_id>/case.json`, a `project/` directory containing the original source, and the independent oracle files next to `case.json`. Keep positive and negative patches in a private directory outside the repository and inaccessible to agents and discovery code. Pass the directory to the independent verifier with `--fixes-dir` or `REPROPROOF_GOLDEN_FIXES`. The repository stores only `benchmarks/fixes-manifest.json`, an object keyed by case ID whose values map patch filenames to lowercase SHA-256 hashes. The positive patch is named `<case_id>.patch`. Both patch files are checked before Docker is invoked.
 
 ## Case metadata

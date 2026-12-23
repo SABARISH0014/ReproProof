@@ -119,6 +119,7 @@ class Report(TypedDict):
 
 
 def case_specs(root: Path) -> dict[Path, CaseSpec]:
+    """Select the Python linux/ppc64le cases covered by G1."""
     result: dict[Path, CaseSpec] = {}
     for path in sorted((root / "benchmarks/cases").glob("py-*/case.json")):
         if is_link(path.parent.lstat()):
@@ -126,7 +127,10 @@ def case_specs(root: Path) -> dict[Path, CaseSpec]:
         spec = CaseSpec.model_validate_json(read_regular_file(path, RECEIPT_LIMIT))
         if spec.id != path.parent.name or spec.ecosystem != "python":
             raise GateError("Invalid Python case metadata")
-        result[path] = spec
+        if spec.target.label != f"{spec.target.os}/{spec.target.cpu}":
+            raise GateError(f"{spec.id}: target label does not match OS/CPU")
+        if spec.target.cpu == "ppc64le":
+            result[path] = spec
     if (
         len(result) != len(EXPECTED)
         or {spec.outcome_class for spec in result.values()} != EXPECTED.keys()

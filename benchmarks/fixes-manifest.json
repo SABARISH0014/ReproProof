@@ -22,5 +22,13 @@
   "conan-ut-arm64-repair": {
     "conan-ut-arm64-repair.patch": "cdbcc803a30990b7e97a8ef10b9aec726cc9d11cf1feedd32b2fc632747094d9",
     "conan-ut-arm64-repair-negative.patch": "6cccf146131ffddec06d784edf093c7fffa8ec5195580574cee0446925324197"
+  },
+  "py-psutil-arm64-repair": {
+    "py-psutil-arm64-repair.patch": "7eee01b5b757c8d4d89eeba6d04dcc0ce6d365dfe7111037fa020da14fa3d35b",
+    "py-psutil-arm64-repair-negative.patch": "ec295cdcc5cbba530ac06acd4a534f1825da9cf1fbf0ba5e43e57240d6040364"
+  },
+  "py-ormsgpack-arm64-repair": {
+    "py-ormsgpack-arm64-repair.patch": "2b9e77bdf0b14dd2b0b68ad3c11af8af76a251f997ed87a2c5833a95bbf997e1",
+    "py-ormsgpack-arm64-repair-negative.patch": "3697f9519a9264c965358109346a671a5e65cd4d977f0c7ac09ce42126dcb4b8"
   }
 }

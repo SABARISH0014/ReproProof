@@ -73,9 +73,12 @@ def check_case(folder: Path, blocked: set[Path], errors: list[str]) -> CaseSpec 
             if source_hash != spec.pins.source_tree_sha256:
                 errors.append(f"{folder.name}: project source-tree hash mismatch")
     try:
+        if spec.target.label != f"{spec.target.os}/{spec.target.cpu}":
+            raise ValueError("target label does not match OS/CPU")
         pinned_image(spec)
-    except ValueError:
-        errors.append(f"{folder.name}: pinned image does not resolve")
+    except ValueError as error:
+        detail = f" ({error})" if str(error) else ""
+        errors.append(f"{folder.name}: pinned image does not resolve{detail}")
     for name in spec.oracle.files:
         oracle = folder / name
         try:

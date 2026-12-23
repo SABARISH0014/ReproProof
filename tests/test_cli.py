@@ -159,7 +159,10 @@ def test_target_default_pins_match_s4_and_s5_evidence() -> None:
         json.loads(item.read_bytes())["runner_image"].split("@")[1]
         for item in evidence.glob("s5b_verify_*.json")
     }
-    assert resolve_python_target("linux/ppc64le")[1].split("@")[1] in recorded
+    assert recorded == {
+        resolve_python_target(f"linux/{cpu}")[1].split("@")[1]
+        for cpu in ("ppc64le", "arm64")
+    }
 
 
 def test_cli_detect_then_repair_with_profile_and_json_only(project: Path) -> None:

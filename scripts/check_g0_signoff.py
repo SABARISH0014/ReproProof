@@ -8,7 +8,13 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import TypedDict
 
+from reproproof.cases import CaseSpec
 from reproproof.credential_patterns import CREDENTIAL_PATTERNS
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.verify_case import pinned_image
 
 ROOT = Path(__file__).resolve().parents[1]
 SIGNOFF = "docs/g0-signoff.md"
@@ -18,6 +24,8 @@ VERIFIED_CASES = (
     "s5b_verify_py-orjson-ppc64le-repair",
     "s5b_verify_py-orjson-ppc64le-compatible",
     "s5b_verify_py-pyyaml-ppc64le-unrepairable",
+    "s5b_verify_py-ormsgpack-arm64-repair",
+    "s5b_verify_py-psutil-arm64-repair",
     "s7_verify_npm-esbuild-ppc64le-repair",
     "s7_verify_npm-esbuild-ppc64le-compatible",
     "s7_verify_npm-lightningcss-ppc64le-unrepairable",
@@ -37,6 +45,7 @@ REQUIRED_EVIDENCE = (
     "evidence/s4_rust_amd64_native.json",
     "evidence/s4_rust_amd64_qemu.txt",
     "evidence/s4_rust_arm64.json",
+    "evidence/s5_gaps_arm64_python.json",
     *(f"evidence/{name}.json" for name in VERIFIED_CASES),
 )
 EVIDENCE = re.compile(r"(?<![\w/])(?:docs/)?(evidence/[^\s<>\x60)\]|,;]+)")
@@ -97,6 +106,49 @@ def evidence_file(root: Path, reference: str) -> bool:
         return False
 
 
+def check_verification(root: Path, name: str) -> None:
+    case_id = name.split("_verify_", 1)[1]
+    metadata = root / "benchmarks/cases" / case_id / "case.json"
+    spec = CaseSpec.model_validate_json(metadata.read_bytes())
+    record = json.loads(
+        (root / "docs/evidence" / f"{name}.json").read_text(encoding="utf-8-sig")
+    )
+    if not isinstance(record, dict) or (
+        record.get("case_id") != case_id
+        or spec.id != case_id
+        or record.get("outcome_class") != spec.outcome_class
+        or record.get("result") != "passed"
+    ):
+        raise ValueError("case ID, outcome class, or result does not match")
+    if record.get("target") != spec.target.model_dump(mode="json"):
+        raise ValueError("target does not match case metadata")
+    if record.get("runner_image") != pinned_image(spec):
+        raise ValueError("runner image does not match the case pin")
+
+    success = (spec.oracle.expected_exit_status, None)
+    failure = (1, spec.expected_failure_class)
+    baseline = success if spec.outcome_class == "compatible" else failure
+    expected = [("baseline-1", baseline), ("baseline-2", baseline)]
+    if spec.outcome_class == "repair":
+        expected.extend([("fix-1", success), ("fix-2", success), ("negative", failure)])
+    runs = record.get("runs")
+    if not isinstance(runs, list) or len(runs) != len(expected):
+        raise ValueError("run count does not match the verification plan")
+    for run, (label, (exit_code, failure_class)) in zip(runs, expected, strict=True):
+        if (
+            not isinstance(run, dict)
+            or run.get("label") != label
+            or type(run.get("exit_code")) is not int
+            or run["exit_code"] != exit_code
+            or "failure_class" not in run
+            or run["failure_class"] != failure_class
+            or run.get("cleanup_confirmed") is not True
+        ):
+            raise ValueError(
+                f"{label} has an invalid label, exit code, failure class, or cleanup status"
+            )
+
+
 def check_repository(root: Path) -> Report:
     errors: list[str] = []
     statuses: dict[str, str] = {}
@@ -139,6 +191,17 @@ def check_repository(root: Path) -> Report:
             errors.append(
                 f"Line {number}: evidence path is missing or outside docs/evidence"
             )
+    for name in VERIFIED_CASES:
+        reference = f"evidence/{name}.json"
+        if reference in paths and evidence_file(root, reference):
+            try:
+                check_verification(root, name)
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                errors.append(
+                    f"{name}: verification record or case metadata is unreadable"
+                )
+            except ValueError as error:
+                errors.append(f"{name}: {error}")
     return {
         "passed": not errors,
         "statuses": statuses,

@@ -703,3 +703,12 @@ wiring, registry retrieval, and the search loop remain for later work.
   The previous scan could stall on v0.1 logs and report fields even within
   their existing limits. Those limits continue to bound processing and the
   new scan preserves redaction output.
+
+## Native arm64 Python cases (23 Dec 2026)
+
+The golden inventory expands from 14 to 16 cases with two binary-only
+Python repairs pinned to the existing arm64 image. The index scan and
+pip dry runs support the wheel-gap selection. On 23 December 2026, both
+cases passed native arm64 verification. Their two baselines and negative
+control failed with NoMatchingDistribution, and both fix runs passed.
+G1 still selects its original three ppc64le cases.
