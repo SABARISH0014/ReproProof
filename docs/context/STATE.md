@@ -45,7 +45,7 @@ Rough calendar if one plan day per calendar day: Day 13 ~ 27 Dec; G2 ~ 1 Jan; G4
 
 ## 6. How each task was run (keep doing this)
 1. Planner writes a task spec: branch name, scope, hard boundaries (what NOT to build), required tests (including N deliberate mutations that must be caught), verification commands, "do not commit".
-2. Implementer builds, runs ruff, mypy, check_golden_cases, check_g0_signoff, check_g1_signoff --allow-missing, focused tests (plain and FORCE_COLOR=1), full pytest, git diff --check, git ls-files --eol, key-shape grep, and mutations.
+2. Implementer builds, runs ruff, `python -m mypy src tests scripts fixtures` (from the `.venv`), check_golden_cases, check_g0_signoff, check_g1_signoff --allow-missing, focused tests (plain and FORCE_COLOR=1), full pytest, git diff --check, git ls-files --eol, key-shape grep, and mutations.
 3. Independent read-only review in a fresh session: MUST FIX / SHOULD FIX / NOTES, each with file, line and concrete failing input; says exactly "Ready to commit" if clean. Reviewer reads diffs of modified existing files first, probes hostile inputs, re-runs mutations, checks checkers were not loosened.
 4. Planner triages: accept real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style and uncovered-shape chasing; write ONE fix prompt; narrow re-verify. Cap at 3 rounds.
 5. Push only when clean; user opens the PR, waits for 3 green CI jobs, merges, tags (e.g. p38-d13-complete), deletes branch.

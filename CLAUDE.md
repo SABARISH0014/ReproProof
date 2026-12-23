@@ -21,13 +21,13 @@ STATE.md is imported above. PLAN.md (docs/context/PLAN.md) is NOT imported: befo
 ## Task steps
 1. `git switch main`, `git pull`, create the branch named in the task.
 2. Implement code and tests; record decisions in `docs/decisions.md`.
-3. Run: `ruff check .`, `mypy`, `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing`, focused tests in plain and `FORCE_COLOR=1` modes, then the full pytest (laptop on AC power; if Conan/Go/Maven time out, rerun them alone, then rerun the full suite). Also `git diff --check`, `git ls-files --eol` on modified files (no wholesale line-ending rewrite), and the key-shape grep:
+3. Run: `ruff check .`, `python -m mypy src tests scripts fixtures` (from the `.venv`), `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing`, focused tests in plain and `FORCE_COLOR=1` modes, then the full pytest (laptop on AC power; if Conan/Go/Maven time out, rerun them alone, then rerun the full suite). Also `git diff --check`, `git ls-files --eol` on modified files (no wholesale line-ending rewrite), and the key-shape grep:
    `git grep -n -E "AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}"` (it must print nothing new).
 4. Run at least 8 deliberate temporary mutations, show each is caught by a test, then restore.
 5. Debug failures yourself. Never weaken a test to make it pass.
-6. Review: do not review in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
-7. Triage the findings: fix real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style points and uncovered message shapes, and say why. Narrow re-verify after fixes. Maximum 3 rounds, then stop and ask.
-8. Update docs/context/STATE.md (status, new modules and what they do, new tag, anything later tasks need to know, cleanup items) and include it in the commit.
+6. Update docs/context/STATE.md (status, new modules and what they do, new tag, anything later tasks need to know, cleanup items) and include it in the commit.
+7. Review: do not review in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
+8. Triage the findings: fix real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style points and uncovered message shapes, and say why. Narrow re-verify after fixes. Maximum 3 rounds, then stop and ask.
 9. Only after "Ready to commit" and a green full pytest: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
 10. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
 11. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:

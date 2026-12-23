@@ -841,5 +841,5 @@ decides whether to relax that rule. The protections relied on are keeping
 the keys outside the repository (planned for the Day 19 spec), keeping the
 golden folder outside the repository, and the user alone merging to `main`.
 
-The `STATE.md` update in the `CLAUDE.md` task steps now comes before the
-commit step, so the update is part of the same commit.
+The `STATE.md` update in the task steps now comes before the independent
+review, so the reviewer sees it and it is part of the same commit.
