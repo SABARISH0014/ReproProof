@@ -1,0 +1,39 @@
+{
+  "id": "py-psutil-arm64-repair",
+  "ecosystem": "python",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "3.12.16",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "psutil 5.9.7 has no compatible CPython 3.12 wheel on linux/arm64 under the binary-only install policy.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8",
+    "oracle_sha256": {
+      "oracle.py": "f669e02f5fd1b02a7e75e7749f72d79fa2fd78c9af364e690c3964bf98aca61b"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Wheel evidence: docs/evidence/s5_gaps_arm64_python.json. Native arm64 verification passed on 2026-12-23: docs/evidence/s5b_verify_py-psutil-arm64-repair.json. Both baselines and the negative control failed with NoMatchingDistribution; both fix runs passed.",
+  "negative_patch": "py-psutil-arm64-repair-negative.patch"
+}

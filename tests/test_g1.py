@@ -12,7 +12,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from test_cli import invoke_plain, plain_text
-from test_repair import FAILED, MANIFEST, NO_VERSIONS, FakeDocker, FakeIndex
+from test_repair import (
+    FAILED,
+    MANIFEST,
+    NO_VERSIONS,
+    OBSERVATION,
+    FakeDocker,
+    FakeIndex,
+)
 
 from reproproof.environment import CommandResult
 from reproproof.job_output import ARCHIVE, JobReport
@@ -34,6 +41,25 @@ def digest_tree(project: Path) -> str:
     return tree_hash(snapshot(project), [])
 
 
+def test_retained_g1_evidence_still_covers_three_cases() -> None:
+    report = check_g1_signoff.check_repository(
+        check_g1_signoff.ROOT, check_g1_signoff.EVIDENCE
+    )
+    assert report["passed"], report["errors"]
+    assert report["cases_checked"] == 3
+
+
+def test_g1_reports_ppc64le_case_with_an_arm64_label(repository: Path) -> None:
+    case = repository / "benchmarks/cases/py-synthetic-repair/case.json"
+    data = json.loads(case.read_bytes())
+    data["target"]["label"] = "linux/arm64"
+    case.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(
+        GateError, match="py-synthetic-repair: target label does not match OS/CPU"
+    ):
+        check_g1_signoff.case_specs(repository)
+
+
 @pytest.fixture
 def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return make_repository(tmp_path / "checkout", monkeypatch)
@@ -47,7 +73,7 @@ def make_repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     case_root = root / "benchmarks/cases"
     monkeypatch.setattr("reproproof.jobs.CASE_ROOT", case_root)
-    target = "linux/arm64"
+    target = "linux/ppc64le"
     image = resolve_python_target(target)[1].partition("@")[2]
     for outcome in EXPECTED:
         case = case_root / f"py-synthetic-{outcome}"
@@ -63,7 +89,7 @@ def make_repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
             "outcome_class": outcome,
             "target": {
                 "os": "linux",
-                "cpu": "arm64",
+                "cpu": "ppc64le",
                 "label": target,
                 "runtime": "3.12.1",
                 "image": "python:3.12.1",
@@ -118,6 +144,10 @@ def fake_service(outcome: str) -> JobService:
         executor=FakeDocker(
             "2.1",
             baseline=baseline,
+            host_arch="ppc64le",
+            observation=json.loads(
+                json.dumps(OBSERVATION).replace("aarch64", "ppc64le")
+            ),
             oracle_results=[CommandResult(0), CommandResult(0)],
         ),
         index=FakeIndex(),
@@ -173,7 +203,7 @@ class FakeClient:
         assert 0 < timeout <= 660
         self.calls.append(tuple(args))
         if args[0] == "doctor":
-            assert args == ["doctor", "--json", "--target", "linux/arm64"]
+            assert args == ["doctor", "--json", "--target", "linux/ppc64le"]
             ready = self.issue not in {"doctor", "doctor-unready"}
             document = {
                 "python_version": "3.12.0",

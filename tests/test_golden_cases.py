@@ -1,12 +1,14 @@
 import copy
 import hashlib
 import json
+import os
 import re
 import runpy
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Literal
 from unittest.mock import Mock
 
@@ -15,6 +17,7 @@ import pytest
 from pydantic import ValidationError
 
 from reproproof.cases import CaseSpec
+from reproproof.targets import PYTHON_DIGESTS
 from scripts import find_wheel_gaps as finder
 from scripts import verify_case as verifier
 
@@ -26,25 +29,28 @@ PPC_CASES = [
     "py-orjson-ppc64le-compatible",
     "py-pyyaml-ppc64le-unrepairable",
 ]
+ARM_CASES = ["py-psutil-arm64-repair", "py-ormsgpack-arm64-repair"]
+PYTHON_CASES = PPC_CASES + ARM_CASES
 
 
 @pytest.mark.parametrize(
-    ("case_id", "outcome"),
+    ("case_id", "outcome", "cpu"),
     [
-        (PPC_REPAIR, "repair"),
-        ("py-orjson-ppc64le-compatible", "compatible"),
-        ("py-pyyaml-ppc64le-unrepairable", "unrepairable"),
+        (PPC_REPAIR, "repair", "ppc64le"),
+        ("py-orjson-ppc64le-compatible", "compatible", "ppc64le"),
+        ("py-pyyaml-ppc64le-unrepairable", "unrepairable", "ppc64le"),
+        *((case_id, "repair", "arm64") for case_id in ARM_CASES),
     ],
 )
-def test_ppc64le_cases_load_and_verify_local_pins(case_id: str, outcome: str) -> None:
+def test_python_cases_load_and_verify_local_pins(
+    case_id: str, outcome: str, cpu: str
+) -> None:
     case = BENCHMARKS / "cases" / case_id
     spec = CaseSpec.model_validate_json((case / "case.json").read_bytes())
     project = case / "project"
     assert spec.id == case_id and spec.outcome_class == outcome
-    assert spec.target.label == "linux/ppc64le"
-    assert verifier.pinned_image(spec) == (
-        "python:3.12.16-slim@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4"
-    )
+    assert spec.target.label == f"linux/{cpu}"
+    assert verifier.pinned_image(spec) == (f"python:3.12.16-slim@{PYTHON_DIGESTS[cpu]}")
     assert (
         verifier.tree_hash(verifier.snapshot(project), spec.executable_files)
         == spec.pins.source_tree_sha256
@@ -62,16 +68,16 @@ def test_ppc64le_cases_load_and_verify_local_pins(case_id: str, outcome: str) ->
         assert spec.pins.dependency_artifacts == []
 
 
-def test_ppc64le_manifest_lists_only_the_repair_patches() -> None:
+@pytest.mark.parametrize("case_id", [PPC_REPAIR, *ARM_CASES])
+def test_python_manifest_lists_only_the_repair_patches(case_id: str) -> None:
     manifest = json.loads((BENCHMARKS / "fixes-manifest.json").read_bytes())
     spec = CaseSpec.model_validate_json(
-        (BENCHMARKS / "cases" / PPC_REPAIR / "case.json").read_bytes()
+        (BENCHMARKS / "cases" / case_id / "case.json").read_bytes()
     )
     assert spec.negative_patch is not None
-    assert set(manifest[PPC_REPAIR]) == {f"{PPC_REPAIR}.patch", spec.negative_patch}
+    assert set(manifest[case_id]) == {f"{case_id}.patch", spec.negative_patch}
     assert all(
-        re.fullmatch(r"[a-f0-9]{64}", digest)
-        for digest in manifest[PPC_REPAIR].values()
+        re.fullmatch(r"[a-f0-9]{64}", digest) for digest in manifest[case_id].values()
     )
     assert "py-orjson-ppc64le-compatible" not in manifest
     assert "py-pyyaml-ppc64le-unrepairable" not in manifest
@@ -91,7 +97,7 @@ def test_benchmark_patches_are_untracked() -> None:
     assert tracked.stdout == ""
 
 
-@pytest.mark.parametrize("case_id", PPC_CASES)
+@pytest.mark.parametrize("case_id", PYTHON_CASES)
 @pytest.mark.parametrize(
     "requirement",
     ["-r external.txt", "demo @ https://example.test/demo", "../demo.whl"],
@@ -115,7 +121,7 @@ def test_oracle_rejects_unsafe_requirements(
     run.assert_not_called()
 
 
-@pytest.mark.parametrize("case_id", PPC_CASES)
+@pytest.mark.parametrize("case_id", PYTHON_CASES)
 @pytest.mark.parametrize("connected", [True, False])
 def test_oracle_precheck_and_bytecode_policy(
     case_id: str,
@@ -127,11 +133,12 @@ def test_oracle_precheck_and_bytecode_policy(
     main = runpy.run_path(str(BENCHMARKS / "cases" / case_id / "oracle.py"))["main"]
     monkeypatch.chdir(tmp_path)
     (tmp_path / "requirements.txt").write_text("demo==1.0", encoding="utf-8")
+    expected = '{"ok":true}' if case_id == ARM_CASES[0] else '{"answer":42}'
     run = Mock(
         side_effect=[
             subprocess.CompletedProcess([], 0 if connected else 1, "", ""),
             subprocess.CompletedProcess([], 0, "", ""),
-            subprocess.CompletedProcess([], 0, '{"answer":42}\n', ""),
+            subprocess.CompletedProcess([], 0, expected + "\n", ""),
         ]
     )
     monkeypatch.setattr(subprocess, "run", run)
@@ -155,12 +162,103 @@ def test_oracle_precheck_and_bytecode_policy(
             "-r",
             "requirements.txt",
         ]
-        assert "-B" in run.call_args.args[0]
+        assert run.call_args.args[0] == [sys.executable, "-I", "-B", "app.py"]
         assert run.call_args.kwargs["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
-        assert capsys.readouterr().out.strip() == '{"answer":42}'
+        assert capsys.readouterr().out.strip() == expected
     else:
         assert run.call_count == 1
         assert capsys.readouterr().out.strip() == "INFRASTRUCTURE_ERROR"
+
+
+@pytest.mark.parametrize("case_id", ARM_CASES)
+@pytest.mark.parametrize("wheel_missing", [True, False])
+def test_arm64_oracle_rejects_missing_wheel_or_wrong_output(
+    case_id: str,
+    wheel_missing: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    case = BENCHMARKS / "cases" / case_id
+    main = runpy.run_path(str(case / "oracle.py"))["main"]
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "requirements.txt").write_bytes(
+        (case / "project/requirements.txt").read_bytes()
+    )
+    run = Mock(
+        side_effect=[
+            subprocess.CompletedProcess([], 0, "", ""),
+            subprocess.CompletedProcess(
+                [],
+                int(wheel_missing),
+                "",
+                "ERROR: No matching distribution found for demo"
+                if wheel_missing
+                else "",
+            ),
+            subprocess.CompletedProcess([], 0, '{"wrong":true}\n', ""),
+        ]
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+    assert main() == 1
+    assert capsys.readouterr().out == (
+        "REPROPROOF_FAILURE_CLASS=NoMatchingDistribution\n" if wheel_missing else ""
+    )
+    assert run.call_count == (2 if wheel_missing else 3)
+
+
+@pytest.mark.parametrize(
+    ("cpus", "pid_matches"), [(1, True), (None, True), (0, True), (1, False)]
+)
+def test_psutil_app_checks_cpu_count_and_current_pid(
+    cpus: int | None,
+    pid_matches: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pid = os.getpid() if pid_matches else os.getpid() + 1
+    monkeypatch.setitem(
+        sys.modules,
+        "psutil",
+        SimpleNamespace(
+            cpu_count=lambda: cpus, Process=lambda: SimpleNamespace(pid=pid)
+        ),
+    )
+    main = runpy.run_path(str(BENCHMARKS / "cases" / ARM_CASES[0] / "project/app.py"))[
+        "main"
+    ]
+    if cpus and pid_matches:
+        main()
+        assert capsys.readouterr().out == '{"ok":true}\n'
+    else:
+        with pytest.raises(ValueError, match="CPU or process check failed"):
+            main()
+        assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("round_trips", [True, False])
+def test_ormsgpack_app_checks_round_trip(
+    round_trips: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pack = Mock(return_value=b"packed")
+    unpack = Mock(return_value={"answer": 42 if round_trips else 0})
+    monkeypatch.setitem(
+        sys.modules, "ormsgpack", SimpleNamespace(packb=pack, unpackb=unpack)
+    )
+    main = runpy.run_path(str(BENCHMARKS / "cases" / ARM_CASES[1] / "project/app.py"))[
+        "main"
+    ]
+    if round_trips:
+        main()
+        assert capsys.readouterr().out == '{"answer":42}\n'
+    else:
+        with pytest.raises(ValueError, match="Dictionary changed"):
+            main()
+        assert capsys.readouterr().out == ""
+    pack.assert_called_once_with({"answer": 42})
+    unpack.assert_called_once_with(b"packed")
 
 
 def case_data() -> dict[str, object]:

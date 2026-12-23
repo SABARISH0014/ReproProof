@@ -99,16 +99,19 @@ def test_reports_missing_required_evidence_file(signoff: Path) -> None:
     assert "evidence path is missing" in report["errors"][0]
 
 
-def test_required_evidence_covers_s4_rust_and_all_golden_cases() -> None:
+def test_required_evidence_covers_s4_rust_and_tracks_the_case_inventory() -> None:
     cases = {path.name for path in (gate.ROOT / "benchmarks/cases").iterdir()}
-    assert len(cases) == 14
-    assert {name.split("_verify_", 1)[1] for name in gate.VERIFIED_CASES} == cases
+    assert len(cases) == 16
+    verified = {name.split("_verify_", 1)[1] for name in gate.VERIFIED_CASES}
+    assert cases == verified
+    assert len(gate.VERIFIED_CASES) == 16
     for name in (
         "s4_summary.json",
         "s4_rust_amd64.json",
         "s4_rust_amd64_native.json",
         "s4_rust_amd64_qemu.txt",
         "s4_rust_arm64.json",
+        "s5_gaps_arm64_python.json",
     ):
         assert f"evidence/{name}" in gate.REQUIRED_EVIDENCE
     for reference in gate.REQUIRED_EVIDENCE:
@@ -122,8 +125,69 @@ NATIVE = "evidence/s4_rust_amd64_native.json"
 def real_copy(tmp_path: Path) -> Path:
     shutil.copytree(gate.ROOT / "docs/evidence", tmp_path / "docs/evidence")
     shutil.copyfile(gate.ROOT / gate.SIGNOFF, tmp_path / gate.SIGNOFF)
+    for name in gate.VERIFIED_CASES:
+        relative = Path("benchmarks/cases") / name.split("_verify_", 1)[1] / "case.json"
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True)
+        shutil.copyfile(gate.ROOT / relative, target)
     assert gate.check_repository(tmp_path)["passed"]
     return tmp_path
+
+
+@pytest.mark.parametrize("package", ["psutil", "ormsgpack"])
+@pytest.mark.parametrize("change", ["missing", "runner_image"])
+def test_arm64_verification_records_are_required(
+    real_copy: Path, package: str, change: str
+) -> None:
+    name = f"s5b_verify_py-{package}-arm64-repair"
+    path = real_copy / "docs/evidence" / f"{name}.json"
+    if change == "missing":
+        path.unlink()
+        assert not gate.check_repository(real_copy)["passed"]
+    else:
+        record = json.loads(path.read_text(encoding="utf-8-sig"))
+        record["runner_image"] = "python:3.12.16-slim@sha256:" + "a" * 64
+        path.write_text(json.dumps(record), encoding="utf-8")
+        assert gate.check_repository(real_copy)["errors"] == [
+            f"{name}: runner image does not match the case pin"
+        ]
+
+
+def test_verification_records_load_with_and_without_bom() -> None:
+    for name, bom in (
+        ("s5b_verify_py-orjson-ppc64le-repair", True),
+        ("s5b_verify_py-psutil-arm64-repair", False),
+    ):
+        path = gate.ROOT / "docs/evidence" / f"{name}.json"
+        assert path.read_bytes().startswith(b"\xef\xbb\xbf") == bom
+        gate.check_verification(gate.ROOT, name)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("case_id", "other-case", "case ID"),
+        ("outcome_class", "compatible", "outcome class"),
+        ("result", "failed", "result"),
+        ("label", "baseline-2", "invalid label"),
+        ("exit_code", 0, "exit code"),
+        ("failure_class", None, "failure class"),
+        ("cleanup_confirmed", False, "cleanup status"),
+    ],
+)
+def test_verification_rejects_tampered_records(
+    real_copy: Path, field: str, value: object, reason: str
+) -> None:
+    name = "s5b_verify_py-ormsgpack-arm64-repair"
+    path = real_copy / "docs/evidence" / f"{name}.json"
+    record = json.loads(path.read_text(encoding="utf-8-sig"))
+    if field in record:
+        record[field] = value
+    else:
+        record["runs"][0][field] = value
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError, match=reason):
+        gate.check_verification(real_copy, name)
 
 
 def test_real_signoff_reports_unlinked_native_rust_evidence(real_copy: Path) -> None:

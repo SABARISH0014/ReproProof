@@ -1,0 +1,39 @@
+{
+  "id": "py-ormsgpack-arm64-repair",
+  "ecosystem": "python",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "3.12.16",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "ormsgpack 1.4.0 has no compatible CPython 3.12 wheel on linux/arm64 under the binary-only install policy.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "c9428a8da4a85341f18a5789f6d92d17d657f14729eccaf226644d2962eed041",
+    "oracle_sha256": {
+      "oracle.py": "c49e22ca8369b951d3c4251b9d1b2e94065d3bad89b5ea1bee5423b8095dfbaf"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Wheel evidence: docs/evidence/s5_gaps_arm64_python.json. Native arm64 verification passed on 2026-12-23: docs/evidence/s5b_verify_py-ormsgpack-arm64-repair.json. Both baselines and the negative control failed with NoMatchingDistribution; both fix runs passed.",
+  "negative_patch": "py-ormsgpack-arm64-repair-negative.patch"
+}
