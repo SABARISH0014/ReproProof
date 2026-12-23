@@ -1,8 +1,12 @@
 @AGENTS.md
+@docs/context/STATE.md
 
 # Claude Code workflow for ReproProof
 
 AGENTS.md holds the project rules. This file adds how to run a task end to end. Follow both.
+
+## Context files
+STATE.md is imported above. PLAN.md (docs/context/PLAN.md) is NOT imported: before coding a task, read the plan sections for that day and its gate. TEMPLATES.md (docs/context/TEMPLATES.md) holds the problem statement, templates and rule-file copies; read it only when needed.
 
 ## Hard stops
 - Never read `.env` or anything under `E:\reproproof-golden`. Never run `scripts/verify_case.py` unless the user asks (it needs live Docker and the golden folder).
@@ -27,6 +31,7 @@ AGENTS.md holds the project rules. This file adds how to run a task end to end. 
 9. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
 10. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:
     `git switch main; git pull; git tag <tag>; git push origin refs/tags/<tag>; git branch -d <branch>; git push origin --delete refs/heads/<branch>` (a tag and a branch must not share a name).
+11. Update docs/context/STATE.md (status, new modules and what they do, new tag, anything later tasks need to know, cleanup items) and include it in the commit.
 
 ## Environment notes
 - Windows ARM64, PowerShell 5.1; use `cmd /c` for native stderr capture; here-string closers `'@` go at column 1.
