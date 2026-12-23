@@ -16,8 +16,8 @@ Read-only: do not edit, create or delete repo files. Put probes and mutations in
 6. Confirm no frozen file changed: `contracts.py`, `interfaces.py`, `conformance.py`, `credential_patterns.py`, `docs/contracts/v1/*`.
 7. Check for line-ending churn with `git diff --check` and `git ls-files --eol` on the modified files.
 8. Time the changed parsers and matchers on hostile 6 MB inputs and report the timings.
-9. Confirm that `docs/decisions.md` matches what the code does.
-10. Run `ruff check .`, `mypy`, `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing` and the focused tests.
+9. Confirm that `docs/decisions.md` matches what the code does, and that `docs/context/STATE.md` is updated for this change.
+10. Run `ruff check .`, `python -m mypy src tests scripts fixtures` (from the `.venv`), `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing` and the focused tests.
 
 ## Report
 - Group findings as MUST FIX, SHOULD FIX and NOTES. Give each one a file, a line and a concrete failing input.

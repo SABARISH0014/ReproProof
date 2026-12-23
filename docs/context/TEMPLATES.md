@@ -77,15 +77,16 @@ AGENTS.md holds the project rules. This file adds how to run a task end to end. 
 ## Task steps
 1. `git switch main`, `git pull`, create the branch named in the task.
 2. Implement code and tests; record decisions in `docs/decisions.md`.
-3. Run: `ruff check .`, `mypy`, `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing`, focused tests in plain and `FORCE_COLOR=1` modes, then the full pytest (laptop on AC power; if Conan/Go/Maven time out, rerun them alone, then rerun the full suite). Also `git diff --check`, `git ls-files --eol` on modified files (no wholesale line-ending rewrite), and the key-shape grep:
+3. Run: `ruff check .`, `python -m mypy src tests scripts fixtures` (from the `.venv`), `python scripts/check_golden_cases.py`, `python scripts/check_g0_signoff.py`, `python scripts/check_g1_signoff.py --allow-missing`, focused tests in plain and `FORCE_COLOR=1` modes, then the full pytest (laptop on AC power; if Conan/Go/Maven time out, rerun them alone, then rerun the full suite). Also `git diff --check`, `git ls-files --eol` on modified files (no wholesale line-ending rewrite), and the key-shape grep:
    `git grep -n -E "AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}"` (it must print nothing new).
 4. Run at least 8 deliberate temporary mutations, show each is caught by a test, then restore.
 5. Debug failures yourself. Never weaken a test to make it pass.
-6. Review: do not review in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
-7. Triage the findings: fix real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style points and uncovered message shapes, and say why. Narrow re-verify after fixes. Maximum 3 rounds, then stop and ask.
-8. Only after "Ready to commit" and a green full pytest: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
-9. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
-10. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:
+6. Update docs/context/STATE.md (status, new modules and what they do, new tag, anything later tasks need to know, cleanup items) and include it in the commit.
+7. Review: do not review in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
+8. Triage the findings: fix real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style points and uncovered message shapes, and say why. Narrow re-verify after fixes. Maximum 3 rounds, then stop and ask.
+9. Only after "Ready to commit" and a green full pytest: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
+10. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
+11. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:
     `git switch main; git pull; git tag <tag>; git push origin refs/tags/<tag>; git branch -d <branch>; git push origin --delete refs/heads/<branch>` (a tag and a branch must not share a name).
 
 ## Environment notes
@@ -130,7 +131,7 @@ description: Independent read-only reviewer for ReproProof branches. Use after i
 tools: Read, Grep, Glob, Bash
 ---
 You are an independent read-only reviewer. Do not edit, create or delete repo files (scratch copies outside the repo only, for probes). No Docker, no network, no .env, no reproproof-golden. Read-only git commands only.
-Review the uncommitted or branch changes for real bugs with a concrete failing input each: weakened invariants, checkers loosened, weak tests (name tests that would still pass if the behaviour were removed; re-run mutations in a scratch copy), oracle leakage, frozen files touched, line-ending churn. Run ruff, mypy, the golden/G0/G1 checkers and the focused tests. Report MUST FIX / SHOULD FIX / NOTES with file and line. Do not suggest style changes. If nothing to fix, say exactly "Ready to commit".
+Review the uncommitted or branch changes for real bugs with a concrete failing input each: weakened invariants, checkers loosened, weak tests (name tests that would still pass if the behaviour were removed; re-run mutations in a scratch copy), oracle leakage, frozen files touched, line-ending churn. Run ruff, `python -m mypy src tests scripts fixtures` (from the `.venv`), the golden/G0/G1 checkers and the focused tests. Report MUST FIX / SHOULD FIX / NOTES with file and line. Do not suggest style changes. If nothing to fix, say exactly "Ready to commit".
 ```
 
 ## C5. Task-spec template for the planner (what a good Day spec contains)
@@ -151,7 +152,7 @@ Design: <A, B, C ... each with typed, frozen/hashable data, bounds, determinism,
 
 Tests (new tests/test_<name>.py; no network, no Docker): <each type: valid, every rejection path, immutability, hashing, deterministic ordering for shuffled input, hostile inputs (huge, NUL, CR/CRLF, unicode look-alikes, credential-shaped strings), bounds, a fixed-seed generated round trip>. Mutation check: at least 8 deliberate temporary mutations; report each failing test; restore.
 
-Verification to run and report: ruff check ., mypy (clean), python scripts/check_golden_cases.py, python scripts/check_g0_signoff.py, python scripts/check_g1_signoff.py --allow-missing, focused tests in plain and FORCE_COLOR=1 modes, then the full pytest (AC power; if Conan/Go/Maven time out, rerun alone, then rerun the full suite). git diff --check. Key-shape grep must print nothing new. git ls-files --eol on modified files. Print git status --short.
+Verification to run and report: ruff check ., python -m mypy src tests scripts fixtures (from the .venv; clean), python scripts/check_golden_cases.py, python scripts/check_g0_signoff.py, python scripts/check_g1_signoff.py --allow-missing, focused tests in plain and FORCE_COLOR=1 modes, then the full pytest (AC power; if Conan/Go/Maven time out, rerun alone, then rerun the full suite). git diff --check. Key-shape grep must print nothing new. git ls-files --eol on modified files. Print git status --short.
 ```
 
 ## C6. Review prompt template (independent read-only reviewer)
@@ -167,7 +168,7 @@ Review in this order:
 3. Weak tests: name any test that would still pass if the behaviour it guards were removed; re-run at least 5 claimed mutations in a scratch copy and name the failing test for each.
 4. No package or case name from benchmarks/cases in src/ or rule text. Frozen files untouched. git ls-files --eol / git diff --stat show no wholesale line-ending rewrite.
 5. docs/decisions.md matches the code.
-Run: ruff check ., mypy, python scripts/check_golden_cases.py, python scripts/check_g0_signoff.py, python scripts/check_g1_signoff.py --allow-missing, and the focused tests.
+Run: ruff check ., python -m mypy src tests scripts fixtures (from the .venv), python scripts/check_golden_cases.py, python scripts/check_g0_signoff.py, python scripts/check_g1_signoff.py --allow-missing, and the focused tests.
 
 Report MUST FIX / SHOULD FIX / NOTES with file, line and a concrete failing input. Do not suggest style changes. Do not report merely uncovered message shapes. If nothing like that exists, say exactly "Ready to commit".
 ```
