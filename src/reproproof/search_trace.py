@@ -3,6 +3,7 @@
 import json
 from dataclasses import asdict, dataclass
 from enum import StrEnum
+from typing import Literal, get_args
 
 from reproproof.classifier import redact
 from reproproof.search_control import CapacityExceeded, require_positive_count
@@ -24,6 +25,7 @@ class Reason(StrEnum):
     BUDGET = "budget"
     CONSTRAINT = "constraint"
     NOT_ALLOWED = "not_allowed"
+    DEPTH_LIMIT = "depth_limit"
     VERIFIED = "verified"
     FAILED = "failed"
 
@@ -33,6 +35,36 @@ class TraceEntry:
     action: Action
     reason: Reason
     detail: str
+
+
+RejectionReason = Literal[
+    Reason.NOT_ALLOWED,
+    Reason.CONSTRAINT,
+    Reason.DUPLICATE,
+    Reason.DEPTH_LIMIT,
+    Reason.BUDGET,
+]
+
+
+def bounded_detail(detail: str) -> str:
+    if not isinstance(detail, str):
+        raise TypeError("Search trace detail must be a string.")
+    if len(detail) > MAX_DETAIL_INPUT:
+        raise ValueError("Search trace detail exceeds its input limit")
+    return redact(detail)[:MAX_DETAIL]
+
+
+@dataclass(frozen=True)
+class Rejection:
+    reason: RejectionReason
+    detail: str = ""
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.reason, Reason) or self.reason not in get_args(
+            RejectionReason
+        ):
+            raise ValueError("Expected a pre-execution rejection reason")
+        object.__setattr__(self, "detail", bounded_detail(self.detail))
 
 
 class SearchTrace:
@@ -50,11 +82,10 @@ class SearchTrace:
             raise CapacityExceeded("Search trace limit reached")
         if not isinstance(action, Action) or not isinstance(reason, Reason):
             raise TypeError("Expected a typed trace action and reason")
-        if not isinstance(detail, str):
-            raise TypeError("Search trace detail must be a string.")
-        if len(detail) > MAX_DETAIL_INPUT:
-            raise ValueError("Search trace detail exceeds its input limit")
-        self._entries.append(TraceEntry(action, reason, redact(detail)[:MAX_DETAIL]))
+        self._entries.append(TraceEntry(action, reason, bounded_detail(detail)))
+
+    def reject(self, rejection: Rejection) -> None:
+        self.append(Action.REJECTED, rejection.reason, rejection.detail)
 
     def to_json(self) -> str:
         return json.dumps([asdict(entry) for entry in self._entries])

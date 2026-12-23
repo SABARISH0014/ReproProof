@@ -6,12 +6,18 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
+from itertools import islice
 from typing import Any, Self
 
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 
-from reproproof.adapters.python import parse_requirement, requirement_rows
+from reproproof.adapters.python import (
+    REQUIREMENT_LIMIT,
+    ROW_LIMIT,
+    parse_requirement,
+    requirement_rows,
+)
 from reproproof.classifier import redact
 from reproproof.contracts import ManifestEdit, RepairCandidate
 
@@ -40,6 +46,11 @@ def normalize_constraint(text: str) -> str:
     return str(SpecifierSet("" if text.strip() == "*" else text))
 
 
+def validate_rule_id(value: str) -> None:
+    if not RULE_ID.fullmatch(value) or redact(value) != value:
+        raise ValueError("Expected a rule ID of at most 64 characters")
+
+
 @dataclass(frozen=True)
 class ConstraintEdit:
     package: str
@@ -48,12 +59,13 @@ class ConstraintEdit:
     source_rule: str
 
     def __post_init__(self) -> None:
-        _safe_constraint(self.to_constraint)
-        if (
-            not RULE_ID.fullmatch(self.source_rule)
-            or redact(self.source_rule) != self.source_rule
+        if any(
+            len(text) > REQUIREMENT_LIMIT
+            for text in (self.package, self.from_constraint, self.to_constraint)
         ):
-            raise ValueError("Expected a rule ID of at most 64 characters")
+            raise ValueError("Constraint edit exceeds the requirement size limit")
+        _safe_constraint(self.to_constraint)
+        validate_rule_id(self.source_rule)
         object.__setattr__(
             self, "package", canonicalize_name(self.package.strip(), validate=True)
         )
@@ -87,7 +99,10 @@ class SearchState:
     key: StateKey = field(init=False)
 
     def __post_init__(self) -> None:
-        edits = tuple(sorted(self.edits, key=lambda edit: edit.package))
+        bounded = tuple(islice(self.edits, ROW_LIMIT + 1))
+        if len(bounded) > ROW_LIMIT:
+            raise ValueError("State exceeds the requirement row limit")
+        edits = tuple(sorted(bounded, key=lambda edit: edit.package))
         if len({edit.package for edit in edits}) != len(edits):
             raise ValueError("A state can edit each package at most once")
         object.__setattr__(self, "edits", edits)
