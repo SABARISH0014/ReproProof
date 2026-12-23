@@ -1,0 +1,2 @@
+ERROR: Cannot install Demo_Widget==1.0, demo-helper>=2, and DEMO_FINAL because these package versions have conflicting dependencies.
+ERROR: ResolutionImpossible

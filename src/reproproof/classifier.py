@@ -406,7 +406,9 @@ def _corroborated_metadata(
     return failed
 
 
-def _bounded_lines(log: str | bytes) -> tuple[list[tuple[str, bool]], bool]:
+def _bounded_lines(
+    log: str | bytes, *, reject_long_lines: bool = False
+) -> tuple[list[tuple[str, bool]], bool]:
     raw = log[-MAX_LOG_BYTES - 1 :]
     if isinstance(raw, str):
         raw = raw.encode("utf-8", errors="replace")
@@ -425,6 +427,10 @@ def _bounded_lines(log: str | bytes) -> tuple[list[tuple[str, bool]], bool]:
             continue
         if len(row) > MAX_LINE_BYTES:
             truncated = True
+            if reject_long_lines:
+                # Keep the boundary so an omitted row cannot join two blocks.
+                lines.append(("?", True))
+                continue
             row = row[:MAX_LINE_BYTES]
             # Discard a partial final token before exposing text from a clipped line.
             if not row[-1:].isspace():
