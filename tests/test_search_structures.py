@@ -19,7 +19,12 @@ from reproproof.search_control import (
     Meter,
     Visited,
 )
-from reproproof.search_patch import PatchLineEndingError, RecordedPatch, record_patch
+from reproproof.search_patch import (
+    PatchAllowlistError,
+    PatchLineEndingError,
+    RecordedPatch,
+    record_patch,
+)
 from reproproof.search_state import ConstraintEdit, SearchState
 from reproproof.search_structures import (
     Candidate,
@@ -499,3 +504,17 @@ def test_patch_refuses_disallowed_destinations_and_invalid_intermediate_edits() 
         )
     with pytest.raises(ValueError, match="baseline line"):
         record_patch("demo-a==8\n", first, allowed_edits=ALLOWED)
+
+
+def test_patch_requires_a_collection_of_exact_file_paths() -> None:
+    visited = Visited(2)
+    root = SearchNode((), visited=visited, budget=BUDGET)
+    first = SearchNode((edit(),), parent=root, visited=visited, budget=BUDGET)
+    for invalid in ("old-requirements.txt.bak", ("requirements.txt", 1)):
+        with pytest.raises(PatchAllowlistError, match="allowlist"):
+            record_patch("demo-a==1\n", first, allowed_edits=cast(Any, invalid))
+    for allowed in (ALLOWED, list(ALLOWED), frozenset(ALLOWED)):
+        assert (
+            record_patch("demo-a==1\n", first, allowed_edits=allowed).updated_text
+            == "demo-a==2\n"
+        )

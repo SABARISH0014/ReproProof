@@ -14,6 +14,7 @@ MAX_DETAIL_INPUT = 8192
 
 class Action(StrEnum):
     GENERATED = "generated"
+    SELECTED = "selected"
     SKIPPED = "skipped"
     REJECTED = "rejected"
     EXECUTED = "executed"
