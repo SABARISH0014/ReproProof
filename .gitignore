@@ -10,3 +10,4 @@ dist/
 .ruff_cache/
 /env.json
 /docs/evidence/.g1-*
+.claude/settings.local.json
