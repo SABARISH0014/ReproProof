@@ -712,3 +712,29 @@ pip dry runs support the wheel-gap selection. On 23 December 2026, both
 cases passed native arm64 verification. Their two baselines and negative
 control failed with NoMatchingDistribution, and both fix runs passed.
 G1 still selects its original three ppc64le cases.
+
+## Day 10 search structures (23 Dec 2026)
+
+Search nodes store ordered edit steps and compose net changes against one
+immutable baseline. A node's SHA-256 ID and tie-break key depend only on its
+canonical state. Ancestor repeats and states already present in the search's
+visited set are rejected. Node depth uses the search budget and edit sets
+use the Python manifest row limit.
+
+The requirements patch renderer checks each path state with the existing
+plain-line bridge against the same baseline. It requires the exact
+requirements.txt allowlist entry. LF and consistent CRLF are preserved in
+the manifest and diff payload. Lone CR and mixed line endings are refused.
+The diff uses fixed relative headers and manifest line order, including a
+standard marker for a missing final newline. Reverting a change restores the
+original line spelling.
+
+Only a verified result can carry a winner, which must be a non-root node
+with at least one validation counted. Results snapshot the meter's
+elapsed time and use the trace's bounded, redacted detail policy. The
+proposal merge counts every repeat against the caller's limit, keeps the
+first provenance per canonical key, and returns proposals in key order.
+Sets, frozensets, and dictionary views are refused. Callers supply ordered
+proposals so first-seen provenance is deterministic.
+Pre-execution rejections use the append-only trace with a separate
+depth-limit reason. These records have no execution or scoring policy.

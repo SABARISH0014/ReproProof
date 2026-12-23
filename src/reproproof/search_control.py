@@ -85,6 +85,7 @@ class Meter:
         self._time_exhausted = not _finite_real(self._started)
         self._generated = 0
         self._executed = 0
+        self._elapsed = 0.0
 
     @property
     def generated(self) -> int:
@@ -94,20 +95,36 @@ class Meter:
     def executed(self) -> int:
         return self._executed
 
+    @property
+    def elapsed_seconds(self) -> float:
+        self._read_clock()
+        return self._elapsed
+
+    def _read_clock(self) -> None:
+        if self._time_exhausted:
+            return
+        now = self._now()
+        if not _finite_real(now) or now < self._last_reading:
+            self._time_exhausted = True
+            return
+        try:
+            elapsed = float(now - self._started)
+        except OverflowError:
+            self._time_exhausted = True
+            return
+        if not math.isfinite(elapsed):
+            self._time_exhausted = True
+            return
+        self._elapsed = elapsed
+        self._last_reading = now
+        self._time_exhausted = elapsed >= self._budget.wall_seconds
+
     def exhausted(self, depth: int = 0) -> Exhaustion | None:
         if type(depth) is not int or depth < 0:
             raise ValueError("Expected a nonnegative integer depth")
+        self._read_clock()
         if self._time_exhausted:
             return Exhaustion.TIME
-        now = self._now()
-        if (
-            not _finite_real(now)
-            or now < self._last_reading
-            or now - self._started >= self._budget.wall_seconds
-        ):
-            self._time_exhausted = True
-            return Exhaustion.TIME
-        self._last_reading = now
         if depth > self._budget.max_depth:
             return Exhaustion.DEPTH
         if self._generated >= self._budget.max_generated:
