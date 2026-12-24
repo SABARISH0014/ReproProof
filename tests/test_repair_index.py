@@ -1,6 +1,7 @@
 import io
 import json
 from email.message import Message
+from http.client import IncompleteRead
 from threading import Event
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -48,6 +49,7 @@ class FakeOpener:
 
 
 def test_index_metadata_and_response_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:8080")
     data = {
         "meta": {"api-version": "1.4"},
         "name": "sample-widget",
@@ -80,7 +82,9 @@ def test_index_metadata_and_response_limits(monkeypatch: pytest.MonkeyPatch) -> 
 
 @pytest.mark.parametrize(
     "name",
-    ["../package", "bad%2fpath", "bad@host", "-leading", "name:123", "bad\nname"],
+    ["../package", "bad%2fpath", "bad@host", "-leading", "name:123", "bad\nname"]
+    # Valid as a project name, but shaped like a provider key.
+    + ["sk-or-v1-" + "a" * 40],
 )
 def test_hostile_names_do_not_send_request(
     name: str, monkeypatch: pytest.MonkeyPatch
@@ -162,6 +166,21 @@ def test_index_media_type_ignores_case_and_parameters(
     assert PyPIClient().releases("sample-widget") == ()
 
 
+@pytest.mark.parametrize("second", ["text/html", MEDIA_TYPE])
+@pytest.mark.parametrize("expected_first", [True, False])
+def test_index_rejects_repeated_content_type_headers(
+    second: str, expected_first: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, last = (MEDIA_TYPE, second) if expected_first else (second, MEDIA_TYPE)
+    response = Response(b'{"name":"sample-widget","files":[]}', URL, first)
+    response.headers["Content-Type"] = last
+    monkeypatch.setattr(
+        python_index, "build_opener", lambda *handlers: FakeOpener(response)
+    )
+    with pytest.raises(IndexErrorResponse, match="unexpected media type"):
+        PyPIClient().releases("sample-widget")
+
+
 def test_index_checks_the_response_against_the_requested_package(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -171,6 +190,68 @@ def test_index_checks_the_response_against_the_requested_package(
     )
     with pytest.raises(IndexErrorResponse, match="another project"):
         PyPIClient().releases("sample-widget")
+
+
+def test_index_download_stops_at_the_size_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected(data: bytes, *, package: str) -> None:
+        raise AssertionError("An oversized download reached the parser")
+
+    response = Response(b"x" * 200_000, URL)
+    # Keep the position readable after the client closes the response.
+    monkeypatch.setattr(response, "close", lambda: None)
+    monkeypatch.setattr(python_index, "MAX_INDEX_BYTES", 10)
+    monkeypatch.setattr(python_index, "parse_simple_index", unexpected)
+    monkeypatch.setattr(
+        python_index, "build_opener", lambda *handlers: FakeOpener(response)
+    )
+    with pytest.raises(IndexErrorResponse, match="exceeded 16 MiB"):
+        PyPIClient().releases("sample-widget")
+    assert response.tell() == 11
+
+
+class InterruptedResponse(Response):
+    """Deliver the first bytes, then lose the connection."""
+
+    def read1(self, size: int | None = -1, /) -> bytes:
+        if self.tell():
+            raise IncompleteRead(b"partial")
+        return super().read1(8)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        IncompleteRead(b"partial"),
+        InterruptedResponse(b'{"name":"sample-widget","files":[]}', URL),
+    ],
+    ids=["while-opening", "while-reading"],
+)
+def test_index_interrupted_download_is_a_request_failure(
+    outcome: Response | Exception, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        python_index, "build_opener", lambda *handlers: FakeOpener(outcome)
+    )
+    with pytest.raises(IndexErrorResponse, match="request failed"):
+        PyPIClient().releases("sample-widget")
+    if isinstance(outcome, Response):
+        assert outcome.closed
+
+
+def test_index_deadline_is_checked_after_the_download(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    response = Response(b'{"name":"sample-widget","files":[]}', URL)
+    monkeypatch.setattr(
+        python_index, "build_opener", lambda *handlers: FakeOpener(response)
+    )
+    # Start, before the data, before the end of the data, after the download.
+    clock = iter((0.0, 0.5, 0.5, 2.0))
+    monkeypatch.setattr(python_index, "monotonic", lambda: next(clock))
+    with pytest.raises(IndexErrorResponse, match="deadline expired"):
+        PyPIClient().releases("sample-widget", timeout=1)
 
 
 def test_index_size_and_deadline(monkeypatch: pytest.MonkeyPatch) -> None:

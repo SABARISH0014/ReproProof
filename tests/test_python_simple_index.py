@@ -109,6 +109,18 @@ def test_top_level_name_must_match(name: object) -> None:
     refused(body(name=name), "another project")
 
 
+def test_requested_package_is_normalized() -> None:
+    data = json.dumps(body()).encode()
+    assert parse_simple_index(data, package="Sample_Widget") == ()
+
+
+def test_top_level_name_with_a_lookalike_letter_is_refused() -> None:
+    # The Kelvin sign lowercases to an ASCII "k".
+    data = json.dumps({"name": "sample-\u212ait", "files": []}).encode()
+    with pytest.raises(IndexErrorResponse, match="another project"):
+        parse_simple_index(data, package="sample-kit")
+
+
 def test_top_level_name_is_required_and_compared_normalized() -> None:
     missing = body()
     del missing["name"]
@@ -116,7 +128,9 @@ def test_top_level_name_is_required_and_compared_normalized() -> None:
     assert parse(body(name="Sample_.Widget")) == ()
 
 
-@pytest.mark.parametrize("version", ["1.0", "1.1", "1.4", "1.99"])
+@pytest.mark.parametrize(
+    "version", ["1.0", "1.1", "1.4", "1.99", "1.100", "1." + "9" * 40]
+)
 def test_any_minor_api_version_is_accepted(version: str) -> None:
     assert parse(body(meta={"api-version": version})) == ()
 

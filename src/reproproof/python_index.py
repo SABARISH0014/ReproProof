@@ -24,7 +24,7 @@ INDEX_TIMEOUT = 15.0
 MAX_INDEX_BYTES = 16 * 1024 * 1024
 TOO_LARGE = "Package index response exceeded 16 MiB"
 MEDIA_TYPE = "application/vnd.pypi.simple.v1+json"
-API_VERSION = re.compile(r"1\.(?:0|[1-9][0-9]{0,8})")
+API_VERSION = re.compile(r"1\.(?:0|[1-9][0-9]*)")
 PROJECT_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?\Z")
 
 
@@ -121,7 +121,12 @@ def parse_simple_index(data: bytes, *, package: str) -> tuple[Release, ...]:
         raise IndexErrorResponse("Package index API version is unsupported")
     package = canonicalize_name(package)
     name = obj.get("name")
-    if not isinstance(name, str) or canonicalize_name(name) != package:
+    if (
+        not isinstance(name, str)
+        # Some non-ASCII letters lowercase to ASCII ones.
+        or not name.isascii()
+        or canonicalize_name(name) != package
+    ):
         raise IndexErrorResponse("Package index response names another project")
     entries = obj.get("files")
     if not isinstance(entries, list):
@@ -220,7 +225,10 @@ class PyPIClient:
             with opener.open(request, timeout=timeout) as response:
                 if response.geturl() != url:
                     raise IndexErrorResponse("Package index returned an unexpected URL")
-                if response.headers.get_content_type() != MEDIA_TYPE:
+                if (
+                    len(response.headers.get_all("Content-Type", [])) != 1
+                    or response.headers.get_content_type() != MEDIA_TYPE
+                ):
                     raise IndexErrorResponse(
                         "Package index returned an unexpected media type"
                     )

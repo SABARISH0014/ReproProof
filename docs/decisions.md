@@ -852,7 +852,8 @@ review, so the reviewer sees it and it is part of the same commit.
 `releases` key of the old JSON address and recommends this API. There is no
 fallback to the old address, so a failure is reported as unavailable instead
 of being answered from a second source. The transport rules are unchanged
-except for the size limit. A response with another media type is refused.
+except for the size limit. A response with another media type, or with more
+than one `Content-Type` header, is refused.
 
 `parse_simple_index` reads live and recorded responses with the same rules.
 A malformed or contradictory response fails as a whole, with a message that
@@ -876,6 +877,12 @@ project. Failing on those would make ordinary packages unusable.
   An unparseable version label is dropped.
 - Missing `meta.api-version` means 1.0, as the specification requires. Any
   1.x version is accepted.
+- The filename checks are the ones used before Day 13. Filenames are only
+  parsed and compared. They are never used as a path, so a name such as `..`
+  is skipped like any other name that cannot be parsed.
+- Unknown fields are ignored, but the whole response must still be JSON that
+  Python can read. An integer of more than 4,300 digits is refused, because
+  Python limits the conversion.
 
 The size limit is 16 MiB, for both the live client and the parser. Sizes
 measured on 24 Dec 2026, in uncompressed bytes:
