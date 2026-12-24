@@ -27,7 +27,7 @@ Follow `AGENTS.md`, the hard stops and the task steps below. Never merge; the us
 6. Update docs/context/STATE.md (status, new modules and what they do, new tag, anything later tasks need to know, cleanup items) and include it in the commit.
 7. Review: do not review in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
 8. Triage the findings: fix real defects (wrong behaviour, weak tests, loosened checks, leaks); decline style points and uncovered message shapes, and say why. Narrow re-verify after fixes. Maximum 3 rounds, then stop and ask.
-9. Only after "Ready to commit" and a green full pytest: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
+9. After "Ready to commit" and a green full pytest, stop with the changes uncommitted and tell the user they are ready for the Codex check. Triage any Codex findings as in step 8 and rerun the checks. Only when the user says to commit: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
 10. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
 11. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:
     `git switch main; git pull; git tag <tag>; git push origin refs/tags/<tag>; git branch -d <branch>; git push origin --delete refs/heads/<branch>` (a tag and a branch must not share a name).

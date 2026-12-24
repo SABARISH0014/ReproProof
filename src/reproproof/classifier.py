@@ -406,8 +406,12 @@ def _corroborated_metadata(
     return failed
 
 
+# pip prints the context of an error on a line that starts with this.
+DETAIL_PREFIX = "╰─>"
+
+
 def _bounded_lines(
-    log: str | bytes, *, reject_long_lines: bool = False
+    log: str | bytes, *, reject_long_lines: bool = False, keep_details: bool = False
 ) -> tuple[list[tuple[str, bool]], bool]:
     raw = log[-MAX_LOG_BYTES - 1 :]
     if isinstance(raw, str):
@@ -437,8 +441,12 @@ def _bounded_lines(
                 parts = row.rsplit(None, 1)
                 row = parts[0] if len(parts) == 2 else b""
         line, unsafe = _sanitize(row)
-        if line and not line.lower().startswith(
-            ("warning:", "deprecation:", "[notice]", "note:", "hint:", "╰─>")
+        if (
+            line
+            and not line.lower().startswith(
+                ("warning:", "deprecation:", "[notice]", "note:", "hint:")
+            )
+            and (keep_details or not line.startswith(DETAIL_PREFIX))
         ):
             lines.append((line, unsafe))
     return lines, truncated

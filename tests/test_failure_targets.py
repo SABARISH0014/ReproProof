@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError
+from itertools import product
 from pathlib import Path
 from time import perf_counter, process_time
 
@@ -19,6 +20,10 @@ from reproproof.search_trace import SearchTrace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "classifier" / "synthetic-day12"
 ALLOWED = ("requirements.txt",)
+CONFLICT_LOG = (
+    "Cannot install demo-one==1.0 and demo-two==2.0 because these package "
+    "versions have conflicting dependencies."
+)
 
 
 def evidence(log: str | bytes) -> FailureEvidence:
@@ -298,6 +303,382 @@ def test_graph_attribution_reports_each_status_and_rechecks_allowlist() -> None:
     assert not unresolved.complete and unresolved.rows == ()
     with pytest.raises(GraphInputError, match="invalid_allowlist"):
         repair_targets(exact, graph, "old-requirements.txt.bak")
+
+
+@pytest.mark.parametrize(
+    ("log", "manifest", "names"),
+    [
+        # Every named package is an editable line whose pin matches the request.
+        ("No matching distribution found for Demo_One==1.0", "demo-one==1.0", 1),
+        ("No matching distribution found for demo-one==1.0.0", "demo-one==1.0", 1),
+        (
+            "Package 'demo-one' requires a different Python: 3.11 not in '>=3.12'",
+            "demo-one==1.0",
+            1,
+        ),
+        (CONFLICT_LOG, "demo-two==2.0\ndemo-one==1.0", 2),
+        # An unversioned request cannot be the pinned line's own.
+        ("No matching distribution found for demo-one", "demo-one==1.0", 0),
+        # A named package is missing, transitive, locked or declared twice.
+        ("No matching distribution found for demo-child==1.0", "demo-one==1.0", 0),
+        (CONFLICT_LOG, "demo-one==1.0", 0),
+        (CONFLICT_LOG, "demo-one==1.0\ndemo-two==2.0 # retained", 0),
+        (CONFLICT_LOG, "demo-one==1.0\ndemo-two==2.0\ndemo-two==2.0", 0),
+        # The request may come from another package.
+        ("No matching distribution found for demo-one==1.1", "demo-one==1.0", 0),
+        ("No matching distribution found for demo-one>=1.0", "demo-one==1.0", 0),
+        ("No matching distribution found for demo-one==1.0", "demo-one", 0),
+        (CONFLICT_LOG, "demo-one==1.0\ndemo-two==2.1", 0),
+    ],
+)
+def test_incomplete_metadata_allows_only_exactly_named_editable_pins(
+    log: str, manifest: str, names: int
+) -> None:
+    result = evidence(f"ERROR: {log}")
+    assert result.precision == "exact"
+    # The child is known, but its own dependencies are not.
+    graph = build_graph(
+        manifest,
+        {"demo-one": {"1.0": ["demo-child"]}},
+        selected_versions={"demo-one": "1.0"},
+        allowed_edits=ALLOWED,
+    )
+    targets = repair_targets(result, graph, ALLOWED)
+    assert not targets.complete
+    assert [row.name for row in targets.rows] == ["demo-one", "demo-two"][:names]
+    assert targets.status is (
+        TargetStatus.TARGETS_FOUND if names else TargetStatus.INCOMPLETE_METADATA
+    )
+    blocked = repair_targets(result, graph, ("other.txt",))
+    assert blocked.status is TargetStatus.INCOMPLETE_METADATA and blocked.rows == ()
+
+
+WHEEL_STEP = (
+    "Building wheel for {0} (pyproject.toml): started\n"
+    "Building wheel for {0} (pyproject.toml): finished with status 'error'\n"
+    "ERROR: Failed building wheel for {0}\n"
+)
+INSTALLABLE = (
+    "Failed to build installable wheels for some pyproject.toml based projects"
+)
+
+
+@pytest.mark.parametrize(
+    ("log", "found"),
+    [
+        # One failed package, in the endings of three pip generations.
+        (
+            WHEEL_STEP.format("demo-one") + "Failed to build demo-one\n"
+            "ERROR: Could not build wheels for demo-one, which is required to "
+            "install pyproject.toml-based projects",
+            True,
+        ),
+        (
+            WHEEL_STEP.format("demo-one") + "Failed to build demo-one\n"
+            f"ERROR: {INSTALLABLE} (demo-one)",
+            True,
+        ),
+        (
+            WHEEL_STEP.format("demo-one") + "Failed to build demo-one\n"
+            f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n╰─> demo-one",
+            True,
+        ),
+        # A second failed package is only transitive.
+        (
+            WHEEL_STEP.format("demo-child")
+            + WHEEL_STEP.format("demo-one")
+            + "Failed to build demo-child demo-one\n"
+            "ERROR: Could not build wheels for demo-child, demo-one, which is "
+            "required to install pyproject.toml-based projects",
+            False,
+        ),
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                "Failed to build demo-one demo-child"
+            ),
+            False,
+        ),
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                f"ERROR: {INSTALLABLE} (demo-child, demo-one)"
+            ),
+            False,
+        ),
+        (WHEEL_STEP.format("demo-child") + WHEEL_STEP.format("demo-one"), False),
+        # Quiet pip prints no earlier list, only the summary's detail line.
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                f"error: failed-wheel-build-for-install\n\n× {INSTALLABLE}\n"
+                "╰─> demo-one\n"
+            ),
+            True,
+        ),
+        # Without Unicode pip prints the names on a plain line.
+        (
+            (
+                f"error: failed-wheel-build-for-install\n\n{INSTALLABLE}\n\n"
+                "demo-one\nERROR: Failed building wheel for demo-one"
+            ),
+            True,
+        ),
+        (
+            (
+                f"error: failed-wheel-build-for-install\n\n{INSTALLABLE}\n\n"
+                "demo-one, demo-child\nERROR: Failed building wheel for demo-one"
+            ),
+            False,
+        ),
+        # The detail line adds a package that the earlier list left out.
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\nFailed to build demo-one\n"
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                "╰─> demo-one, demo-child"
+            ),
+            False,
+        ),
+        # A complete summary does not supply the names a cut-off one lost.
+        *(
+            (
+                (
+                    f"ERROR: Failed building wheel for demo-one\n{cut_off}\n"
+                    f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                    "╰─> demo-one"
+                ),
+                False,
+            )
+            for cut_off in (
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}",
+                "error: failed-wheel-build-for-install",
+                f"× {INSTALLABLE}",
+            )
+        ),
+        (
+            (
+                f"× {INSTALLABLE}\nERROR: {INSTALLABLE} (demo-one)\ndemo-one\n"
+                "ERROR: Failed building wheel for demo-one"
+            ),
+            False,
+        ),
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                f"× {INSTALLABLE}\n× {INSTALLABLE}\n╰─> demo-one"
+            ),
+            False,
+        ),
+        # The summary is cut off before its detail line, or the line is unsafe.
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\nFailed to build demo-one\n"
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}"
+            ),
+            False,
+        ),
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                f"× {INSTALLABLE}\n╰─> demo-one\x00"
+            ),
+            False,
+        ),
+        (
+            (
+                "ERROR: Failed building wheel for demo-one\n"
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                "╰─> demo-child, demo-one"
+            ),
+            False,
+        ),
+        # A name that cannot be read is not ignored.
+        (
+            (
+                "ERROR: Failed building wheel for /tmp/demo-child\n"
+                "ERROR: Failed building wheel for demo-one"
+            ),
+            False,
+        ),
+        # Every summary is read, wherever it stands in the log.
+        (
+            (
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                "╰─> demo-child\n"
+                "ERROR: Failed building wheel for demo-one\nFailed to build demo-one"
+            ),
+            False,
+        ),
+        (
+            (
+                "Failed to build demo-one\n"
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                "╰─> demo-one\n"
+                f"error: failed-wheel-build-for-install\n× {INSTALLABLE}\n"
+                "╰─> demo-child\n"
+                "ERROR: Failed building wheel for demo-one"
+            ),
+            False,
+        ),
+        (
+            (
+                f"Failed to build demo-one\n× {INSTALLABLE}\n× {INSTALLABLE}\n"
+                "ERROR: Failed building wheel for demo-one"
+            ),
+            False,
+        ),
+        ("ERROR: Failed building wheel for demo-one\n" * 2, True),
+    ],
+)
+def test_incomplete_metadata_needs_every_failed_build_to_be_read(
+    log: str, found: bool
+) -> None:
+    result = evidence(log)
+    assert result.packages == ("demo-one",) or not found
+    unknown = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    targets = repair_targets(result, unknown, ALLOWED)
+    assert (targets.status is TargetStatus.TARGETS_FOUND) is found
+    assert [row.name for row in targets.rows] == ["demo-one"] * found
+
+
+def test_incomplete_metadata_needs_every_refused_wheel_to_be_read() -> None:
+    suffix = "is not a supported wheel on this platform."
+    known = f"ERROR: demo_one-1.0-py3-none-any.whl {suffix}"
+    unreadable = f"ERROR: demo_child-1.0.whl {suffix}"
+    graph = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    for log, found in (
+        (known, True),
+        (f"{unreadable}\n{known}", False),
+        (f"{known}\x00\nretrying\n{known}", False),
+    ):
+        result = evidence(log)
+        assert result.packages == ("demo-one",) and result.precision == "exact"
+        targets = repair_targets(result, graph, ALLOWED)
+        assert (targets.status is TargetStatus.TARGETS_FOUND) is found
+
+
+@pytest.mark.parametrize(
+    ("earlier", "found"),
+    [
+        ("Demo depends on network access", True),
+        (
+            (
+                "ERROR: Cannot install demo-child==1.0 and demo-one==1.0 because these "
+                "package versions have conflicting dependencies."
+            ),
+            False,
+        ),
+        (
+            (
+                "ERROR: Package 'demo-child' requires a different Python: "
+                "3.11 not in '>=3.12'"
+            ),
+            False,
+        ),
+        ("ERROR: Failed building wheel for demo-one", True),
+        ("ERROR: Failed building wheel for demo-one\x00", False),
+    ],
+)
+def test_incomplete_metadata_needs_earlier_errors_to_be_read(
+    earlier: str, found: bool
+) -> None:
+    request = "ERROR: No matching distribution found for demo-one==1.0"
+    result = evidence(f"{earlier}\nretrying\n{request}")
+    assert result.requirements == (RequestedRequirement("demo-one", "==1.0"),)
+    graph = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    targets = repair_targets(result, graph, ALLOWED)
+    assert (targets.status is TargetStatus.TARGETS_FOUND) is found
+
+
+def test_unread_names_do_not_change_attribution_with_complete_metadata() -> None:
+    result = evidence(
+        "ERROR: Failed building wheel for demo-one\nFailed to build demo-one demo-child"
+    )
+    assert result.precision == "exact" and not result.fully_named
+    graph = build_graph(
+        "demo-one==1.0",
+        {"demo-one": {"1.0": []}},
+        selected_versions={"demo-one": "1.0"},
+        allowed_edits=ALLOWED,
+    )
+    targets = repair_targets(result, graph, ALLOWED)
+    assert targets.status is TargetStatus.TARGETS_FOUND and targets.complete
+
+
+@pytest.mark.parametrize(
+    ("details", "found"),
+    [
+        ("The user requested demo-one==1.0\nThe user requested demo-two==2.0", True),
+        ("The user requested demo-one==1.1", False),
+        ("The user requested demo-one", False),
+        ("demo-one 1.0 depends on demo-two<2", False),
+        ("demo-one 1.0 depends on demo-child", False),
+    ],
+)
+def test_incomplete_metadata_refuses_conflicts_with_another_packages_request(
+    details: str, found: bool
+) -> None:
+    result = evidence(
+        f"ERROR: {CONFLICT_LOG}\nThe conflict is caused by:\n{details}\n"
+        "ERROR: ResolutionImpossible"
+    )
+    assert result.packages == ("demo-one", "demo-two")
+    graph = build_graph("demo-one==1.0\ndemo-two==2.0", {}, allowed_edits=ALLOWED)
+    targets = repair_targets(result, graph, ALLOWED)
+    assert (targets.status is TargetStatus.TARGETS_FOUND) is found
+
+
+def test_earlier_request_for_another_version_is_not_overlooked() -> None:
+    graph = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    request = "ERROR: No matching distribution found for demo-one"
+    for earlier, found in (("==1.0", True), ("==1.1", False), ("", False)):
+        log = f"{request}{earlier}\nretrying\n{request}==1.0"
+        targets = repair_targets(evidence(log), graph, ALLOWED)
+        assert (targets.status is TargetStatus.TARGETS_FOUND) is found
+
+
+def test_exact_precision_and_full_naming_are_both_required() -> None:
+    requirements = (RequestedRequirement("demo-one", "==1.0"),)
+    graph = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    unstated = FailureEvidence("version", requirements, "high", "exact")
+    inferred = FailureEvidence(
+        "build", requirements, "high", "inferred", fully_named=True
+    )
+    for item in (unstated, inferred):
+        status = repair_targets(item, graph, ALLOWED).status
+        assert status is TargetStatus.INCOMPLETE_METADATA
+
+
+def test_name_checks_stay_bounded_on_hostile_logs() -> None:
+    letters = [(char.lower(), char.upper()) for char in "demo"]
+    ending = [(char.lower(), char.upper()) for char in "one"]
+    spellings = [
+        "".join(parts) for parts in product(*letters, ("-", "_", "."), *ending)
+    ]
+    assert len(spellings) == 384
+    varied = "".join(f"Failed to build {name}\n" for name in spellings)
+    repeated = ("Failed to build " + "demo-one " * 400 + "\n") * 1500
+    last = "ERROR: Failed building wheel for demo-one"
+    few = "".join(f"Failed to build {name}\n" for name in spellings[:200])
+    assert evidence(few + last).fully_named
+    assert not evidence(varied + last).fully_named
+    started = process_time()
+    assert evidence(repeated + last).fully_named
+    assert process_time() - started < 10
+
+
+def test_incomplete_metadata_refuses_inferred_source_build_evidence() -> None:
+    result = evidence(
+        "Collecting demo-one==1.0\n"
+        "Preparing metadata (pyproject.toml) ... finished with status 'error'\n"
+        "ERROR: metadata-generation-failed"
+    )
+    assert result.precision == "inferred"
+    assert result.requirements == (RequestedRequirement("demo-one", "==1.0"),)
+    graph = build_graph("demo-one==1.0", {}, allowed_edits=ALLOWED)
+    targets = repair_targets(result, graph, ALLOWED)
+    assert targets.status is TargetStatus.INCOMPLETE_METADATA and targets.rows == ()
 
 
 def test_system_dependency_failure_blocks_manifest_edits_even_with_a_named_package() -> (
