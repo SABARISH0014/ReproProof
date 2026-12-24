@@ -496,7 +496,8 @@ Synchronous host filesystem operations are checked at phase boundaries.
 The native limit has no supporting
 measurement. The input digest includes tar mode bits and is platform
 specific across Windows and POSIX.
-The public index request has its own 15-second deadline and an 8 MiB cap.
+The public index request has its own 15-second deadline and an 8 MiB cap
+(raised to 16 MiB on Day 13).
 
 A passing baseline is `compatible`. A candidate must pass twice from
 fresh copies to be `repaired`. When neither a test nor a supplied oracle
@@ -843,3 +844,63 @@ golden folder outside the repository, and the user alone merging to `main`.
 
 The `STATE.md` update in the task steps now comes before the independent
 review, so the reviewer sees it and it is part of the same commit.
+
+## Day 13 registry retrieval (24 Dec 2026)
+
+`PyPIClient` now reads `https://pypi.org/simple/<name>/` as
+`application/vnd.pypi.simple.v1+json`. PyPI's documentation deprecates the
+`releases` key of the old JSON address and recommends this API. There is no
+fallback to the old address, so a failure is reported as unavailable instead
+of being answered from a second source. The transport rules are unchanged
+except for the size limit. A response with another media type, or with more
+than one `Content-Type` header, is refused.
+
+`parse_simple_index` reads live and recorded responses with the same rules.
+A malformed or contradictory response fails as a whole, with a message that
+contains none of its content. One odd file is skipped, because real projects
+publish old installers, unadvertised versions and names that parse as another
+project. Failing on those would make ordinary packages unusable.
+
+- A file is skipped when its format is unsupported, its name cannot be parsed,
+  it belongs to another project, or its version is absent from an advertised
+  `versions` list. An empty list advertises nothing.
+- An empty `requires-python` also skips the file. The selector reads both an
+  absent and an empty requirement as compatible, and an empty one is not
+  evidence of that.
+- Records for one filename conflict when their yanked status or Python
+  requirement differs. This is checked before skipping, so the order of the
+  records does not matter. Other fields are not kept and are not compared.
+- Versions are written in the standard form (`1.0-1` becomes `1.0.post1`).
+  Equal versions such as `1.0` and `1.0.0` form one release. An advertised
+  spelling is preferred, then the lowest one in string order.
+- An advertised release with no usable files is kept with an empty file list.
+  An unparseable version label is dropped.
+- Missing `meta.api-version` means 1.0, as the specification requires. Any
+  1.x version is accepted.
+- The filename checks are the ones used before Day 13. Filenames are only
+  parsed and compared. They are never used as a path, so a name such as `..`
+  is skipped like any other name that cannot be parsed.
+- Unknown fields are ignored, but the whole response must still be JSON that
+  Python can read. An integer of more than 4,300 digits is refused, because
+  Python limits the conversion.
+
+The size limit is 16 MiB, for both the live client and the parser. Sizes
+measured on 24 Dec 2026, in uncompressed bytes:
+
+| Package | New address | Old address |
+|---|---|---|
+| pydantic-core | 9,936,094 | 13,350,202 |
+| grpcio-tools | 7,724,215 | 10,410,803 |
+| aiohttp | 7,611,838 | 9,472,101 |
+| grpcio | 7,348,325 | 9,952,044 |
+
+Of 18 large packages measured, only pydantic-core exceeded the former limit of
+8 MiB (8,388,608 bytes) at the new address. The 8 MiB limit on reading a
+manifest is separate and unchanged.
+
+The index response carries no dependency list. Missing dependency metadata
+means unknown. It never means that a release has no dependencies.
+
+Tests are offline and use synthetic files plus one excerpt of PyPI's
+documentation example (see `tests/fixtures/index/README.md`). They do not
+prove that the live address works.
