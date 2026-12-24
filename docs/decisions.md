@@ -904,3 +904,61 @@ means unknown. It never means that a release has no dependencies.
 Tests are offline and use synthetic files plus one excerpt of PyPI's
 documentation example (see `tests/fixtures/index/README.md`). They do not
 prove that the live address works.
+
+## Day 14 candidate generation (24 Dec 2026)
+
+`generate_candidates` turns repair targets into single-pin edits. It uses the
+Day 13 index client and the existing selector, which is unchanged. The v0.1
+`repair` command does not use it yet.
+
+- Only an editable `==` pin with a stable version is replaced. Other rows are
+  skipped with a trace entry.
+- Releases that break a known requirement of another package are removed
+  before the selector picks its three, so they do not use up places. The pin
+  being replaced and a package's requirement on itself are not applied.
+  Requirements with markers are applied without evaluating the marker, as on
+  Day 11.
+- Candidates are ordered nearest first for each package. With several
+  packages, each one's nearest release comes before any second choice, and
+  names break ties. `merge_candidates` sorts by state key, so it does not
+  decide this order.
+- A matching wheel is preferred for platform and build failures, because it
+  may avoid the source build. This matters only when source installs are
+  allowed.
+- One call looks up at most 8 packages within one shared time limit. A caller
+  may lower the package limit but not raise it, and the time limit is checked
+  again after each lookup and selection. More packages are refused instead of
+  being cut off silently. An index failure is raised, so it cannot be mistaken
+  for "no repair exists".
+
+The index gives no dependency list. Each batch therefore records what was not
+checked: the dependencies of a proposed version always, and the requirements
+of other packages whenever the graph is incomplete. A candidate is a proposal
+to validate. It is never reported as compatible.
+
+Day 12 returned repair targets only for a complete graph. Without dependency
+metadata that blocks every real project, so there is one exception. All of
+these must hold:
+
+- the evidence is exact;
+- every package named in the error is itself an editable line in
+  `requirements.txt`;
+- a version requested in the error equals that line's pin, because another
+  request may come from a different package. For the same reason, a resolver
+  message that names a package without a version is refused, and so is a
+  conflict whose details say that one package depends on another. pip prints
+  such details for most conflicts, so most need complete metadata;
+- every line read from the log that names a failing package was understood.
+  `FailureEvidence.fully_named` records this and is false by default.
+  Extraction may leave out a line it cannot read, such as pip's
+  "Failed to build a b". pip's closing summary puts the names on the next
+  line, so this check reads that line too, and refuses if it is missing or
+  unreadable. The other rules still skip it. It is safe to ignore that only when the graph is
+  complete. The log reader drops lines over its length limit, and those are
+  not checked. pip also prints one line for each failed package.
+
+Only the named lines are returned, and the result is still marked incomplete.
+Anything else is refused as before. Inferred evidence stays refused when
+metadata is incomplete. An example is a source build that fails while
+preparing metadata, where the package is taken from the preceding
+"Collecting" line and not named by the error itself.

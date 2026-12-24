@@ -7,6 +7,7 @@ from enum import StrEnum
 from typing import Literal
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.utils import (
     InvalidWheelFilename,
     canonicalize_name,
@@ -16,6 +17,7 @@ from packaging.utils import (
 from reproproof.adapters.python import parse_requirement
 from reproproof.classifier import (
     COMPILER_LOCATION,
+    DETAIL_PREFIX,
     LEGACY_SUCCESS,
     MAX_PACKAGE,
     NO_DISTRIBUTIONS_RULE,
@@ -40,6 +42,7 @@ from reproproof.search_trace import Action, Reason, SearchTrace
 
 MAX_REQUIREMENTS = 16
 MAX_SPECIFIER = 256
+MAX_NAME_SPELLINGS = 256
 
 Precision = Literal["exact", "inferred", "unknown"]
 
@@ -94,6 +97,9 @@ class FailureEvidence:
     confidence: Confidence
     precision: Precision
     tooling: ToolingReason | None = None
+    # True only if every diagnostic that names a package was understood, and
+    # each request can be the named package's own manifest line.
+    fully_named: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -146,6 +152,10 @@ CONFLICT_DETAIL = re.compile(
     r"|\d{1,3}\. (?:loosen|remove)\b.*)$",
     re.IGNORECASE,
 )
+USER_REQUEST = re.compile(r"^the user requested (?P<requirement>.+)$", re.IGNORECASE)
+PACKAGE_REQUEST = re.compile(
+    r"^[a-z0-9_.\[\]-]+(?: [^ ]+)? depends on .+$", re.IGNORECASE
+)
 RUNTIME_PACKAGE = re.compile(
     r"""^(?:error: )?package ['"](?P<requirement>[^'"]+)['"] requires a different python\b""",
     re.IGNORECASE,
@@ -165,6 +175,10 @@ INSTALLABLE_WHEEL = re.compile(
     r"^(?:(?:error:|×)\s*+)?failed to build installable wheels for some "
     r"pyproject\.toml based projects\b|^error: failed-wheel-build-for-install\b",
     re.IGNORECASE,
+)
+INSTALLABLE_NAMES = re.compile(r"\((?P<names>[^()]+)\)$")
+INSTALLABLE_CODE = re.compile(
+    r"^error: failed-wheel-build-for-install\b", re.IGNORECASE
 )
 WHEEL_PLATFORM = re.compile(
     r"^(?:error: )?(?:(?P<wheel>[a-z0-9_.+-]{1,240}\.whl) is not a supported wheel|"
@@ -432,6 +446,77 @@ def _resolver_requirements(
     return tuple(sorted(requirements))
 
 
+def _fully_named(
+    lines: list[tuple[str, bool]], requirements: tuple[RequestedRequirement, ...]
+) -> bool:
+    """Check every naming diagnostic in the log against the extracted requirements.
+
+    Extraction may leave out a line it cannot read. That is safe when the whole
+    graph is known, but not when the rows rest on the names alone.
+    """
+    packages = {item.package for item in requirements}
+    read: dict[str, RequestedRequirement | None] = {}
+    summary = coded = False
+    conflict = package_request = False
+    for line, unsafe in lines:
+        versioned = False
+        texts: list[str]
+        conflict |= bool(CONFLICT.match(line) or RESOLUTION.match(line))
+        if summary and not INSTALLABLE_WHEEL.match(line):
+            # pip names the packages straight after its summary, with a plain
+            # line instead of the arrow when the output is not Unicode.
+            summary = False
+            texts = re.split(r"[,\s]+", line.removeprefix(DETAIL_PREFIX).strip())
+        elif hit := CONFLICT.match(line):
+            texts = CONFLICT_SEPARATOR.split(hit["requirements"])
+        elif hit := RUNTIME_PACKAGE.match(line):
+            texts = [hit["requirement"]]
+        elif hit := RESOLVER.match(line) or USER_REQUEST.match(line):
+            # A pinned line always requests a version.
+            versioned = True
+            texts = [VERSION_LIST.sub("", hit["requirement"]).rstrip()]
+        elif PACKAGE_REQUEST.match(line):
+            package_request = True
+            continue
+        elif hit := WHEEL_BUILD.match(line):
+            texts = re.split(r"[,\s]+", hit["requirement"].strip())
+        elif INSTALLABLE_WHEEL.match(line):
+            names = INSTALLABLE_NAMES.search(line)
+            code = bool(INSTALLABLE_CODE.match(line))
+            if summary and (code or not coded or names is not None):
+                # A new summary began before the last one named its packages.
+                return False
+            coded = code
+            if names is None:
+                summary = True
+                continue
+            texts = re.split(r"[,\s]+", names["names"].strip())
+        elif hit := WHEEL_PLATFORM.match(line):
+            wheel = _wheel_requirement(hit["wheel"])
+            if unsafe or wheel not in requirements:
+                return False
+            continue
+        else:
+            continue
+        if unsafe or redact(line) != line:
+            return False
+        for text in texts:
+            if text not in read:
+                if len(read) >= MAX_NAME_SPELLINGS:
+                    return False
+                read[text] = _requirement(text)
+            item = read[text]
+            if item is None or item.package not in packages:
+                return False
+            if item.specifier:
+                if item not in requirements:
+                    return False
+            elif versioned:
+                return False
+    # Build output can also say that something "depends on" something else.
+    return not (summary or (conflict and package_request))
+
+
 def _tooling_reason(
     lines: list[tuple[str, bool]],
     terminal: list[tuple[str, bool]],
@@ -529,7 +614,8 @@ def extract_failure_evidence(
         or failure.rule_id == "evidence.ambiguous"
     ):
         return FailureEvidence(failure.category, (), failure.confidence, "unknown")
-    lines, _ = _bounded_lines(log, reject_long_lines=True)
+    detailed, _ = _bounded_lines(log, reject_long_lines=True, keep_details=True)
+    lines = [item for item in detailed if not item[0].startswith(DETAIL_PREFIX)]
     terminal = _terminal_block(lines)
     if (
         failure.category in ("version", "runtime", "conflict")
@@ -541,6 +627,7 @@ def extract_failure_evidence(
             requirements,
             failure.confidence,
             "exact" if requirements else "unknown",
+            fully_named=bool(requirements) and _fully_named(detailed, requirements),
         )
     reason = _tooling_reason(lines, terminal, failure.category)
     if reason is None:
@@ -552,7 +639,12 @@ def extract_failure_evidence(
         else "build"
     )
     return FailureEvidence(
-        category, requirements, failure.confidence, precision, reason
+        category,
+        requirements,
+        failure.confidence,
+        precision,
+        reason,
+        fully_named=precision == "exact" and _fully_named(detailed, requirements),
     )
 
 
@@ -579,6 +671,26 @@ def repair_targets(
     return result
 
 
+def _named_rows(
+    evidence: FailureEvidence, graph: DependencyGraph
+) -> tuple[ManifestRow, ...]:
+    """Return the rows the error names outright, or nothing if any is in doubt."""
+    if evidence.precision != "exact" or not evidence.fully_named:
+        return ()
+    editable = {row.name: row for row in graph.manifest_rows if row.editable}
+    rows = {}
+    for item in evidence.requirements:
+        row = editable.get(item.package)
+        # Another package may have requested a version that differs from the pin.
+        if row is None or (
+            item.specifier
+            and SpecifierSet(item.specifier) != SpecifierSet(row.specifier)
+        ):
+            return ()
+        rows[row.name] = row
+    return tuple(rows[name] for name in sorted(rows))
+
+
 def _targets(
     evidence: FailureEvidence, graph: DependencyGraph, allowed_edits: Collection[str]
 ) -> tuple[TargetStatus, tuple[ManifestRow, ...]]:
@@ -587,6 +699,9 @@ def _targets(
     if evidence.precision == "unknown" or not evidence.packages:
         return TargetStatus.NO_PACKAGE_IN_EVIDENCE, ()
     if not graph.complete:
+        named = _named_rows(evidence, graph) if DESTINATION in allowed_edits else ()
+        if named:
+            return TargetStatus.TARGETS_FOUND, named
         return TargetStatus.INCOMPLETE_METADATA, ()
     rows: set[ManifestRow] = set()
     for package in evidence.packages:
