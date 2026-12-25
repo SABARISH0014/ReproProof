@@ -27,6 +27,8 @@ class Reason(StrEnum):
     CONSTRAINT = "constraint"
     NOT_ALLOWED = "not_allowed"
     DEPTH_LIMIT = "depth_limit"
+    # One run passed. A second is needed before anything is verified.
+    PASSED = "passed"
     VERIFIED = "verified"
     FAILED = "failed"
 
