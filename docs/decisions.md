@@ -962,3 +962,63 @@ Anything else is refused as before. Inferred evidence stays refused when
 metadata is incomplete. An example is a source build that fails while
 preparing metadata, where the package is taken from the preceding
 "Collecting" line and not named by the error itself.
+
+## Day 15 profile constraints (25 Dec 2026)
+
+`search_profile.py` limits the search to what applies on the probed target.
+`generate_candidates` uses it. The v0.1 `repair` command and the file selector
+are unchanged.
+
+Profile check:
+
+- A profile is used only if it was probed for the requested target, its
+  observation matches, and every evidence record supports it. Otherwise it is
+  refused before any index request. Before this, a profile of another CPU was
+  used without a warning.
+- There must be exactly one container probe record, as the probe writes it. The
+  file selector reads the first one, so a second could disagree unnoticed. The
+  record must itself hold the system, CPU and Python version that were
+  observed, because a verdict alone proves nothing. It is read with the
+  probe's own decoder, which refuses repeated keys.
+- CPU aliases such as arm64 and aarch64 count as equal only in this check.
+  Markers see the spelling recorded by the probe (`uname.machine`), as pip on
+  the target would.
+- Without a profile, every target fact is unknown. Candidates are still
+  listed, but the batch is marked unverified and
+  `CandidateBatch.for_execution()` raises `UnverifiedTarget`. The Day 17 search
+  loop must take its candidates from that method.
+
+Markers:
+
+- `Marker.evaluate()` fills missing values from the machine it runs on, so it
+  is not used. Each comparison goes through `evaluate_prepared()` with the
+  target facts only. A missing fact raises an error there, which becomes
+  "unknown".
+- `sys_platform`, `os_name` and `platform_python_implementation` are not
+  probed directly. They follow from a probed Linux system and a probed CPython.
+- A comparison of two names, or of two quoted values, is undecided.
+  `packaging` would read the second name as plain text.
+- The graph keeps the original text of a marker that contains a backslash.
+  `str(Marker)` does not restore escapes, so its text can mean something else
+  when it is read again, or cannot be read at all.
+- Unknown values follow three-valued logic: "true or unknown" is true, "false
+  and unknown" is false, and anything else involving an unknown is unknown.
+- A requirement that does not apply is dropped, with the packages needed only
+  through it. An undecided requirement is kept, with everything reachable
+  through it, and the batch records `markers` as not checked.
+- Optional dependencies count only when a kept requirement asks for that
+  extra. This covers extras requested by dependencies. Optional dependency
+  groups are not supported, and a marker that uses them stays undecided.
+- Marker evaluation counts against the time limit of `generate_candidates`,
+  which is checked before each new evaluation.
+
+`build_graph` does not resolve anything. It expands the versions and metadata
+its caller supplies, and it does not know which environment they came from.
+Nothing in `src/` calls it yet. If the metadata was collected on another
+machine, packages needed only on the target may be missing. Every batch
+therefore records `target_only_packages` as not checked. Resolving on the
+target is outside Day 15.
+
+`repair_targets` should receive the graph returned by `apply_facts`.
+Otherwise a line can be blamed for a requirement that does not apply on the
+target.
