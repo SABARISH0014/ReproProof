@@ -61,14 +61,18 @@ def record_patch(
             updated = replacement
         current = current.parent
 
+    return RecordedPatch(updated, manifest_diff(root_text, updated))
+
+
+def manifest_diff(before: str, after: str) -> str:
+    """Return the patch text that a search records for an edited manifest."""
     lines = unified_diff(
-        list(io.StringIO(root_text)),
-        list(io.StringIO(updated)),
+        list(io.StringIO(before)),
+        list(io.StringIO(after)),
         fromfile=f"a/{DESTINATION}",
         tofile=f"b/{DESTINATION}",
     )
-    diff = "".join(
+    return "".join(
         line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
         for line in lines
     )
-    return RecordedPatch(updated, diff)

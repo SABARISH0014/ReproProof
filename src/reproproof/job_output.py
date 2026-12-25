@@ -23,7 +23,10 @@ from reproproof.classifier import ANSI, redact, sanitized_log
 from reproproof.contracts import SHA256, JobId, JobState, RepairResult
 from reproproof.execution import InstallPolicy
 from reproproof.output_safety import credential_content, sensitive_path
-from reproproof.repair import Attempt
+from reproproof.repair import Attempt, RepairMethod, RepairValidation
+from reproproof.search_fallback import FallbackReason, LineKind
+from reproproof.search_loop import RunKind, RunStatus
+from reproproof.search_structures import Termination
 from reproproof.source_tree import is_link, read_regular_file
 
 MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
@@ -63,6 +66,15 @@ ORACLE_FLAGS: dict[str, tuple[bool | None, ...]] = {
 }
 
 
+# How far a published repair was checked, by validation mode.
+REPAIR_VALIDATION: dict[str, RepairValidation] = {
+    "install-only": "limited",
+    "declared-tests": "limited",
+    "supplied-oracle": "full",
+}
+LIMITED_NOTE = "Limited validation. No supplied oracle checked this repair."
+
+
 class PackageError(ValueError):
     """The requested package could not be emitted safely."""
 
@@ -90,6 +102,86 @@ def rename_new(staged: Path, output: Path) -> None:
         raise OSError(code, os.strerror(code), output)
 
 
+Count = Annotated[int, Field(ge=0)]
+Seconds = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+class _SearchPart(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class SearchPackage(_SearchPart):
+    name: str
+    specifier: str
+
+
+class SearchLog(_SearchPart):
+    """What the search read from one failed install log."""
+
+    category: str
+    rule_id: str
+    packages: tuple[SearchPackage, ...]
+    precision: str
+    fully_named: bool
+    log_sha256: SHA256
+    log_bytes: Count
+    log_capped: bool
+
+
+class SearchRun(_SearchPart):
+    label: str
+    kind: RunKind
+    edits: tuple[str, ...]
+    status: RunStatus
+    step: str
+    seconds: Seconds
+    log: SearchLog | None
+
+
+class SearchLimitValues(_SearchPart):
+    generated: Count
+    follow_up_reserve: Count
+    runs: Count
+    extra_runs: Count
+    checks: Count
+    edits: Count
+    wall_seconds: Seconds
+
+
+class SearchReport(_SearchPart):
+    """The record of one bounded search. Its status is not the job's outcome."""
+
+    status: Termination
+    reason: str
+    elapsed_seconds: Seconds
+    limits: SearchLimitValues
+    generated: Count
+    used: dict[str, Count]
+    runs: tuple[SearchRun, ...]
+    candidate: tuple[str, ...] | None
+    unstable: tuple[tuple[str, ...], ...]
+    passed_once: tuple[str, ...] | None
+    diff: str | None
+    unknown: tuple[str, ...]
+
+
+class UnreadableLineReport(_SearchPart):
+    line: Annotated[int, Field(ge=1)] | None
+    kind: LineKind
+
+
+class FallbackReport(_SearchPart):
+    """Why the single-pass method took over.
+
+    This record holds no line's text. The edited manifest in the result does.
+    """
+
+    reasons: tuple[FallbackReason, ...]
+    unreadable_lines: tuple[UnreadableLineReport, ...]
+    # Lines that include a file which could not be checked for the package.
+    unchecked_includes: tuple[Annotated[int, Field(ge=1)], ...]
+
+
 class JobReportDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -103,7 +195,9 @@ class JobReportDraft(BaseModel):
     install_policy: InstallPolicy
     elapsed_seconds: float = Field(ge=0)
     # Preserve the published v1 schema while reporting the running tool version.
-    tool_version: str = Field(default=__version__, json_schema_extra={"default": "0.0.1"})
+    tool_version: str = Field(
+        default=__version__, json_schema_extra={"default": "0.0.1"}
+    )
     tool_sha256: SHA256
     image: str
     image_digest: str
@@ -113,6 +207,12 @@ class JobReportDraft(BaseModel):
     test_oracle_existed: bool | None
     archive_sha256: SHA256 | None = None
     exclusions: dict[str, Annotated[int, Field(ge=0)]] = Field(default_factory=dict)
+    # These four are absent from reports written before version 0.2.0.
+    repair_method: RepairMethod | None = None
+    # Read this, not `result.verified`, to tell how far a repair was checked.
+    repair_validation: RepairValidation | None = None
+    search: SearchReport | None = None
+    fallback: FallbackReport | None = None
 
 
 def _report_schema(schema: dict[str, Any]) -> None:
@@ -137,6 +237,7 @@ def _report_schema(schema: dict[str, Any]) -> None:
                         if outcome == "repaired"
                         else {
                             "archive_sha256": {"type": "null"},
+                            "repair_validation": {"type": "null"},
                             **(
                                 {
                                     "result": {
@@ -161,7 +262,17 @@ def _report_schema(schema: dict[str, Any]) -> None:
                 "properties": {"validation": {"const": validation}},
                 "required": ["validation"],
             },
-            "then": {"properties": {"test_oracle_existed": {"enum": list(flags)}}},
+            "then": {
+                "properties": {
+                    "test_oracle_existed": {"enum": list(flags)},
+                    "repair_validation": {
+                        "enum": [
+                            None,
+                            *filter(None, [REPAIR_VALIDATION.get(validation)]),
+                        ]
+                    },
+                }
+            },
         }
         for validation, flags in ORACLE_FLAGS.items()
     ]
@@ -193,6 +304,9 @@ class JobReport(JobReportDraft):
             raise ValueError("This report outcome cannot contain a verified repair")
         if self.test_oracle_existed not in ORACLE_FLAGS[self.validation]:
             raise ValueError("Test oracle flag does not match the validation mode")
+        # The published schema also ties the value to the validation mode.
+        if self.repair_validation is not None and self.outcome != "repaired":
+            raise ValueError("Only a repaired report has a repair validation")
         return self
 
 
@@ -355,12 +469,15 @@ def publish_report(
             if clean_text(diff) != diff:
                 raise PackageError("The dependency diff contains unsafe text")
             _write(staged / "dependency.diff", diff)
+            limited = report.repair_validation == "limited"
             instructions = (
                 "Extract repaired-source.zip into a fresh directory.\n"
                 "Use the Python runtime and platform in report.json.\n"
                 "Install dependencies from the extracted project using the policy in report.json.\n"
             )
             target = result.job.target
+            if limited:
+                instructions += f"{LIMITED_NOTE}\n"
             instructions += f"Verified platform: {target.os}/{target.cpu} ({result.execution.execution}).\n"
             if exclusions:
                 excluded = ", ".join(
@@ -393,13 +510,16 @@ def publish_report(
         )
         _write(
             staged / "logs.txt",
-            (logs or sanitized_log(clean_text(report.reason).encode())) + "\n",
+            (f"{LIMITED_NOTE}\n" if report.repair_validation == "limited" else "")
+            + (logs or sanitized_log(clean_text(report.reason).encode()))
+            + "\n",
         )
         if repaired is not None:
             _write(
                 staged / "report.html",
                 '<!doctype html>\n<html lang="en"><meta charset="utf-8">'
                 "<title>ReproProof report</title><h1>ReproProof report</h1>"
+                f"{f'<p>{LIMITED_NOTE}</p>' if limited else ''}"
                 f"<pre>{escape(document, quote=True)}</pre></html>\n",
             )
         _write(

@@ -6,6 +6,7 @@ import json
 import re
 import stat
 import sys
+from collections.abc import Callable
 from difflib import unified_diff
 from io import BytesIO
 from pathlib import Path
@@ -431,8 +432,15 @@ def check_bundle(
 
 
 def check_repository(
-    root: Path, evidence: Path, *, allow_missing: bool = False
+    root: Path,
+    evidence: Path,
+    *,
+    allow_missing: bool = False,
+    gate: str = "G1",
+    select: Callable[[Path], dict[Path, CaseSpec]] = case_specs,
+    inspect: Callable[[CaseSpec, dict[str, bytes]], None] | None = None,
 ) -> Report:
+    """Check a gate's receipts. `inspect` can only add checks to each case."""
     report: Report = {
         "passed": False,
         "pending": False,
@@ -447,7 +455,7 @@ def check_repository(
     ):
         report["pending"] = True
         if not allow_missing:
-            errors.append("G1 evidence is missing")
+            errors.append(f"{gate} evidence is missing")
         return report
     try:
         if (
@@ -456,10 +464,12 @@ def check_repository(
             or evidence.absolute().resolve() != evidence.absolute()
         ):
             raise GateError("Evidence must be a regular directory")
-        cases = case_specs(root)
+        cases = select(root)
         names = {spec.id for spec in cases.values()}
         if {path.name for path in evidence.iterdir()} != names | {MANIFEST}:
-            errors.append("The G1 evidence file set does not match the Python cases")
+            errors.append(
+                f"The {gate} evidence file set does not match the Python cases"
+            )
         hashes = {}
         for path, spec in cases.items():
             try:
@@ -475,6 +485,8 @@ def check_repository(
                 for name, raw in data.items():
                     hashes[f"{spec.id}/{name}"] = hashlib.sha256(raw).hexdigest()
                 check_bundle(root, path.parent / "project", spec, data)
+                if inspect is not None:
+                    inspect(spec, data)
                 report["cases_checked"] += 1
             except GateError as error:
                 errors.append(f"{spec.id}: {error}")
@@ -492,7 +504,7 @@ def check_repository(
     except GateError as error:
         errors.append(str(error))
     except (OSError, ValueError, UnicodeError):
-        errors.append("Could not read the G1 evidence or case metadata")
+        errors.append(f"Could not read the {gate} evidence or case metadata")
     report["passed"] = not errors
     return report
 

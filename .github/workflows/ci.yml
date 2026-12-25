@@ -52,6 +52,9 @@ jobs:
       - name: Check G1 evidence
         shell: bash
         run: python scripts/check_g1_signoff.py --allow-missing 2>&1
+      - name: Check G2 receipts
+        shell: bash
+        run: python scripts/check_g2_signoff.py --allow-missing 2>&1
       - run: reproproof --version
       - run: reproproof doctor --help
       - run: python scripts/check_doctor_output.py

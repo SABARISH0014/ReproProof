@@ -176,6 +176,11 @@ def _run_job(context: typer.Context, request: JobRequest, machine: bool) -> None
     if machine:
         typer.echo(report.model_dump_json())
     typer.echo(clean_text(f"{report.outcome}. {report.reason}"), err=True)
+    if report.fallback is not None:
+        reasons = ", ".join(report.fallback.reasons)
+        typer.echo(
+            f"Single-pass method used instead of the search: {reasons}.", err=True
+        )
     typer.echo(
         "Wrote repaired-source.zip and report."
         if report.archive_sha256
@@ -241,7 +246,7 @@ def repair(
         list[str] | None, typer.Option("--allow", help="Allowed edit path; repeatable")
     ] = None,
     strategy: Annotated[
-        str, typer.Option("--strategy", help="Only rule is available in v0.1")
+        str, typer.Option("--strategy", help="Only rule is available")
     ] = "rule",
     machine: Machine = False,
 ) -> None:
