@@ -4,7 +4,7 @@ import hashlib
 import shutil
 import tarfile
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from difflib import unified_diff
 from pathlib import Path
@@ -14,10 +14,11 @@ from typing import Literal
 from uuid import uuid4
 
 from reproproof.acquisition import AcquiredProject, acquire_local
-from reproproof.adapters.python import PythonAdapter
+from reproproof.adapters.python import READ_LIMIT, PythonAdapter
 from reproproof.cases import resolve_oracle_command
 from reproproof.classifier import (
     MAX_EXCERPT,
+    FailureCategory,
     FailureClassification,
     classify,
     redact,
@@ -37,6 +38,7 @@ from reproproof.contracts import (
     ValidationResult,
     is_project_path,
 )
+from reproproof.dependency_graph import DependencyGraph
 from reproproof.environment import (
     CommandExecutor,
     CommandResult,
@@ -45,6 +47,7 @@ from reproproof.environment import (
     subprocess_executor,
 )
 from reproproof.execution import (
+    STEP_OUTPUT_LIMIT,
     WORKDIR,
     InstallPolicy,
     ProjectContainer,
@@ -53,9 +56,25 @@ from reproproof.execution import (
     remaining_seconds,
     step_subprocess_executor,
 )
+from reproproof.failure_targets import RepairTargets
 from reproproof.interfaces import Argv, CommandPlan
 from reproproof.python_candidates import CandidateRefused, propose_candidates
 from reproproof.python_index import INDEX_TIMEOUT, IndexClient, IndexErrorResponse
+from reproproof.search_candidates import CandidateBatch, generate_candidates
+from reproproof.search_loop import (
+    LogEvidence,
+    RunResult,
+    RunStatus,
+    SearchLimits,
+    SearchOutcome,
+    index_unreachable,
+    read_log,
+    search_repair,
+)
+from reproproof.search_patch import DESTINATION
+from reproproof.search_structures import Termination
+from reproproof.search_trace import SearchTrace
+from reproproof.source_tree import read_regular_file
 
 NATIVE_STEP_SECONDS = 60.0
 EMULATED_STEP_SECONDS = 120.0
@@ -63,7 +82,10 @@ EMULATED_SOURCE_STEP_SECONDS = 240.0
 WALL_SECONDS = 600
 MAX_STEP_SECONDS = 86400
 MAX_TOTAL_SECONDS = 86400
+TIME_EXPIRED = "wall-clock budget"
 Outcome = Literal["compatible", "repaired", "not_repaired", "unavailable"]
+# Receives the captured output of a failed project step while it is in memory.
+LogReader = Callable[[Step, CommandResult, FailureClassification], None]
 
 
 @dataclass(frozen=True)
@@ -89,6 +111,8 @@ class RepairReport:
     validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
         "install-only"
     )
+    # Set only when the bounded search was used.
+    search: SearchOutcome | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +122,12 @@ class SuppliedValidation:
     files: tuple[tuple[str, bytes], ...] = ()
 
     def __post_init__(self) -> None:
+        # An iterator would be used up here and leave nothing to run later.
+        commands = tuple(
+            argv if isinstance(argv, str) else tuple(argv) for argv in self.commands
+        )
+        object.__setattr__(self, "commands", commands)
+        object.__setattr__(self, "files", tuple(self.files))
         if not self.commands or any(
             isinstance(argv, str)
             or not argv
@@ -184,6 +214,8 @@ def _attempt(
     *,
     install_policy: InstallPolicy,
     supplied_validation: SuppliedValidation | None,
+    read_output: LogReader | None = None,
+    keep_late: bool = False,
 ) -> Attempt:
     if remaining() < timeout:
         return _budget_expired(label, "install")
@@ -209,13 +241,15 @@ def _attempt(
                 install_policy,
                 copy.workspace,
                 supplied_validation,
+                read_output,
+                keep_late,
             )
         if container.cleanup_note:
             limit = MAX_EXCERPT - len(container.cleanup_note)
             attempt = replace(
                 attempt, logs=attempt.logs[:limit] + container.cleanup_note
             )
-        if remaining() <= 0 and attempt.state != JobState.UNAVAILABLE:
+        if not keep_late and remaining() <= 0 and attempt.state != JobState.UNAVAILABLE:
             return _budget_expired(label, attempt.step)
         return attempt
 
@@ -229,6 +263,8 @@ def _run_steps(
     install_policy: InstallPolicy,
     workspace: Path,
     supplied_validation: SuppliedValidation | None,
+    read_output: LogReader | None = None,
+    keep_late: bool = False,
 ) -> Attempt:
     steps: tuple[tuple[Step, tuple[Argv, ...]], ...] = (
         ("install", plan.install),
@@ -241,7 +277,17 @@ def _run_steps(
         if step == "oracle" and supplied_validation:
             if remaining() < timeout:
                 return _budget_expired(label, step)
-            commands = supplied_validation.stage(workspace)
+            commands = tuple(supplied_validation.stage(workspace))
+            if not commands:
+                # Without a command nothing would be checked, yet the run would pass.
+                return Attempt(
+                    label,
+                    JobState.UNAVAILABLE,
+                    step,
+                    None,
+                    "The supplied oracle has no command to run",
+                    interruption="execution.environment",
+                )
         for command in commands:
             available = remaining()
             if available < timeout:
@@ -252,7 +298,7 @@ def _run_steps(
                 timeout=min(timeout, available),
                 install_policy=install_policy,
             )
-            if remaining() <= 0:
+            if remaining() <= 0 and not (keep_late and result.exit_code is not None):
                 return _budget_expired(label, step)
             if step == "oracle" and supplied_validation:
                 if failure := _oracle_failure(
@@ -286,6 +332,8 @@ def _run_steps(
                     rule,
                     reason="The project step did not complete",
                 )
+            if read_output is not None and not infrastructure:
+                read_output(step, result, diagnosis)
             return Attempt(
                 label,
                 JobState.UNAVAILABLE if infrastructure else JobState.FAILURE,
@@ -317,7 +365,7 @@ def _budget_expired(label: str, step: Step) -> Attempt:
         step,
         None,
         "Insufficient wall-clock budget",
-        interruption="wall-clock budget",
+        interruption=TIME_EXPIRED,
     )
 
 
@@ -358,6 +406,74 @@ def _oracle_failure(label: str, result: CommandResult, expected: int) -> Attempt
         message,
         FailureClassification("unknown", "low", "validation.oracle", reason=message),
     )
+
+
+def _tail(stream: bytes, size: int) -> bytes:
+    """Return whole lines from the end of a captured stream."""
+    kept = stream[-size:] if size else b""
+    # A stream that the capture cut has STEP_OUTPUT_LIMIT bytes, which is always
+    # more than `size`.
+    if len(stream) <= size or stream[: len(stream) - size].endswith(b"\n"):
+        return kept
+    # Part of a line can look like another message.
+    return kept.partition(b"\n")[2]
+
+
+class _InstallLog:
+    """Hold what the latest failed install said, for the bounded search."""
+
+    def __init__(self) -> None:
+        self.evidence: LogEvidence | None = None
+        self.unreachable = False
+
+    def read(
+        self, step: Step, result: CommandResult, failure: FailureClassification
+    ) -> None:
+        if step != "install":
+            return
+        # Both streams together are capped here, and pip's errors come first.
+        size = len(result.stdout) + len(result.stderr)
+        errors = _tail(result.stderr, STEP_OUTPUT_LIMIT - 1)
+        output = _tail(result.stdout, STEP_OUTPUT_LIMIT - 1 - len(errors))
+        self.evidence = read_log(
+            failure, output + b"\n" + errors, capped=size >= STEP_OUTPUT_LIMIT
+        )
+        self.unreachable = index_unreachable(errors, output)
+
+    def correct(self, attempt: Attempt) -> Attempt:
+        """Record a lost index as unavailable, not as a failure of the project."""
+        if not self.unreachable or attempt.state != JobState.FAILURE:
+            return attempt
+        return replace(
+            attempt,
+            state=JobState.UNAVAILABLE,
+            exit_code=None,
+            classification=FailureClassification(
+                "unknown",
+                "low",
+                "execution.environment",
+                reason="The package index was unreachable",
+            ),
+            interruption="execution.environment",
+        )
+
+    def result(self, attempt: Attempt) -> RunResult:
+        if attempt.state == JobState.SUCCESS:
+            return RunResult(RunStatus.PASSED, attempt.step)
+        if attempt.interruption == TIME_EXPIRED:
+            return RunResult(RunStatus.OUT_OF_TIME, attempt.step)
+        if attempt.state == JobState.UNAVAILABLE:
+            # An oracle that cannot run could not confirm another candidate.
+            ends = attempt.startup_failed or attempt.step == "oracle"
+            return RunResult(
+                RunStatus.UNAVAILABLE if ends else RunStatus.INTERRUPTED,
+                attempt.step,
+                self.evidence if self.unreachable else None,
+            )
+        if attempt.step == "oracle":
+            return RunResult(RunStatus.REJECTED_BY_ORACLE, attempt.step)
+        log = self.evidence if attempt.step == "install" else None
+        return RunResult(RunStatus.FAILED, attempt.step, log)
 
 
 def _publish(
@@ -426,8 +542,13 @@ def repair_project(
     on_attempt: Callable[[Attempt], None] | None = None,
     deadline: float | None = None,
     started_at: float | None = None,
+    search: SearchLimits | None = None,
 ) -> RepairReport:
-    """Run baseline, bounded candidates, then an independent clean confirmation."""
+    """Run baseline, bounded candidates, then an independent clean confirmation.
+
+    `search` turns on the bounded search with these limits. No command uses it
+    yet. The time limit is `wall_seconds`, or `deadline` if that is earlier.
+    """
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
     if not 1 <= wall_seconds <= MAX_TOTAL_SECONDS:
@@ -493,6 +614,7 @@ def repair_project(
             candidate: RepairCandidate | None = None,
             validation: ValidationResult | None = None,
             diff: str = "",
+            searched: SearchOutcome | None = None,
         ) -> RepairReport:
             attempt = attempts[-1] if attempts else None
             failed_candidates = [
@@ -567,6 +689,7 @@ def repair_project(
                 tuple(attempts),
                 install_policy,
                 validation_mode,
+                searched,
             )
 
         if step_timeout is not None and step_timeout > wall_seconds:
@@ -612,7 +735,11 @@ def repair_project(
         if plan.test and not supplied_validation:
             validation_mode = "declared-tests"
 
+        install_log = _InstallLog()
+
         def run(label: str, candidate: RepairCandidate | None = None) -> Attempt:
+            nonlocal install_log
+            install_log = _InstallLog()
             started = clock()
             attempt = _attempt(
                 label,
@@ -627,7 +754,12 @@ def repair_project(
                 candidate,
                 install_policy=install_policy,
                 supplied_validation=supplied_validation,
+                read_output=install_log.read if search is not None else None,
+                # The search needs the result of a finished run even if cleaning up
+                # took too long. It never verifies anything after the limit.
+                keep_late=search is not None and candidate is not None,
             )
+            attempt = install_log.correct(attempt)
             attempt = replace(
                 attempt, duration_seconds=round(max(0.0, clock() - started), 6)
             )
@@ -674,6 +806,8 @@ def repair_project(
                 "unavailable",
                 "The supplied oracle could not complete on the baseline"
                 if baseline.step == "oracle"
+                else "The package index was unreachable"
+                if install_log.unreachable
                 else "Baseline execution was unavailable",
             )
         if analyse_only:
@@ -690,6 +824,97 @@ def repair_project(
                 else None,
             )
         assert baseline.classification is not None
+        if search is not None:
+            assert install_log.evidence is not None
+
+            def run_candidate(candidate: RepairCandidate, label: str) -> RunResult:
+                attempt = run(label, candidate)
+                return install_log.result(attempt)
+
+            def propose(
+                targets: RepairTargets,
+                graph: DependencyGraph,
+                category: FailureCategory,
+                *,
+                timeout: float,
+                trace: SearchTrace,
+            ) -> CandidateBatch:
+                return generate_candidates(
+                    targets,
+                    graph,
+                    index,
+                    target,
+                    category=category,
+                    timeout=min(timeout, remaining()),
+                    profile=profile,
+                    wheel_only=install_policy == "wheel-only",
+                    trace=trace,
+                    now=clock,
+                )
+
+            text = ""
+            if manifest.path == DESTINATION:
+                data = read_regular_file(source.workspace / DESTINATION, READ_LIMIT)
+                # Text that is not UTF-8 is left empty and reported as unsupported.
+                with suppress(UnicodeDecodeError):
+                    text = data.decode("utf-8")
+            found = search_repair(
+                text,
+                install_log.evidence,
+                target=target,
+                profile=profile,
+                allowed_edits=job.allowed_edits if text else (),
+                run=run_candidate,
+                propose=propose,
+                has_oracle=supplied_validation is not None,
+                # The job's own deadline can come before its time limit.
+                limits=replace(
+                    search,
+                    wall_seconds=wall_seconds
+                    if deadline is None
+                    else min(wall_seconds, deadline - started),
+                ),
+                run_seconds=timeout,
+                now=clock,
+                started=started,
+            )
+            status = found.result.status
+            chosen = (
+                found.candidate.state.to_candidate(text, candidate_id="search")
+                if found.candidate is not None
+                else None
+            )
+            reason = f"{status.value}: {found.result.reason}"
+            if status is not Termination.VERIFIED:
+                return report(
+                    "unavailable"
+                    if status is Termination.INFRASTRUCTURE_UNAVAILABLE
+                    else "not_repaired",
+                    reason,
+                    chosen,
+                    searched=found,
+                )
+            assert chosen is not None
+            diff = _publish(source.workspace, output, adapter, job, chosen, remaining)
+            if diff is None:
+                return report(
+                    "unavailable",
+                    "Budget exhausted before publishing",
+                    chosen,
+                    searched=found,
+                )
+            checks = tuple(
+                TestResult(name=f"{name} install and supplied oracle", passed=True)
+                for name in ("first clean", "second clean")
+            )
+            return report(
+                "repaired",
+                reason,
+                chosen,
+                ValidationResult(passed=True, tests=checks),
+                diff,
+                found,
+            )
         parsed = adapter.parse(source.workspace, manifest)
         if remaining() <= 0:
             return report("not_repaired", "Wall-clock budget exhausted")

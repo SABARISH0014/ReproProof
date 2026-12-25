@@ -1104,3 +1104,108 @@ For the Day 17 search loop:
   the last of n packages by position 3(n - 1) + 1, which is 22 for 8 packages.
 - Do not pass proposals through `merge_candidates` first. It keeps only the
   first origin.
+
+## Day 17 bounded search loop (25 Dec 2026)
+
+`search_loop.py` connects the search parts. After the baseline install fails, it
+finds the package to edit, queues candidates and runs the cheapest. A candidate
+that passes runs again in a second clean container. If the install fails on
+another package, an edit of that package is added to the current edits and
+queued. A package already edited on the path is not edited again.
+`repair_project(search=...)` turns the loop on. No command uses it before Day 18.
+
+The loop is shared by the rule, AI and hybrid strategies, which only propose
+candidates. The limits are the same for all of them and saved with each result:
+
+| Limit | Value |
+|---|---|
+| Candidates generated, whole search | 24, of which the first batch can use 18 |
+| Normal runs | 8 |
+| Extra runs, only for two or more edited packages | 2 |
+| Second checks | 2 |
+| Packages edited together | 3 |
+| Time | 600 seconds, or the job's own limit |
+
+- The baseline run counts towards the time but not towards any run limit.
+- Second checks have their own limit, so a repair found on the last extra run
+  still gets one. The second of them pays for a later candidate after an
+  unstable one. If none is left, the result is `passed_once`, not verified.
+- If time runs out, the result is `timeout`, with the runs used of each type.
+  A candidate that passed once is then named as not verified.
+
+Why there are extra runs: one edit costs less than 1.9 and two edits at least 2,
+unless a version moves to another epoch, so every one-edit candidate comes
+first. With 8 or more of them queued, 8 runs never reached a two-edit repair. A
+simulation with the real queue and costs, but without real installs, gave these
+run numbers for the repair:
+
+| Situation | 8 runs | 8 + 2 extra | 2 of the 8 reserved | Every third run | Follow-up first |
+|---|---|---|---|---|---|
+| 9 queued, first package needs a second edit | never | 9 | 7 | 3 | 2 |
+| 9 queued, third package needs a second edit | never | 9 | 7 | 6 | 4 |
+| 9 queued, the 8th one-edit candidate works | 8 | 8 | never | never | never |
+| One package named, then a second | 4 | 4 | 4 | 3 | 2 |
+| One package, its 3rd candidate works | 3 | 3 | 3 | 4 | 5 |
+
+Order and weights are unchanged. After the normal runs only two multi-package
+candidates are tried, so a repair can still be missed.
+
+An oracle rejection ends the search with `rejected_by_oracle`, also in the second
+check or after the time limit. This is stricter than Revision 4, which stops only on a verified
+candidate, exhaustion, cancellation, timeout or a resource limit. Going on would
+let the hidden oracle choose the repair. A failure of the project's own visible
+tests is not an oracle failure, and the next candidate is tried.
+
+Without a supplied oracle, two clean runs give `limited_validation`. The
+project's own tests do not count as an oracle here.
+
+A run counts for the oracle only if it reports that it reached it.
+A supplied oracle without a command to run checks nothing, so the run is
+unavailable. This also applies to the present method, which called it verified.
+
+A finished run keeps its result when cleaning up its container ends after the
+limit. A late oracle rejection still ends the search as rejected, and a failed
+second check stays unstable. Nothing is verified after the limit. The present
+method still reports such a run as out of time.
+
+Logs are untrusted. The end of the output, at most 256 KiB for both streams
+together with standard error kept first and no partial line, is read while it is in
+memory. Only bounded, redacted requirements are kept, with the SHA-256 and size
+of the output read and whether the cap was reached. A cut log is not trusted
+to name every package, so without dependency data it gives no edit.
+
+If pip gives up on its index, it prints the same error as for a missing version.
+The loop reports `infrastructure_unavailable` only if pip's last retry, or its
+certificate error, names the same package as the missing version. The attempt is
+then recorded as unavailable too. An HTTP 503 from the index leaves no trace in
+pip's output (checked with pip 25.0.1), so that case is seen only if our own
+index request fails too. A last retry that succeeds with an empty page or a 404
+gives the same output and exit code as one that fails (checked with pip 25.0.1
+on localhost), so it is also reported as unavailable. Only pip's own lines
+count, because a build script can print anything. An index that fails while pip
+installs build dependencies is therefore not recognised.
+
+A failure that names more than 8 packages gives no follow-up edit, but the
+waiting candidates still run. Once no candidate can be generated, the index is
+not asked again. A search that ends at the time limit or later is a `timeout`,
+whatever happened last, except after an oracle rejection or a cancellation.
+Interrupted runs are counted and named in the reason. If at least one other
+candidate really failed and none is left, the ending is `exhausted`.
+
+For Day 18:
+
+- Switch the `repair` command to the search. Add the fallback to the present
+  method for lines the search cannot edit (extras, markers, comments, a byte order mark),
+  and record which method made each repair. Only repairs by the search count towards G2.
+- Decide how the command reports `limited_validation`. The present method calls
+  an install-only repair verified.
+- Count a repair only if the job published it. If time runs out while publishing,
+  the job is unavailable although its saved search says `verified`.
+- Run the full suite after the switch and before the live runs.
+- Record run times before proposing any change to the 600 seconds.
+- Record each package's own failure log and repeat the offline check of the G2
+  cases. Swapped-name logs are synthetic and do not count towards G2.
+
+Before AI proposals (Day 19): decide how the loop ends if a strategy raises an
+unexpected error without saving its raw text, which could hold a key. Also treat
+`2.1` and `2.1.0` as one version so that they do not use two runs.

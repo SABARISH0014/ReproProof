@@ -103,6 +103,11 @@ class Termination(StrEnum):
     PARTIAL = "partial"
     UNSUPPORTED = "unsupported"
     INFRASTRUCTURE_UNAVAILABLE = "infrastructure_unavailable"
+    REJECTED_BY_ORACLE = "rejected_by_oracle"
+    # Two clean runs passed, but no oracle confirms the behaviour.
+    LIMITED_VALIDATION = "limited_validation"
+    # One clean run passed and no second check was left.
+    PASSED_ONCE = "passed_once"
 
 
 @dataclass(frozen=True)

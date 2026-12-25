@@ -19,6 +19,11 @@ def _finite_real(value: float) -> bool:
     return type(value) is int or (type(value) is float and math.isfinite(value))
 
 
+def require_duration(value: float) -> None:
+    if not _finite_real(value) or value < 0:
+        raise ValueError("Expected a nonnegative finite number of seconds")
+
+
 class CapacityExceeded(ValueError):
     pass
 
@@ -76,11 +81,16 @@ class Meter:
     """Charge every generation attempt before requesting work, even for duplicates."""
 
     def __init__(
-        self, budget: Budget, now: Callable[[], float] = time.monotonic
+        self,
+        budget: Budget,
+        now: Callable[[], float] = time.monotonic,
+        *,
+        started: float | None = None,
     ) -> None:
         self._budget = budget
         self._now = now
-        self._started = now()
+        # A caller can count work done before the meter existed.
+        self._started = now() if started is None else started
         self._last_reading = self._started
         self._time_exhausted = not _finite_real(self._started)
         self._generated = 0
@@ -98,6 +108,17 @@ class Meter:
     @property
     def elapsed_seconds(self) -> float:
         self._read_clock()
+        return self._elapsed
+
+    def begin(self, needed: float = 0) -> float:
+        """Return the elapsed time, or refuse work that needs more than is left.
+
+        The clock is read once, so the check and the returned time agree.
+        """
+        require_duration(needed)
+        self._read_clock()
+        if self._time_exhausted or self._budget.wall_seconds - self._elapsed < needed:
+            raise BudgetExceeded(Exhaustion.TIME)
         return self._elapsed
 
     def _read_clock(self) -> None:
