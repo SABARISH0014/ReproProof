@@ -21,6 +21,7 @@ from reproproof.search_control import (
     Exhaustion,
     require_positive_count,
 )
+from reproproof.search_profile import apply_facts, target_facts
 from reproproof.search_state import ConstraintEdit, SearchState
 from reproproof.search_structures import Candidate
 from reproproof.search_trace import Action, Reason, SearchTrace
@@ -38,6 +39,19 @@ class UnknownData(StrEnum):
     OTHER_REQUIREMENTS = "other_requirements"
     # The index does not list the dependencies of the proposed version.
     CANDIDATE_DEPENDENCIES = "candidate_dependencies"
+    # The graph holds only supplied metadata. It is not resolved on the target,
+    # so packages needed only there may be missing.
+    TARGET_ONLY_PACKAGES = "target_only_packages"
+    # No probed profile was supplied, so no target fact is known.
+    TARGET_PROFILE = "target_profile"
+    # The libc or exact Python version is unknown, so usable files may be left out.
+    TARGET_FILES = "target_files"
+    # Some requirements are kept although their markers could not be decided.
+    MARKERS = "markers"
+
+
+class UnverifiedTarget(ValueError):
+    """The candidates were chosen without a probed profile of the target."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +60,16 @@ class CandidateBatch:
 
     candidates: tuple[Candidate, ...]
     unknown: tuple[UnknownData, ...]
+
+    @property
+    def target_verified(self) -> bool:
+        return UnknownData.TARGET_PROFILE not in self.unknown
+
+    def for_execution(self) -> tuple[Candidate, ...]:
+        """Return the candidates only if they were chosen for a probed target."""
+        if not self.target_verified:
+            raise UnverifiedTarget("A probed target profile is required")
+        return self.candidates
 
 
 def _pin(row: ManifestRow) -> str | None:
@@ -102,7 +126,9 @@ def generate_candidates(
 
     Packages alternate: every package's nearest release comes before any
     package's second nearest. An index failure is raised, never reported as
-    an empty result.
+    an empty result. A profile of another target is refused before any index
+    request. Pass the graph from apply_facts to repair_targets as well, so that
+    requirements that do not apply on the target are not blamed.
     """
     require_positive_count(max_packages)
     if max_packages > MAX_PACKAGES:
@@ -110,6 +136,9 @@ def generate_candidates(
     if not set(targets.rows) <= set(graph.manifest_rows):
         raise ValueError("Repair targets do not belong to this graph")
     deadline = now() + timeout
+    facts = target_facts(profile, target)
+    applicable = apply_facts(graph, facts, check_time=lambda: _time_left(deadline, now))
+    graph = applicable.graph
     pins: list[tuple[ManifestRow, str]] = []
     if targets.status is TargetStatus.TARGETS_FOUND:
         for row in sorted(set(targets.rows), key=lambda item: item.name):
@@ -129,6 +158,7 @@ def generate_candidates(
     ranked: list[tuple[int, str, Candidate]] = []
     rule = WHEEL_RULE if wheel_only else RELEASE_RULE
     scope = "complete" if graph.complete else "unknown"
+    verified = "verified" if facts.verified else "unverified"
     for row, pin in pins:
         remaining = _time_left(deadline, now)
         releases = index.releases(row.name, timeout=min(INDEX_TIMEOUT, remaining))
@@ -156,12 +186,20 @@ def generate_candidates(
                 Reason.RULE if versions else Reason.CONSTRAINT,
                 f"{len(versions)} candidates, {len(releases) - len(allowed)} releases "
                 f"excluded, other requirements {scope}, "
-                "candidate dependencies unknown",
+                f"candidate dependencies unknown, target {verified}, "
+                f"{applicable.undecided} undecided markers",
             )
     # merge_candidates sorts by state key and would lose the nearest-first order.
     ranked.sort(key=lambda item: item[:2])
-    unknown = () if graph.complete else (UnknownData.OTHER_REQUIREMENTS,)
+    unchecked = {
+        UnknownData.OTHER_REQUIREMENTS: not graph.complete,
+        UnknownData.CANDIDATE_DEPENDENCIES: True,
+        UnknownData.TARGET_ONLY_PACKAGES: True,
+        UnknownData.TARGET_PROFILE: not facts.verified,
+        UnknownData.TARGET_FILES: not facts.files_decidable,
+        UnknownData.MARKERS: applicable.undecided > 0,
+    }
     return CandidateBatch(
         tuple(candidate for _, _, candidate in ranked),
-        (*unknown, UnknownData.CANDIDATE_DEPENDENCIES),
+        tuple(item for item, applies in unchecked.items() if applies),
     )

@@ -308,6 +308,14 @@ def _parse(text: str | None, *, line_number: int | None = None) -> Requirement:
         ) from None
 
 
+def _marker_text(requirement: Requirement, text: str | None) -> str | None:
+    if requirement.marker is None:
+        return None
+    original = (text or "").partition(";")[2].strip()
+    # str(Marker) does not restore escapes, so it could be read back differently.
+    return original if "\\" in original else str(requirement.marker)
+
+
 def _metadata_index[T](entries: Mapping[str, T], limits: GraphLimits) -> dict[str, T]:
     if not isinstance(entries, Mapping):
         raise GraphInputError(GraphErrorReason.INVALID_METADATA)
@@ -359,7 +367,7 @@ def _manifest_rows(
             ManifestRow(
                 _name(req.name, limits.max_name_length),
                 str(req.specifier),
-                str(req.marker) if req.marker is not None else None,
+                _marker_text(req, text),
                 tuple(sorted({_name(extra) for extra in req.extras})),
                 source,
                 allow_replacement and can_edit_requirement(source.text),
@@ -428,7 +436,7 @@ def build_graph(
                     parent,
                     child,
                     str(req.specifier),
-                    str(req.marker) if req.marker is not None else None,
+                    _marker_text(req, text),
                     tuple(req.extras),
                 )
             )

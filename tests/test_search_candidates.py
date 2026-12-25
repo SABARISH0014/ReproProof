@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from test_repair import IMAGE, OBSERVATION, TARGET, FakeDocker
 
+from reproproof import search_profile
 from reproproof.contracts import TargetSpec
 from reproproof.dependency_graph import DependencyGraph, build_graph
 from reproproof.environment import probe_target
@@ -26,9 +27,11 @@ from reproproof.search_candidates import (
     MAX_PACKAGES,
     CandidateBatch,
     UnknownData,
+    UnverifiedTarget,
     generate_candidates,
 )
 from reproproof.search_control import BudgetExceeded, CapacityExceeded, Exhaustion
+from reproproof.search_profile import ProfileRefused, apply_facts, target_facts
 from reproproof.search_trace import SearchTrace
 
 ALLOWED = ("requirements.txt",)
@@ -227,18 +230,30 @@ def test_incomplete_metadata_checks_known_requirements_and_records_the_rest() ->
     assert batch.unknown == (
         UnknownData.OTHER_REQUIREMENTS,
         UnknownData.CANDIDATE_DEPENDENCIES,
+        UnknownData.TARGET_ONLY_PACKAGES,
+        UnknownData.TARGET_PROFILE,
+        UnknownData.TARGET_FILES,
     )
     assert partial_trace.entries[0].detail == (
         "1 candidates, 1 releases excluded, other requirements unknown, "
-        "candidate dependencies unknown"
+        "candidate dependencies unknown, target unverified, 0 undecided markers"
     )
     complete = graph_of(manifest, {**known, "other-kit": []})
     batch = generate(
-        complete, index, rows_of(complete, "sample-widget"), trace=complete_trace
+        complete,
+        index,
+        rows_of(complete, "sample-widget"),
+        trace=complete_trace,
+        profile=probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET),
     )
     assert pins(batch) == ["sample-widget==2.2"]
-    # Even then, the index does not say what the new version depends on.
-    assert batch.unknown == (UnknownData.CANDIDATE_DEPENDENCIES,)
+    # Even then, the index does not say what the new version depends on, and
+    # the graph does not say where its metadata came from.
+    assert batch.unknown == (
+        UnknownData.CANDIDATE_DEPENDENCIES,
+        UnknownData.TARGET_ONLY_PACKAGES,
+    )
+    assert "target verified" in complete_trace.entries[0].detail
     assert "other requirements complete" in complete_trace.entries[0].detail
     for trace in (partial_trace, complete_trace):
         assert "compatible" not in trace.to_json()
@@ -459,3 +474,110 @@ def test_observed_profile_reaches_the_selector() -> None:
     profile = probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET)
     assert pins(generate(graph, index, profile=profile)) == ["sample-widget==2.1"]
     assert generate(graph, index).candidates == ()
+
+
+def test_candidates_for_an_unprobed_target_cannot_be_executed() -> None:
+    graph = graph_of("sample-widget==2.0")
+    index = FakeIndex({"sample-widget": (release("2.1"),)})
+    batch = generate(graph, index)
+    assert pins(batch) == ["sample-widget==2.1"]
+    assert not batch.target_verified
+    with pytest.raises(UnverifiedTarget):
+        batch.for_execution()
+    profile = probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET)
+    batch = generate(graph, index, profile=profile)
+    assert batch.target_verified and batch.for_execution() == batch.candidates != ()
+
+
+def test_profile_of_another_target_is_refused_before_any_request() -> None:
+    index = FakeIndex({"sample-widget": (release("2.1"),)})
+    profile = probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET)
+    other = TARGET.model_copy(update={"cpu": "s390x"})
+    with pytest.raises(ProfileRefused):
+        generate(
+            graph_of("sample-widget==2.0"),
+            index,
+            profile=profile.model_copy(update={"requested": other}),
+        )
+    assert index.calls == []
+
+
+def test_only_requirements_that_apply_on_the_target_filter_releases() -> None:
+    graph = graph_of(
+        "sample-widget==2.0\ndemo-root==1",
+        {
+            "demo-root": [
+                'sample-widget!=2.1; sys_platform == "win32"',
+                'sample-widget!=2.2; platform_machine == "aarch64"',
+                'shim; sys_platform == "win32"',
+            ],
+            "sample-widget": [],
+        },
+    )
+    index = FakeIndex({"sample-widget": tuple(map(release, ("2.1", "2.2", "2.3")))})
+    targets = rows_of(graph, "sample-widget")
+    # Without a profile, nothing shows that a requirement does not apply.
+    batch = generate(graph, index, targets)
+    assert pins(batch) == ["sample-widget==2.3"]
+    assert UnknownData.MARKERS in batch.unknown
+    assert UnknownData.OTHER_REQUIREMENTS in batch.unknown
+    profile = probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET)
+    batch = generate(graph, index, targets, profile=profile)
+    assert pins(batch) == ["sample-widget==2.1", "sample-widget==2.3"]
+    # "shim" has unknown dependencies but is not needed on this target.
+    assert batch.unknown == (
+        UnknownData.CANDIDATE_DEPENDENCIES,
+        UnknownData.TARGET_ONLY_PACKAGES,
+    )
+
+
+def test_unknown_libc_is_reported_when_choosing_files() -> None:
+    observation = {**OBSERVATION, "libc": {"name": "", "version": ""}}
+    profile = probe_target(FakeDocker(observation=observation), IMAGE, TARGET)
+    index = FakeIndex(
+        {"sample-widget": (release("2.1", "cp312-cp312-manylinux_2_36_aarch64"),)}
+    )
+    batch = generate(graph_of("sample-widget==2.0"), index, profile=profile)
+    assert batch.candidates == () and batch.target_verified
+    assert UnknownData.TARGET_FILES in batch.unknown
+
+
+def test_applicable_graph_does_not_blame_a_line_for_another_platform() -> None:
+    graph = graph_of(
+        "sample-widget==2.0\ndemo-root==1",
+        {
+            "demo-root": ['broken-kit; sys_platform == "win32"'],
+            "sample-widget": ["broken-kit"],
+            "broken-kit": [],
+        },
+    )
+    evidence = FailureEvidence(
+        "platform", (RequestedRequirement("broken-kit", ""),), "high", "exact"
+    )
+    blamed = repair_targets(evidence, graph, ALLOWED).rows
+    assert [row.name for row in blamed] == ["demo-root", "sample-widget"]
+    profile = probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET)
+    applicable = apply_facts(graph, target_facts(profile, TARGET)).graph
+    targets = repair_targets(evidence, applicable, ALLOWED)
+    assert [row.name for row in targets.rows] == ["sample-widget"]
+    index = FakeIndex({"sample-widget": (release("2.1"),)})
+    batch = generate(applicable, index, targets, profile=profile)
+    assert pins(batch) == ["sample-widget==2.1"]
+
+
+def test_time_limit_covers_marker_evaluation(monkeypatch: pytest.MonkeyPatch) -> None:
+    requires = [f'kit-{number}; python_version > "3.{number}"' for number in range(10)]
+    graph = graph_of("sample-widget==2.0", {"sample-widget": requires})
+    index = FakeIndex({"sample-widget": (release("2.1"),)})
+    evaluated = []
+
+    def slow(marker: str, *args: Any, **kwargs: Any) -> bool:
+        evaluated.append(marker)
+        index.clock += 1
+        return True
+
+    monkeypatch.setattr(search_profile, "evaluate_marker", slow)
+    with pytest.raises(BudgetExceeded) as error:
+        generate(graph, index, timeout=2.5)
+    assert error.value.reason is Exhaustion.TIME
+    assert len(evaluated) == 3 and index.calls == []
