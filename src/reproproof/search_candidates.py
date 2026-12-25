@@ -13,7 +13,7 @@ from reproproof.classifier import FailureCategory
 from reproproof.contracts import EnvironmentProfile, TargetSpec
 from reproproof.dependency_graph import DependencyGraph, ManifestRow
 from reproproof.failure_targets import RepairTargets, TargetStatus
-from reproproof.python_candidates import STABLE, select_versions
+from reproproof.python_candidates import STABLE, _version, select_versions
 from reproproof.python_index import INDEX_TIMEOUT, IndexClient, Release
 from reproproof.search_control import (
     BudgetExceeded,
@@ -181,7 +181,12 @@ def generate_candidates(
                 # The missing facts could rule this wheel out or allow another.
                 wheel = WheelStatus.UNKNOWN
             elif wheel_only or select_versions(
-                tuple(release for release in allowed if release.version == version),
+                # A pin on 2.1 also installs files listed under 2.1.0.
+                tuple(
+                    release
+                    for release in allowed
+                    if _version(release.version) == _version(version)
+                ),
                 pin,
                 target,
                 profile=profile,

@@ -36,7 +36,7 @@ from reproproof.search_score import (
 )
 from reproproof.search_state import ConstraintEdit, SearchState
 from reproproof.search_structures import Candidate, WheelStatus
-from reproproof.search_trace import SearchTrace
+from reproproof.search_trace import Action, Reason, SearchTrace
 
 WHEEL, SOURCE, UNKNOWN = WheelStatus.WHEEL, WheelStatus.SOURCE, WheelStatus.UNKNOWN
 NO_RISK = replace(DEFAULT_WEIGHTS, risk=Fraction(0))
@@ -277,6 +277,45 @@ def test_a_wheel_for_an_unknown_python_patch_is_not_certain(wheel_only: bool) ->
     assert [item.wheels for item in other] == ([] if wheel_only else [(SOURCE,)])
 
 
+def test_a_prerelease_python_is_compared_as_pip_does() -> None:
+    # pip compares only the three numbers, so 3.12.0rc1 satisfies "==3.12.0".
+    wheel = Distribution("sample-2.1-py3-none-any.whl", requires_python="==3.12.0")
+    files = (wheel, Distribution("sample-2.1.tar.gz"))
+    index = FakeIndex({"sample-widget": (Release("2.1", files),)})
+    for patch, expected in ((0, WHEEL), (1, SOURCE)):
+        observation = {**OBSERVATION, "version_info": [3, 12, patch, "candidate", 1]}
+        (found,) = generate(
+            graph_of("sample-widget==2.0"),
+            index,
+            wheel_only=False,
+            profile=probe_target(FakeDocker(observation=observation), IMAGE, TARGET),
+        ).candidates
+        assert found.wheels == (expected,)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_wheel_under_an_equal_version_spelling_counts(reverse: bool) -> None:
+    releases = (source("2.1"), release("2.1.0"), release("2.2"), source("2.3"))
+    index = FakeIndex({"sample-widget": releases[::-1] if reverse else releases})
+    found = generate(
+        graph_of("sample-widget==2.0"),
+        index,
+        category="version",
+        wheel_only=False,
+        profile=probe_target(FakeDocker(observation=OBSERVATION), IMAGE, TARGET),
+    )
+    assert dict(
+        zip(pins(found), (c.wheels[0] for c in found.candidates), strict=True)
+    ) == {
+        "sample-widget==2.1": WHEEL,
+        "sample-widget==2.2": WHEEL,
+        "sample-widget==2.3": SOURCE,
+    }
+    queue = CandidateQueue(3)
+    queue.add(found)
+    assert drain(queue)[0] == "sample-widget==2.1"
+
+
 @pytest.mark.parametrize(("timeout", "expired"), [(1.0, True), (1.3, False)])
 def test_time_limit_covers_the_wheel_check(
     timeout: float, expired: bool, monkeypatch: pytest.MonkeyPatch
@@ -313,6 +352,11 @@ def test_wheel_status_must_match_the_edits() -> None:
     assert Candidate(state, "ai", "test").wheels == (UNKNOWN, UNKNOWN)
     wrong: tuple[Any, ...] = ((WHEEL,), (WHEEL, "wheel"), (WHEEL,) * 3)
     for wheels in wrong:
+        with pytest.raises(ValueError, match="one wheel status"):
+            Candidate(state, "ai", "test", wheels)
+    # A caller could change a list after the candidate was scored.
+    changeable: tuple[Any, ...] = ([WHEEL, WHEEL], [])
+    for wheels in changeable:
         with pytest.raises(ValueError, match="one wheel status"):
             Candidate(state, "ai", "test", wheels)
     with pytest.raises(ValueError, match="one wheel status"):
@@ -375,6 +419,32 @@ def test_duplicates_settle_the_wheel_status_in_any_order(
             assert found.wheels == (expected,)
             # The waiting candidate moves when its status becomes known.
             assert (popped[0] is found) is (expected is WHEEL)
+
+
+def test_duplicates_settle_each_edit_separately() -> None:
+    state = SearchState((edit("2.0", "2.1"), edit("2.0", "2.1", "demo-b")))
+    proposals = [
+        Candidate(state, "rule", "test", (UNKNOWN, SOURCE)),
+        Candidate(state, "ai", "test", (WHEEL, UNKNOWN)),
+    ]
+    for order in permutations(proposals):
+        queue = CandidateQueue(1)
+        queue.add(batch(*order))
+        found = queue.pop()
+        assert found.wheels == (WHEEL, SOURCE)
+        assert found.score.cost == Fraction(27, 10)
+
+
+def test_a_full_trace_leaves_a_waiting_candidate_unchanged() -> None:
+    trace = SearchTrace(1)
+    queue = CandidateQueue(2, trace=trace)
+    queue.add(batch(candidate("2.1", UNKNOWN)))
+    before = queue.ordered()
+    trace.append(Action.SKIPPED, Reason.DUPLICATE, "fills the trace")
+    with pytest.raises(CapacityExceeded):
+        queue.add(batch(candidate("2.1", WHEEL, origin=("ai", "late"))))
+    assert queue.ordered() == before and queue.duplicates == 0
+    assert queue.pop() == before[0]
 
 
 def test_duplicates_must_agree_on_the_current_pin() -> None:
@@ -575,6 +645,40 @@ def test_first_positions_show_when_each_package_is_reached() -> None:
     assert queue.first_positions() == {"sample-widget": 1, "other-kit": 3}
     assert drain(queue)[-1] == "other-kit==3.0"
     assert queue.first_positions() == {}
+
+
+def test_first_positions_cover_every_edit_of_a_state() -> None:
+    both = SearchState((edit("2.0", "2.1"), edit("2.0", "2.1", "demo-b")))
+    queue = CandidateQueue(1)
+    queue.add(batch(Candidate(both, "rule", "test")))
+    assert queue.first_positions() == {"demo-a": 1, "demo-b": 1}
+
+
+def test_a_refused_rescore_keeps_the_order_and_popped_states() -> None:
+    states = [candidate(f"2.{number}").state for number in range(1, 5)]
+    scores: dict[Any, float] = {s.key: n for n, s in enumerate(states)}
+    now: dict[Any, float] = {}
+    for bad in states:
+        queue = PriorityQueue(4, Visited(4), lambda state: now[state.key])
+        now.update(scores)
+        for state in states:
+            queue.push(state)
+        # The other scores change too, so a half-finished rescore would show.
+        now.update({key: -value for key, value in scores.items()})
+        now[bad.key] = float("nan")
+        with pytest.raises(ValueError, match="finite"):
+            queue.rescore()
+        assert [queue.pop() for _ in states] == states
+
+
+def test_rescore_does_not_forget_popped_states() -> None:
+    first, second = (candidate(new).state for new in ("2.1", "2.2"))
+    queue = PriorityQueue(2, Visited(2), lambda state: 1)
+    queue.push(first)
+    queue.push(second)
+    assert queue.pop() == first
+    queue.rescore()
+    assert queue.push(first) is False and len(queue) == 1
 
 
 def test_rescore_reorders_waiting_states_or_changes_nothing() -> None:

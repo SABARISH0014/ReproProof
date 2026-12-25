@@ -161,11 +161,14 @@ class Candidate:
         validate_rule_id(self.source_rule)
         if not self.state.edits:
             raise ValueError("A candidate requires an edit")
-        if not self.wheels:
+        if self.wheels == ():
             unknown = (WheelStatus.UNKNOWN,) * len(self.state.edits)
             object.__setattr__(self, "wheels", unknown)
-        if len(self.wheels) != len(self.state.edits) or not all(
-            isinstance(status, WheelStatus) for status in self.wheels
+        if (
+            # A list could change after the candidate was scored.
+            type(self.wheels) is not tuple
+            or len(self.wheels) != len(self.state.edits)
+            or not all(isinstance(status, WheelStatus) for status in self.wheels)
         ):
             raise ValueError("Expected one wheel status for each edit")
 

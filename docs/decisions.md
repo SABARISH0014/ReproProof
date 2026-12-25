@@ -1067,9 +1067,16 @@ Wheel status is `wheel`, `source` or `unknown`. It is unknown whenever the libc
 or exact Python version is not known, even if a wheel seems to match. The
 selector uses the recorded Python patch number, or 0 if it is missing, and an
 unknown libc hides wheels that need one. So a match, or a missing match, is not
-certain. Unknown costs the
-same as a source build and keeps its label. The rule name of a candidate is
-unchanged.
+certain. Unknown costs the same as a source build and keeps its label. The rule
+name of a candidate is unchanged.
+
+- Files listed under an equal version count for the pin, because pip accepts a
+  2.1.0 wheel for `==2.1`.
+- A prerelease Python such as 3.12.0rc1 is compared as 3.12.0 with a wheel's
+  Python requirement. This is what pip does, although the version standard
+  orders the prerelease lower. Checked with pip 25.0.1 on 25 Dec 2026: pip
+  compares `sys.version_info[:3]`, and with 3.12.0rc1 it would install a wheel
+  that requires `==3.12.0`.
 
 `CandidateQueue` takes whole batches through `for_execution()`, so candidates
 for an unverified target cannot be queued. A duplicate adds its origin (rule or
