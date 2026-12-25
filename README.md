@@ -9,7 +9,7 @@ exist today.
 ## Status
 
 **v0.1 is complete.** The CLI provides `detect`, `analyse`, `repair`, and
-`doctor`. Python repair uses wheels only. G1 passed. [G1 sign-off](docs/gates/g1.md)
+`doctor`. Python repair uses wheels only. G1 and G2 passed. [G1 sign-off](docs/gates/g1.md), [G2 sign-off](docs/gates/g2.md)
 
 **Day 0 (G0 preparation) is complete.** Details and evidence links are in
 [docs/g0-signoff.md](docs/g0-signoff.md).
@@ -41,7 +41,7 @@ exist today.
 **Day 8: doctor checks local runner readiness, and the G1 tools record and check CLI acceptance evidence.** See [the G1 gate](docs/gates/g1.md).
 
 **Day 18, part 1: `repair` uses the bounded rule search.** An older single-pass
-method covers a few lines that the search cannot edit. G2 has not passed yet.
+method covers a few lines that the search cannot edit. See [the G2 gate](docs/gates/g2.md).
 
 **Not built yet:**
 - The remaining ecosystem adapters and product runners.

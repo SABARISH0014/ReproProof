@@ -3,3 +3,5 @@ fixtures/toolchains/cpp/requirements-tools.txt text eol=lf
 docs/contracts/v1/** text eol=lf
 docs/evidence/g1/** text eol=lf
 docs/evidence/g1/**/*.zip binary
+docs/evidence/g2/** text eol=lf
+docs/evidence/g2/**/*.zip binary

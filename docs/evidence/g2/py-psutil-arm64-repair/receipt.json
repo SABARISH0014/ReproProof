@@ -1,0 +1,36 @@
+{
+  "evidence_version": "1",
+  "case_id": "py-psutil-arm64-repair",
+  "command": [
+    "reproproof",
+    "repair",
+    "--case",
+    "benchmarks/cases/py-psutil-arm64-repair/case.json",
+    "--output-dir",
+    "<artifacts>/py-psutil-arm64-repair",
+    "--json"
+  ],
+  "exit_code": 0,
+  "outcome": "repaired",
+  "state": "success",
+  "elapsed_seconds": 13.125,
+  "verified": true,
+  "observed": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "python 3.12",
+    "execution": "native"
+  },
+  "image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+  "artifact_sha256": {
+    "report.json": "6d864acb38a1a4a38615755cd9bcf9212b5cb867aef112c64132cd8c24d871f1",
+    "repaired-source.zip": "7ca4888b2f576867c9755588dde88808557f5b3e20ac10efc3b5dd36e00d6e01",
+    "RUN.txt": "ac58c1a52ec8640f7e12efa2f04e723cd294171da53864bad028e9c1a1aa1f79",
+    "dependency.diff": "62e0c36a00ea65260a4845235bf0126038d4f73561e4234a6e4a8bba95dc2766",
+    "logs.txt": "05bfe89ed9c83b748d4cf567a2917dcaadb4e6a43cf18c19fb764fb8ab79baff",
+    "report.html": "65a4d632115015b60b66ac37cc3c9c60f0f1e13e306496db5b652c5aacdce73a",
+    "SHA256SUMS": "903e223513126a6fc5893c718dabeebf5462afdaee2f0d6d34bc805c7cb5cc4b"
+  },
+  "original_before": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8",
+  "original_after": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8"
+}

@@ -1,0 +1,36 @@
+{
+  "evidence_version": "1",
+  "case_id": "py-ormsgpack-arm64-repair",
+  "command": [
+    "reproproof",
+    "repair",
+    "--case",
+    "benchmarks/cases/py-ormsgpack-arm64-repair/case.json",
+    "--output-dir",
+    "<artifacts>/py-ormsgpack-arm64-repair",
+    "--json"
+  ],
+  "exit_code": 0,
+  "outcome": "repaired",
+  "state": "success",
+  "elapsed_seconds": 13.218999999997322,
+  "verified": true,
+  "observed": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "python 3.12",
+    "execution": "native"
+  },
+  "image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+  "artifact_sha256": {
+    "report.json": "ccfcd54a62e4965b1cb5a5b49778eb732bdbfb95e4714c3cc5d6d0c8b9d741e1",
+    "repaired-source.zip": "127875bc4f4b3456cba1de96632b55e4865bf64b07e4d5ba8826d53edc4cabbf",
+    "RUN.txt": "ac58c1a52ec8640f7e12efa2f04e723cd294171da53864bad028e9c1a1aa1f79",
+    "dependency.diff": "175196a8b21cf944c0bf148c3bd7db173fd025f7b281fbe0d283d22c75eecd19",
+    "logs.txt": "e638542d7f2fe4be273b2de0a3e150a5dcc717388320a9d3c48197cf57f15be3",
+    "report.html": "72888588c6472efecdda138f59365815d7e813064c2e62da08a16c6e9e37b38e",
+    "SHA256SUMS": "15d81221a95ae11954295c93b2582b266406e99069ce4f54e5b812dbdf1ed0f8"
+  },
+  "original_before": "c9428a8da4a85341f18a5789f6d92d17d657f14729eccaf226644d2962eed041",
+  "original_after": "c9428a8da4a85341f18a5789f6d92d17d657f14729eccaf226644d2962eed041"
+}

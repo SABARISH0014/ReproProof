@@ -2010,6 +2010,47 @@ def test_the_gate_cases_need_no_dependency_data_or_line_fallback() -> None:
     assert recorded == 1
 
 
+# All candidates for the three gate cases, in the order in which they are tried.
+GATE_CANDIDATES = [
+    ["3.11.0", "3.11.1", "3.11.2"],
+    ["1.4.2", "1.5.0", "1.6.0"],
+    ["6.1.1", "6.1.0", "6.0.0"],
+]
+
+
+def only(name: str, version: str) -> Callable[[Pins], RunResult]:
+    """Let one version pass, and let the install of every other one fail."""
+    return lambda pins: PASSED if pins == {name: version} else failed(name, pins[name])
+
+
+def test_the_real_logs_of_the_gate_cases_act_like_the_synthetic_ones() -> None:
+    logs = [path.read_bytes() for path in RECORDED.parent.glob("real-wheel-only-*.log")]
+    folders = sorted(Path("benchmarks/cases").glob("py-*-repair"))
+    for folder, expected in zip(folders, GATE_CANDIDATES, strict=True):
+        manifest = (folder / "project" / MANIFEST).read_text(encoding="utf-8")
+        name, _, version = manifest.strip().partition("==")
+        own = f"requirement {name}=={version} (from versions: ".encode()
+        real = [log for log in logs if own in log]
+        assert len(real) == 1, folder.name
+        # The versions that pip itself listed on the target.
+        listed = real[0].partition(own)[2].partition(b")")[0].decode().split(", ")
+        packages: Packages = {name: tuple(map(release, listed))}
+        for log in (real[0], pip_log(name, version)):
+            evidence = read_log(classify(log, "python"), log)
+            failure = evidence.failure
+            assert failure.precision == "exact" and failure.fully_named
+            assert [item.package for item in failure.requirements] == [name]
+            # Every candidate but the last fails, so that all of them are tried.
+            world = World([name], only(name, expected[-1]), packages=packages)
+            outcome = world.search(baseline=evidence, manifest=manifest)
+            assert [pins[name] for pins in world.ran] == [*expected, expected[-1]]
+            assert outcome.result.status is Termination.VERIFIED, folder.name
+            assert outcome.generated == len(expected)
+        receipt = Path("docs/evidence/g2") / folder.name / "report.json"
+        live = json.loads(receipt.read_bytes())["search"]["candidate"]
+        assert live == [f"{name}=={expected[0]}"]
+
+
 @pytest.mark.parametrize("room", range(1, 16))
 def test_a_full_trace_does_not_change_a_finished_result(
     room: int, monkeypatch: pytest.MonkeyPatch

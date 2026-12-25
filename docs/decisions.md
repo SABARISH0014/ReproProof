@@ -1331,7 +1331,10 @@ can cause always blocks.
 
 The real psutil and ormsgpack failure logs (recorded by the user on 25 Dec 2026)
 gave the same classification, packages and candidates as the synthetic ones.
-They are added to the repository in part 2.
+They are in `tests/fixtures/classifier` as `real-wheel-only-3.log` and `-4.log`.
+
+**G2 passed on 25 December 2026.** The five live jobs took between 9.6 and 72.8
+seconds, so the limit of 600 seconds stays. See `docs/gates/g2.md`.
 
 Kept on purpose after the first Codex review:
 
