@@ -175,6 +175,14 @@ class PriorityQueue:
         heapq.heappush(self._heap, (score, state.key, state))
         return True
 
+    def rescore(self) -> None:
+        """Score every waiting state again, after what the scores use changed."""
+        heap = [(self._score(state), key, state) for _, key, state in self._heap]
+        if not all(_finite_real(score) for score, _, _ in heap):
+            raise ValueError("Candidate score must be finite")
+        heapq.heapify(heap)
+        self._heap = heap
+
     def pop(self) -> SearchState:
         """Remove the next candidate, or raise EmptyQueue."""
         if not self._heap:

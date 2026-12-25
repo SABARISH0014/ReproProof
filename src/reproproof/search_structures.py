@@ -139,11 +139,21 @@ class SearchResult:
 CandidateSource = Literal["rule", "ai"]
 
 
+class WheelStatus(StrEnum):
+    """How the target would install a proposed version."""
+
+    WHEEL = "wheel"
+    SOURCE = "source"
+    UNKNOWN = "unknown"
+
+
 @dataclass(frozen=True)
 class Candidate:
     state: SearchState
     source: CandidateSource
     source_rule: str
+    # One status for each edit of the state, in the same order.
+    wheels: tuple[WheelStatus, ...] = ()
 
     def __post_init__(self) -> None:
         if self.source not in ("rule", "ai"):
@@ -151,6 +161,13 @@ class Candidate:
         validate_rule_id(self.source_rule)
         if not self.state.edits:
             raise ValueError("A candidate requires an edit")
+        if not self.wheels:
+            unknown = (WheelStatus.UNKNOWN,) * len(self.state.edits)
+            object.__setattr__(self, "wheels", unknown)
+        if len(self.wheels) != len(self.state.edits) or not all(
+            isinstance(status, WheelStatus) for status in self.wheels
+        ):
+            raise ValueError("Expected one wheel status for each edit")
 
 
 def merge_candidates(

@@ -1022,3 +1022,78 @@ target is outside Day 15.
 `repair_targets` should receive the graph returned by `apply_facts`.
 Otherwise a line can be blamed for a requirement that does not apply on the
 target.
+
+## Day 16 scoring and candidate queue (25 Dec 2026)
+
+`search_score.py` gives each candidate a cost and returns the cheapest first.
+A cost only orders candidates. It never drops one or calls one compatible.
+
+Cost = weight x part, added up. The weights are provisional until the pilot:
+
+| Part | Added up over the edits | Weight |
+|---|---|---|
+| Edits | 1 for each changed package | 1 |
+| Install | 1 for each edit without a known matching wheel | 3/5 |
+| Distance | a value from 0 up to, not including, 1 | 2/5 |
+| Risk | 1 for each edit to an older version | 1/10 |
+
+- Distance looks at the first version part that differs. An epoch change gives
+  at least 1/2, a major change 1/4 to 1/2, a minor change 1/8 to 1/4 and a
+  patch 1/16 to 1/8. The order is the same as the selector's nearest-first
+  order among candidates with the same wheel status, when risk is not counted.
+- With these weights every single-package wheel comes before every
+  single-package source build. Risk prefers a slightly further upgrade: with
+  the same wheel status, an upgrade comes first if its distance is less than
+  1/4 above the downgrade's. From 2.0.5, version 3.0.5 is tried before 2.0.4.
+  From 2.5.1, version 2.5.0 is tried before 3.0.0.
+- Within an epoch one edit costs less than 1.9, and two or more edits cost at
+  least 2, so a single edit always comes first. An epoch change can bring one
+  edit close to 2.1, above two tiny edits. This is intended: a new epoch means
+  the version numbering itself changed, so the distance says little.
+- Between larger states, fewer edits do not always come first. Three small
+  wheel upgrades (3.075) cost less than two source builds (3.3).
+- Costs are exact fractions. The queue receives them multiplied by a fixed
+  factor that makes them whole numbers, so nothing is rounded. Weights must be
+  fractions whose two terms are at most 1,000,000, so that every cost can be
+  written out. A float is refused.
+- Equal costs are ordered by the state key: package names, then the new
+  constraints, compared as text ("==2.10" before "==2.9"). The order of arrival
+  never matters.
+- Each score holds its parts and weights, and `Score.record()` writes them as
+  exact text for reports.
+- Only changes between plain stable pins can be scored. Anything else raises.
+
+Wheel status is `wheel`, `source` or `unknown`. It is unknown whenever the libc
+or exact Python version is not known, even if a wheel seems to match. The
+selector uses the recorded Python patch number, or 0 if it is missing, and an
+unknown libc hides wheels that need one. So a match, or a missing match, is not
+certain. Unknown costs the
+same as a source build and keeps its label. The rule name of a candidate is
+unchanged.
+
+`CandidateQueue` takes whole batches through `for_execution()`, so candidates
+for an unverified target cannot be queued. A duplicate adds its origin (rule or
+AI) to the waiting candidate. Origins never affect the cost. A duplicate can
+settle an unknown wheel status, and then the waiting candidate moves. If
+sources disagree, `source` wins. A duplicate of a popped candidate is only
+counted. Duplicates that disagree on the current pin are refused with their
+whole batch, because the cost depends on that pin and the state key leaves it
+out. The caller should check proposed pins against the manifest first.
+
+Order is by cost alone. Day 14 alternates between packages, and this order does
+not, so one package's candidates can all come before the next package.
+`first_positions()` reports where each package first appears, counting from 1.
+
+For the Day 17 search loop:
+
+- The queue and the search nodes need separate visited lists. `SearchNode`
+  refuses a state that is already in its list, so sharing one would reject
+  every queued candidate. `CandidateQueue` therefore owns its list.
+- A full queue raises `CapacityExceeded` and leaves the queue unchanged. The
+  loop must catch this and end with `Termination.RESOURCE_LIMIT` and a recorded
+  reason. The limit counts every state ever queued, so popping frees no room.
+- The run limit must allow for reaching a second package. A package has at most
+  3 candidates, so in one batch the second package appears by position 4 and
+  the last of n packages by position 3(n - 1) + 1, which is 22 for 8 packages.
+- Do not pass proposals through `merge_candidates` first. It keeps only the
+  first origin.
