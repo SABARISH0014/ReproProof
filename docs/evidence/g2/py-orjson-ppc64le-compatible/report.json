@@ -1,0 +1,135 @@
+{
+  "report_version": "1",
+  "job_id": "fa31cd0416624036a5d1e81993c831b9",
+  "state": "success",
+  "outcome": "compatible",
+  "reason": "Baseline install and supplied oracle passed",
+  "result": {
+    "job": {
+      "contract_version": "1",
+      "job_id": "fa31cd0416624036a5d1e81993c831b9",
+      "ecosystem": "python",
+      "target": {
+        "os": "linux",
+        "cpu": "ppc64le",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "source_tree_sha256": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad",
+      "input_sha256": "e5b96cf99662a56c2327fa0a506082de1b92f8c5907cd421038c21aecbbcfa3c",
+      "budget": {
+        "timeout_seconds": 600,
+        "memory_mb": 2048,
+        "max_provider_calls": 0,
+        "max_tokens": 0
+      },
+      "requested_execution": "any",
+      "allowed_edits": []
+    },
+    "execution": {
+      "job_id": "fa31cd0416624036a5d1e81993c831b9",
+      "state": "success",
+      "input_sha256": "e5b96cf99662a56c2327fa0a506082de1b92f8c5907cd421038c21aecbbcfa3c",
+      "source_tree_sha256": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad",
+      "requested_execution": "any",
+      "execution": "emulated",
+      "environment": {
+        "requested": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "any"
+        },
+        "observed": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "execution": "emulated",
+        "provenance": [
+          {
+            "source": "docker",
+            "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+            "subject": "runtime probe",
+            "target": {
+              "os": "linux",
+              "cpu": "ppc64le",
+              "runtime": "python 3.12",
+              "abi": "cpython-312-powerpc64le-linux-gnu"
+            },
+            "verdict": "supports",
+            "sha256": "d6b4c1c8c676763ad7d1b9c313b07a50a38fac34d3988eeed488fa4dd294bf7d"
+          }
+        ]
+      },
+      "exit_code": 0,
+      "failure_class": null,
+      "logs": "Install and supplied oracle passed",
+      "diff": "",
+      "tests": [
+        {
+          "name": "baseline supplied oracle",
+          "passed": true
+        }
+      ],
+      "artifacts": []
+    },
+    "candidate": null,
+    "validation": {
+      "passed": true,
+      "tests": [
+        {
+          "name": "baseline supplied oracle",
+          "passed": true
+        }
+      ],
+      "issues": []
+    },
+    "verified": false,
+    "evidence": [
+      {
+        "source": "docker",
+        "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+        "subject": "runtime probe",
+        "target": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "verdict": "supports",
+        "sha256": "d6b4c1c8c676763ad7d1b9c313b07a50a38fac34d3988eeed488fa4dd294bf7d"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "label": "baseline",
+      "state": "success",
+      "step": "oracle",
+      "exit_code": 0,
+      "logs": "Install and supplied oracle passed",
+      "classification": null,
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 31.062
+    }
+  ],
+  "install_policy": "wheel-only",
+  "elapsed_seconds": 32.219,
+  "tool_version": "0.2.0",
+  "tool_sha256": "5e37970261dd6d68249a78e0696cc1c45e67620543dc59d425e8cbbc55b794be",
+  "image": "python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "input_sha256": "e5b96cf99662a56c2327fa0a506082de1b92f8c5907cd421038c21aecbbcfa3c",
+  "source_tree_sha256": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad",
+  "validation": "supplied-oracle",
+  "test_oracle_existed": true,
+  "archive_sha256": null,
+  "exclusions": {},
+  "repair_method": null,
+  "repair_validation": null,
+  "search": null,
+  "fallback": null
+}

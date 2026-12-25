@@ -1,0 +1,157 @@
+{
+  "report_version": "1",
+  "job_id": "b191b055576040a08430fabcce12c0da",
+  "state": "failure",
+  "outcome": "not_repaired",
+  "reason": "unsupported: The requirements file cannot be edited. Runs used: 0 of 8 normal, 0 of 2 extra, 0 of 2 second checks",
+  "result": {
+    "job": {
+      "contract_version": "1",
+      "job_id": "b191b055576040a08430fabcce12c0da",
+      "ecosystem": "python",
+      "target": {
+        "os": "linux",
+        "cpu": "ppc64le",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+      "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+      "budget": {
+        "timeout_seconds": 600,
+        "memory_mb": 2048,
+        "max_provider_calls": 0,
+        "max_tokens": 0
+      },
+      "requested_execution": "any",
+      "allowed_edits": []
+    },
+    "execution": {
+      "job_id": "b191b055576040a08430fabcce12c0da",
+      "state": "failure",
+      "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+      "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+      "requested_execution": "any",
+      "execution": "emulated",
+      "environment": {
+        "requested": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "any"
+        },
+        "observed": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "execution": "emulated",
+        "provenance": [
+          {
+            "source": "docker",
+            "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+            "subject": "runtime probe",
+            "target": {
+              "os": "linux",
+              "cpu": "ppc64le",
+              "runtime": "python 3.12",
+              "abi": "cpython-312-powerpc64le-linux-gnu"
+            },
+            "verdict": "supports",
+            "sha256": "d6b4c1c8c676763ad7d1b9c313b07a50a38fac34d3988eeed488fa4dd294bf7d"
+          }
+        ]
+      },
+      "exit_code": 1,
+      "failure_class": "RepairNotCompleted",
+      "logs": "ERROR: Could not find a version that satisfies the requirement pyyaml==6.0.4 (from versions: none)\nERROR: No matching distribution found for pyyaml==6.0.4",
+      "diff": "",
+      "tests": [],
+      "artifacts": []
+    },
+    "candidate": null,
+    "validation": null,
+    "verified": false,
+    "evidence": [
+      {
+        "source": "docker",
+        "reference": "{\"image\": \"python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4\", \"platform\": \"linux/ppc64le\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"ppc64le\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-powerpc64le-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_ppc64le\"]}",
+        "subject": "runtime probe",
+        "target": {
+          "os": "linux",
+          "cpu": "ppc64le",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-powerpc64le-linux-gnu"
+        },
+        "verdict": "supports",
+        "sha256": "d6b4c1c8c676763ad7d1b9c313b07a50a38fac34d3988eeed488fa4dd294bf7d"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "label": "baseline",
+      "state": "failure",
+      "step": "install",
+      "exit_code": 1,
+      "logs": "ERROR: Could not find a version that satisfies the requirement pyyaml==6.0.4 (from versions: none)\nERROR: No matching distribution found for pyyaml==6.0.4",
+      "classification": {
+        "category": "unknown",
+        "confidence": "low",
+        "rule_id": "evidence.no-distributions",
+        "excerpt": "ERROR: No matching distribution found for pyyaml==6.0.4",
+        "package": "pyyaml",
+        "other_candidates": [
+          "version",
+          "platform"
+        ],
+        "reason": "The resolver miss supplied no available versions"
+      },
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 8.438
+    }
+  ],
+  "install_policy": "wheel-only",
+  "elapsed_seconds": 9.593,
+  "tool_version": "0.2.0",
+  "tool_sha256": "5e37970261dd6d68249a78e0696cc1c45e67620543dc59d425e8cbbc55b794be",
+  "image": "python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "input_sha256": "cc3f89c886e1fc29bf071d296808dd60f1885d40ae536e58bbc3967037485977",
+  "source_tree_sha256": "ec590f797499c832eee4759eee72129e1afdca35dd13a5f63fe8ea38a970e43f",
+  "validation": "supplied-oracle",
+  "test_oracle_existed": true,
+  "archive_sha256": null,
+  "exclusions": {},
+  "repair_method": "search",
+  "repair_validation": null,
+  "search": {
+    "status": "unsupported",
+    "reason": "The requirements file cannot be edited. Runs used: 0 of 8 normal, 0 of 2 extra, 0 of 2 second checks",
+    "elapsed_seconds": 9.59299999999348,
+    "limits": {
+      "generated": 24,
+      "follow_up_reserve": 6,
+      "runs": 8,
+      "extra_runs": 2,
+      "checks": 2,
+      "edits": 3,
+      "wall_seconds": 600.0
+    },
+    "generated": 0,
+    "used": {
+      "normal": 0,
+      "extra": 0,
+      "second check": 0
+    },
+    "runs": [],
+    "candidate": null,
+    "unstable": [],
+    "passed_once": null,
+    "diff": null,
+    "unknown": []
+  },
+  "fallback": null
+}

@@ -1,0 +1,32 @@
+{
+  "evidence_version": "1",
+  "case_id": "py-orjson-ppc64le-compatible",
+  "command": [
+    "reproproof",
+    "repair",
+    "--case",
+    "benchmarks/cases/py-orjson-ppc64le-compatible/case.json",
+    "--output-dir",
+    "<artifacts>/py-orjson-ppc64le-compatible",
+    "--json"
+  ],
+  "exit_code": 0,
+  "outcome": "compatible",
+  "state": "success",
+  "elapsed_seconds": 32.546999999991385,
+  "verified": false,
+  "observed": {
+    "os": "linux",
+    "cpu": "ppc64le",
+    "runtime": "python 3.12",
+    "execution": "emulated"
+  },
+  "image_digest": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+  "artifact_sha256": {
+    "report.json": "5687938d78c546beccb6cd7edc9180f2ebe7053acfe47cb9ba25dc5fad917a96",
+    "logs.txt": "4f0243985c902ede06264cfc90a1e18628ab7b938f08db021a653ebdc5f033cd",
+    "SHA256SUMS": "c452a477d652a5b68bd7cdd1b4334885d10069cfaac9df336481526ba8e429bc"
+  },
+  "original_before": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad",
+  "original_after": "7a22d4a30873b82c3591fc93e89a6a92768caa67e09c9981d4b821a94ad8b7ad"
+}

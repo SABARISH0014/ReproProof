@@ -1,0 +1,255 @@
+{
+  "report_version": "1",
+  "job_id": "dfd1eb6869bb4c57a06f379e61c815c2",
+  "state": "success",
+  "outcome": "repaired",
+  "reason": "verified: Two clean runs and the oracle passed. Runs used: 1 of 8 normal, 0 of 2 extra, 1 of 2 second checks",
+  "result": {
+    "job": {
+      "contract_version": "1",
+      "job_id": "dfd1eb6869bb4c57a06f379e61c815c2",
+      "ecosystem": "python",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "source_tree_sha256": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8",
+      "input_sha256": "53b84ccb1e8d8b663947c3959b1a91fb20d011efa304095df739ec0d7c46c69d",
+      "budget": {
+        "timeout_seconds": 600,
+        "memory_mb": 2048,
+        "max_provider_calls": 0,
+        "max_tokens": 0
+      },
+      "requested_execution": "any",
+      "allowed_edits": [
+        "requirements.txt"
+      ]
+    },
+    "execution": {
+      "job_id": "dfd1eb6869bb4c57a06f379e61c815c2",
+      "state": "success",
+      "input_sha256": "53b84ccb1e8d8b663947c3959b1a91fb20d011efa304095df739ec0d7c46c69d",
+      "source_tree_sha256": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8",
+      "requested_execution": "any",
+      "execution": "native",
+      "environment": {
+        "requested": {
+          "os": "linux",
+          "cpu": "arm64",
+          "runtime": "python 3.12",
+          "abi": "any"
+        },
+        "observed": {
+          "os": "linux",
+          "cpu": "arm64",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-aarch64-linux-gnu"
+        },
+        "execution": "native",
+        "provenance": [
+          {
+            "source": "docker",
+            "reference": "{\"image\": \"python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35\", \"platform\": \"linux/arm64\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"aarch64\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-aarch64-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_aarch64\"]}",
+            "subject": "runtime probe",
+            "target": {
+              "os": "linux",
+              "cpu": "arm64",
+              "runtime": "python 3.12",
+              "abi": "cpython-312-aarch64-linux-gnu"
+            },
+            "verdict": "supports",
+            "sha256": "83cf54535110da4f1af4a02037a751320f60533c2e44d021fd049715e8f5eb6e"
+          }
+        ]
+      },
+      "exit_code": 0,
+      "failure_class": null,
+      "logs": "Install and supplied oracle passed",
+      "diff": "--- a/requirements.txt\n+++ b/requirements.txt\n@@ -1 +1 @@\n-psutil==5.9.7\n+psutil==6.1.1\n",
+      "tests": [
+        {
+          "name": "first clean install and supplied oracle",
+          "passed": true
+        },
+        {
+          "name": "second clean install and supplied oracle",
+          "passed": true
+        }
+      ],
+      "artifacts": []
+    },
+    "candidate": {
+      "candidate_id": "search",
+      "edits": [
+        {
+          "path": "requirements.txt",
+          "op": "replace",
+          "before_sha256": "ba39740f7909276f20edffed4082e2e4d1d0268fc4f210f057fe78c017cad9ad",
+          "replacement": "psutil==6.1.1\n"
+        }
+      ],
+      "rationale": "{\"psutil\": \"python.nearest-wheel\"}",
+      "strategy": "rule",
+      "evidence": []
+    },
+    "validation": {
+      "passed": true,
+      "tests": [
+        {
+          "name": "first clean install and supplied oracle",
+          "passed": true
+        },
+        {
+          "name": "second clean install and supplied oracle",
+          "passed": true
+        }
+      ],
+      "issues": []
+    },
+    "verified": true,
+    "evidence": [
+      {
+        "source": "docker",
+        "reference": "{\"image\": \"python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35\", \"platform\": \"linux/arm64\", \"host\": {\"os\": \"linux\", \"cpu\": \"arm64\"}, \"uname\": {\"system\": \"Linux\", \"release\": \"6.18.58.1-microsoft-standard-WSL2\", \"version\": \"#1 SMP PREEMPT_DYNAMIC Mon Oct 26 23:55:39 UTC 2026\", \"machine\": \"aarch64\"}, \"implementation\": \"cpython\", \"version_info\": [3, 12, 16, \"final\", 0], \"ext_suffix\": \".cpython-312-aarch64-linux-gnu.so\", \"libc\": {\"name\": \"glibc\", \"version\": \"2.41\"}, \"pointer_bits\": 64, \"platform_tags\": [\"linux_aarch64\"]}",
+        "subject": "runtime probe",
+        "target": {
+          "os": "linux",
+          "cpu": "arm64",
+          "runtime": "python 3.12",
+          "abi": "cpython-312-aarch64-linux-gnu"
+        },
+        "verdict": "supports",
+        "sha256": "83cf54535110da4f1af4a02037a751320f60533c2e44d021fd049715e8f5eb6e"
+      },
+      {
+        "source": "local execution",
+        "reference": "search, search-1-check: verified: Two clean runs and the oracle passed. Runs used: 1 of 8 normal, 0 of 2 extra, 1 of 2 second checks",
+        "subject": "candidate validation",
+        "target": {
+          "os": "linux",
+          "cpu": "arm64",
+          "runtime": "python 3.12",
+          "abi": "any"
+        },
+        "verdict": "supports",
+        "sha256": null
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "label": "baseline",
+      "state": "failure",
+      "step": "install",
+      "exit_code": 1,
+      "logs": "ERROR: Could not find a version that satisfies the requirement psutil==5.9.7 (from versions: 6.0.0, 6.1.0, 6.1.1, 7.0.0, 7.1.0, 7.1.1, 7.1.2, 7.1.3, 7.2.0, 7.2.1, 7.2.2)\nERROR: No matching distribution found for psutil==5.9.7",
+      "classification": {
+        "category": "version",
+        "confidence": "medium",
+        "rule_id": "pip.no-version",
+        "excerpt": "ERROR: Could not find a version that satisfies the requirement psutil==5.9.7 (from versions: 6.0.0, 6.1.0, 6.1.1, 7.0.0, 7.1.0, 7.1.1, 7.1.2, 7.1.3, 7.2.0, 7.2.1, 7.2.2)",
+        "package": "psutil",
+        "other_candidates": [],
+        "reason": "Matched a general diagnostic"
+      },
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 1.687
+    },
+    {
+      "label": "search-1",
+      "state": "success",
+      "step": "oracle",
+      "exit_code": 0,
+      "logs": "Install and supplied oracle passed",
+      "classification": null,
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 5.312
+    },
+    {
+      "label": "search-1-check",
+      "state": "success",
+      "step": "oracle",
+      "exit_code": 0,
+      "logs": "Install and supplied oracle passed",
+      "classification": null,
+      "interruption": null,
+      "startup_failed": false,
+      "duration_seconds": 4.563
+    }
+  ],
+  "install_policy": "wheel-only",
+  "elapsed_seconds": 12.765,
+  "tool_version": "0.2.0",
+  "tool_sha256": "5e37970261dd6d68249a78e0696cc1c45e67620543dc59d425e8cbbc55b794be",
+  "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+  "image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+  "input_sha256": "53b84ccb1e8d8b663947c3959b1a91fb20d011efa304095df739ec0d7c46c69d",
+  "source_tree_sha256": "e7a6ff3d52865e93812802a4a4d2d6e7cfe4c59c73d72c7265fa89ece504fba8",
+  "validation": "supplied-oracle",
+  "test_oracle_existed": true,
+  "archive_sha256": "7ca4888b2f576867c9755588dde88808557f5b3e20ac10efc3b5dd36e00d6e01",
+  "exclusions": {},
+  "repair_method": "search",
+  "repair_validation": "full",
+  "search": {
+    "status": "verified",
+    "reason": "Two clean runs and the oracle passed. Runs used: 1 of 8 normal, 0 of 2 extra, 1 of 2 second checks",
+    "elapsed_seconds": 12.75,
+    "limits": {
+      "generated": 24,
+      "follow_up_reserve": 6,
+      "runs": 8,
+      "extra_runs": 2,
+      "checks": 2,
+      "edits": 3,
+      "wall_seconds": 600.0
+    },
+    "generated": 3,
+    "used": {
+      "normal": 1,
+      "extra": 0,
+      "second check": 1
+    },
+    "runs": [
+      {
+        "label": "search-1",
+        "kind": "normal",
+        "edits": [
+          "psutil==6.1.1"
+        ],
+        "status": "passed",
+        "step": "oracle",
+        "seconds": 5.311999999990803,
+        "log": null
+      },
+      {
+        "label": "search-1-check",
+        "kind": "second check",
+        "edits": [
+          "psutil==6.1.1"
+        ],
+        "status": "passed",
+        "step": "oracle",
+        "seconds": 4.563000000009197,
+        "log": null
+      }
+    ],
+    "candidate": [
+      "psutil==6.1.1"
+    ],
+    "unstable": [],
+    "passed_once": null,
+    "diff": "--- a/requirements.txt\n+++ b/requirements.txt\n@@ -1 +1 @@\n-psutil==5.9.7\n+psutil==6.1.1\n",
+    "unknown": [
+      "candidate_dependencies",
+      "other_requirements",
+      "target_only_packages"
+    ]
+  },
+  "fallback": null
+}

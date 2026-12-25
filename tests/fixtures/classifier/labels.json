@@ -21,6 +21,8 @@
   {"file": "legacy-build-fallback.log", "origin": "synthetic", "category": "unknown", "confidence": "low", "rule_id": "evidence.insufficient"},
   {"file": "installable-wheels.log", "origin": "synthetic", "category": "build", "confidence": "medium", "rule_id": "pip.installable-wheels-failed"},
   {"file": "real-wheel-only-1.log", "origin": "real", "truncated": false, "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
+  {"file": "real-wheel-only-3.log", "origin": "real", "truncated": false, "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
+  {"file": "real-wheel-only-4.log", "origin": "real", "truncated": false, "category": "version", "confidence": "medium", "rule_id": "pip.no-version"},
   {"file": "real-wheel-only-2.log", "origin": "real", "truncated": false, "category": "unknown", "confidence": "low", "rule_id": "evidence.no-distributions"},
   {"file": "real-source-fallback-1.log", "origin": "real", "truncated": false, "category": "build", "confidence": "medium", "rule_id": "pip.metadata-generation-failed"},
   {"file":"assignment-flag-password.log","origin":"synthetic","category":"unknown","confidence":"low","rule_id":"execution.timeout","assignment_value":"sample-hunter2","matches_main":true},
