@@ -23,7 +23,7 @@ from reproproof.search_control import (
 )
 from reproproof.search_profile import apply_facts, target_facts
 from reproproof.search_state import ConstraintEdit, SearchState
-from reproproof.search_structures import Candidate
+from reproproof.search_structures import Candidate, WheelStatus
 from reproproof.search_trace import Action, Reason, SearchTrace
 
 MAX_PACKAGES = 8
@@ -177,9 +177,22 @@ def generate_candidates(
         _time_left(deadline, now)
         for rank, version in enumerate(versions):
             edit = ConstraintEdit(row.name, row.specifier, f"=={version}", rule)
-            ranked.append(
-                (rank, row.name, Candidate(SearchState((edit,)), "rule", rule))
-            )
+            if not facts.files_decidable:
+                # The missing facts could rule this wheel out or allow another.
+                wheel = WheelStatus.UNKNOWN
+            elif wheel_only or select_versions(
+                tuple(release for release in allowed if release.version == version),
+                pin,
+                target,
+                profile=profile,
+                wheel_only=True,
+            ):
+                wheel = WheelStatus.WHEEL
+            else:
+                wheel = WheelStatus.SOURCE
+            _time_left(deadline, now)
+            candidate = Candidate(SearchState((edit,)), "rule", rule, (wheel,))
+            ranked.append((rank, row.name, candidate))
         if trace is not None:
             trace.append(
                 Action.GENERATED if versions else Action.SKIPPED,
