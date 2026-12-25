@@ -27,6 +27,7 @@ from scripts.check_g1_signoff import (
     ROOT,
     Evidence,
     GateError,
+    Report,
     case_specs,
     check_bundle,
     check_repository,
@@ -121,13 +122,20 @@ def _accept_case(
     return data
 
 
-def run_acceptance(root: Path, output: Path, *, cli: Client = run_cli) -> None:
+def run_acceptance(
+    root: Path,
+    output: Path,
+    *,
+    cli: Client = run_cli,
+    select: Callable[[Path], dict[Path, CaseSpec]] = case_specs,
+    check: Callable[[Path, Path], Report] = check_repository,
+) -> None:
     output = _output_path(output)
     protected = tuple(part.casefold() for part in (root.resolve() / "benchmarks").parts)
     resolved = tuple(part.casefold() for part in output.resolve().parts)
     if resolved[: len(protected)] == protected:
         raise GateError("Output must be outside benchmarks")
-    cases = case_specs(root)
+    cases = select(root)
     labels = sorted({spec.target.label for spec in cases.values()})
     for spec in cases.values():
         if (
@@ -157,7 +165,7 @@ def run_acceptance(root: Path, output: Path, *, cli: Client = run_cli) -> None:
                 (destination / filename).write_bytes(data)
                 hashes[f"{spec.id}/{filename}"] = hashlib.sha256(data).hexdigest()
         (receipts / MANIFEST).write_bytes(checksum_lines(hashes))
-        checked = check_repository(root, receipts)
+        checked = check(root, receipts)
         if not checked["passed"]:
             raise GateError("; ".join(checked["errors"]))
         rename_new(receipts, output)

@@ -389,6 +389,53 @@
       "title": "FailureClassification",
       "type": "object"
     },
+    "FallbackReason": {
+      "description": "What the search cannot edit and the single-pass method can keep.",
+      "enum": [
+        "extras",
+        "marker",
+        "comment",
+        "byte order mark",
+        "unrelated unreadable line"
+      ],
+      "title": "FallbackReason",
+      "type": "string"
+    },
+    "FallbackReport": {
+      "additionalProperties": false,
+      "description": "Why the single-pass method took over.\n\nThis record holds no line's text. The edited manifest in the result does.",
+      "properties": {
+        "reasons": {
+          "items": {
+            "$ref": "#/$defs/FallbackReason"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "unchecked_includes": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "title": "Unchecked Includes",
+          "type": "array"
+        },
+        "unreadable_lines": {
+          "items": {
+            "$ref": "#/$defs/UnreadableLineReport"
+          },
+          "title": "Unreadable Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reasons",
+        "unreadable_lines",
+        "unchecked_includes"
+      ],
+      "title": "FallbackReport",
+      "type": "object"
+    },
     "JobBudget": {
       "additionalProperties": false,
       "properties": {
@@ -513,6 +560,19 @@
         "cancelled"
       ],
       "title": "JobState",
+      "type": "string"
+    },
+    "LineKind": {
+      "enum": [
+        "included file",
+        "package index",
+        "editable install",
+        "option",
+        "direct url",
+        "requirement with options",
+        "other"
+      ],
+      "title": "LineKind",
       "type": "string"
     },
     "ManifestEdit": {
@@ -713,6 +773,317 @@
       "title": "RepairResult",
       "type": "object"
     },
+    "RunKind": {
+      "enum": [
+        "normal",
+        "extra",
+        "second check"
+      ],
+      "title": "RunKind",
+      "type": "string"
+    },
+    "RunStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "rejected_by_oracle",
+        "interrupted",
+        "out_of_time",
+        "unavailable"
+      ],
+      "title": "RunStatus",
+      "type": "string"
+    },
+    "SearchLimitValues": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "minimum": 0,
+          "title": "Checks",
+          "type": "integer"
+        },
+        "edits": {
+          "minimum": 0,
+          "title": "Edits",
+          "type": "integer"
+        },
+        "extra_runs": {
+          "minimum": 0,
+          "title": "Extra Runs",
+          "type": "integer"
+        },
+        "follow_up_reserve": {
+          "minimum": 0,
+          "title": "Follow Up Reserve",
+          "type": "integer"
+        },
+        "generated": {
+          "minimum": 0,
+          "title": "Generated",
+          "type": "integer"
+        },
+        "runs": {
+          "minimum": 0,
+          "title": "Runs",
+          "type": "integer"
+        },
+        "wall_seconds": {
+          "minimum": 0,
+          "title": "Wall Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "generated",
+        "follow_up_reserve",
+        "runs",
+        "extra_runs",
+        "checks",
+        "edits",
+        "wall_seconds"
+      ],
+      "title": "SearchLimitValues",
+      "type": "object"
+    },
+    "SearchLog": {
+      "additionalProperties": false,
+      "description": "What the search read from one failed install log.",
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "fully_named": {
+          "title": "Fully Named",
+          "type": "boolean"
+        },
+        "log_bytes": {
+          "minimum": 0,
+          "title": "Log Bytes",
+          "type": "integer"
+        },
+        "log_capped": {
+          "title": "Log Capped",
+          "type": "boolean"
+        },
+        "log_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Log Sha256",
+          "type": "string"
+        },
+        "packages": {
+          "items": {
+            "$ref": "#/$defs/SearchPackage"
+          },
+          "title": "Packages",
+          "type": "array"
+        },
+        "precision": {
+          "title": "Precision",
+          "type": "string"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "rule_id",
+        "packages",
+        "precision",
+        "fully_named",
+        "log_sha256",
+        "log_bytes",
+        "log_capped"
+      ],
+      "title": "SearchLog",
+      "type": "object"
+    },
+    "SearchPackage": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "specifier": {
+          "title": "Specifier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "specifier"
+      ],
+      "title": "SearchPackage",
+      "type": "object"
+    },
+    "SearchReport": {
+      "additionalProperties": false,
+      "description": "The record of one bounded search. Its status is not the job's outcome.",
+      "properties": {
+        "candidate": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Candidate"
+        },
+        "diff": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Diff"
+        },
+        "elapsed_seconds": {
+          "minimum": 0,
+          "title": "Elapsed Seconds",
+          "type": "number"
+        },
+        "generated": {
+          "minimum": 0,
+          "title": "Generated",
+          "type": "integer"
+        },
+        "limits": {
+          "$ref": "#/$defs/SearchLimitValues"
+        },
+        "passed_once": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Passed Once"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/SearchRun"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/Termination"
+        },
+        "unknown": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unknown",
+          "type": "array"
+        },
+        "unstable": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Unstable",
+          "type": "array"
+        },
+        "used": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Used",
+          "type": "object"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "elapsed_seconds",
+        "limits",
+        "generated",
+        "used",
+        "runs",
+        "candidate",
+        "unstable",
+        "passed_once",
+        "diff",
+        "unknown"
+      ],
+      "title": "SearchReport",
+      "type": "object"
+    },
+    "SearchRun": {
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Edits",
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/RunKind"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "log": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SearchLog"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "status": {
+          "$ref": "#/$defs/RunStatus"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "kind",
+        "edits",
+        "status",
+        "step",
+        "seconds",
+        "log"
+      ],
+      "title": "SearchRun",
+      "type": "object"
+    },
     "TargetSpec": {
       "additionalProperties": false,
       "properties": {
@@ -754,6 +1125,24 @@
       "title": "TargetSpec",
       "type": "object"
     },
+    "Termination": {
+      "enum": [
+        "verified",
+        "exhausted",
+        "cancelled",
+        "timeout",
+        "resource_limit",
+        "no_repair",
+        "partial",
+        "unsupported",
+        "infrastructure_unavailable",
+        "rejected_by_oracle",
+        "limited_validation",
+        "passed_once"
+      ],
+      "title": "Termination",
+      "type": "string"
+    },
     "TestResult": {
       "additionalProperties": false,
       "properties": {
@@ -773,6 +1162,32 @@
         "passed"
       ],
       "title": "TestResult",
+      "type": "object"
+    },
+    "UnreadableLineReport": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LineKind"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Line"
+        }
+      },
+      "required": [
+        "line",
+        "kind"
+      ],
+      "title": "UnreadableLineReport",
       "type": "object"
     },
     "ValidationResult": {
@@ -865,6 +1280,9 @@
           "archive_sha256": {
             "type": "null"
           },
+          "repair_validation": {
+            "type": "null"
+          },
           "result": {
             "properties": {
               "verified": {
@@ -893,6 +1311,9 @@
       "then": {
         "properties": {
           "archive_sha256": {
+            "type": "null"
+          },
+          "repair_validation": {
             "type": "null"
           },
           "result": {
@@ -925,6 +1346,9 @@
           "archive_sha256": {
             "type": "null"
           },
+          "repair_validation": {
+            "type": "null"
+          },
           "result": {
             "properties": {
               "verified": {
@@ -955,6 +1379,9 @@
           "archive_sha256": {
             "type": "null"
           },
+          "repair_validation": {
+            "type": "null"
+          },
           "result": {
             "properties": {
               "verified": {
@@ -985,6 +1412,9 @@
           "archive_sha256": {
             "type": "null"
           },
+          "repair_validation": {
+            "type": "null"
+          },
           "result": {
             "properties": {
               "verified": {
@@ -1015,6 +1445,9 @@
           "archive_sha256": {
             "type": "null"
           },
+          "repair_validation": {
+            "type": "null"
+          },
           "result": {
             "properties": {
               "verified": {
@@ -1042,6 +1475,12 @@
       },
       "then": {
         "properties": {
+          "repair_validation": {
+            "enum": [
+              null,
+              "limited"
+            ]
+          },
           "test_oracle_existed": {
             "enum": [
               false
@@ -1063,6 +1502,12 @@
       },
       "then": {
         "properties": {
+          "repair_validation": {
+            "enum": [
+              null,
+              "limited"
+            ]
+          },
           "test_oracle_existed": {
             "enum": [
               true
@@ -1084,6 +1529,12 @@
       },
       "then": {
         "properties": {
+          "repair_validation": {
+            "enum": [
+              null,
+              "full"
+            ]
+          },
           "test_oracle_existed": {
             "enum": [
               true
@@ -1105,6 +1556,11 @@
       },
       "then": {
         "properties": {
+          "repair_validation": {
+            "enum": [
+              null
+            ]
+          },
           "test_oracle_existed": {
             "enum": [
               false,
@@ -1149,6 +1605,17 @@
       },
       "title": "Exclusions",
       "type": "object"
+    },
+    "fallback": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FallbackReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "image": {
       "title": "Image",
@@ -1202,6 +1669,38 @@
       "title": "Reason",
       "type": "string"
     },
+    "repair_method": {
+      "anyOf": [
+        {
+          "enum": [
+            "search",
+            "single-pass"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repair Method"
+    },
+    "repair_validation": {
+      "anyOf": [
+        {
+          "enum": [
+            "full",
+            "limited"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Repair Validation"
+    },
     "report_version": {
       "const": "1",
       "default": "1",
@@ -1217,6 +1716,17 @@
           "type": "null"
         }
       ]
+    },
+    "search": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SearchReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "source_tree_sha256": {
       "anyOf": [

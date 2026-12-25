@@ -10,6 +10,7 @@ import re
 import time
 from collections import Counter
 from collections.abc import Callable, Collection
+from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from typing import Protocol
@@ -34,6 +35,7 @@ from reproproof.failure_targets import (
 )
 from reproproof.python_candidates import STABLE, CandidateRefused
 from reproproof.python_index import IndexErrorResponse
+from reproproof.requirements_files import OTHER_LINE_ENDS, pip_decodes_differently
 from reproproof.search_candidates import (
     PIN,
     CandidateBatch,
@@ -399,9 +401,14 @@ class _Search:
         if self.meter.exhausted() is Exhaustion.TIME:
             raise BudgetExceeded(Exhaustion.TIME)
 
+    def note(self, action: Action, reason: Reason, detail: str) -> None:
+        """Add to the trace. A full trace must not change how the search ends."""
+        with suppress(CapacityExceeded):
+            self.trace.append(action, reason, detail)
+
     def reject(self, reason: Rejection) -> None:
         self.rejected += 1
-        self.trace.reject(reason)
+        self.note(Action.REJECTED, reason.reason, reason.detail)
 
     # Candidates
 
@@ -604,7 +611,7 @@ class _Search:
                 result.log,
             )
         )
-        self.trace.append(
+        self.note(
             Action.EXECUTED,
             Reason.PASSED if result.status is RunStatus.PASSED else Reason.FAILED,
             f"{label}, {kind.value} run, {result.step} {result.status.value}",
@@ -671,6 +678,8 @@ class _Search:
             DESTINATION not in self.allowed_edits
             or len(self.manifest) > REPLACEMENT_LIMIT
             or redact(self.manifest) != self.manifest
+            or pip_decodes_differently(self.manifest)
+            or OTHER_LINE_ENDS.search(self.manifest)
         ):
             raise _Ended(
                 Termination.UNSUPPORTED, "The requirements file cannot be edited"
@@ -709,13 +718,13 @@ class _Search:
                 except IndexErrorResponse:
                     # Other candidates are still waiting, so go on without it.
                     self.index_failed = True
-                    self.trace.append(
+                    self.note(
                         Action.SKIPPED, Reason.FAILED, "package index request failed"
                     )
                 except CapacityExceeded as error:
                     # This failure names too many packages. Others may still work.
                     self.limited = True
-                    self.trace.append(Action.SKIPPED, Reason.BUDGET, str(error))
+                    self.note(Action.SKIPPED, Reason.BUDGET, str(error))
 
     def outcome(self, baseline: LogEvidence) -> SearchOutcome:
         try:

@@ -1209,3 +1209,139 @@ For Day 18:
 Before AI proposals (Day 19): decide how the loop ends if a strategy raises an
 unexpected error without saving its raw text, which could hold a key. Also treat
 `2.1` and `2.1.0` as one version so that they do not use two runs.
+
+## Day 18 search in the repair command, part 1 (25 Dec 2026)
+
+`reproproof repair` now uses the bounded search with the Day 17 limits. The
+version is 0.2.0. It is not tagged or released until G2 passes. The tagged
+commit may differ from the commit tested live only in evidence and docs.
+
+Limited validation:
+
+- The search still returns `limited_validation` without a supplied oracle.
+  Only the publishing step changed: such a repair is now published.
+- It is labelled in the command output, `report.json`, `report.html`, `logs.txt`
+  and `RUN.txt`. `repair_validation` in `report.json` is `full` only if a supplied
+  oracle passed in both clean runs, and `limited` otherwise.
+- **Temporary limit of report format v1:** these repairs still say
+  `verified: true`, because v1 requires it for every published repair. This
+  loosens the user's Day 17 condition 5 ("report limited validation, not a full
+  verified repair"). No count may rely on `verified` alone.
+- **Task before the Day 31 comparison:** correct `verified` for limited repairs.
+  This needs a new report format version.
+
+The report has four new optional fields: `repair_method` (`search` or
+`single-pass`), `repair_validation`, `search` (the search's own record) and
+`fallback`. Older reports without them stay valid.
+
+The older single-pass method is used only if the search ended `unsupported`
+before it generated or ran a candidate. The log must be complete, must not be a
+conflict, and must exactly name one package, which has one `==` pin in
+`requirements.txt`. The 600 seconds are shared. It applies in five cases:
+
+- the pin's line has extras, a marker or a comment, or the file starts with a
+  byte order mark;
+- the pin's line is plain, and another line is one the search cannot read. The
+  `fallback` record holds the number and type of each such line, never its text.
+
+For the last case, there is no edit if an unreadable line, or a file included
+with `-r` or `-c`, also names the package. Included files are read only inside
+the project, to a depth of 8 and at most 64 files. A file that is missing, too
+large, a link or outside the project is recorded by line number as unchecked. A file
+that can be read but not decoded stops the edit. The file must have the same
+lines for pip and for our manifest reader. pip splits, joins and cuts lines by its
+own rules, so there is no edit if any line differs, or if a `# coding:` comment
+changes the text that pip reads (the search refuses that too). Unreadable lines
+must have a plain form: no quotes, shortened options, or option values that look
+like options. The same holds for included files, which are decoded by pip's
+rules. If one line names several files, pip reads only the first `-r`, or else the
+first `-c`, and so does the check. Any credential-like
+text or URL query stops the repair, also if split over two lines. About 145,000
+random sets of files, some in other encodings, were compared with pip 25.0.1's own parser, without a missed package or
+included file.
+
+After the third Codex review a stricter rule was added, because matching pip case by
+case kept missing something. For the last case, `requirements.txt` and every included
+file that is read must follow it, or there is no edit:
+
+- outside comments, only printable ASCII, spaces and tabs;
+- no `${NAME}` variable outside comments, and no line that ends in a backslash;
+- anywhere, also in comments, no other character at which pip ends a line than LF or
+  CRLF. This part holds for all five cases and for the search itself. pip uses `str.splitlines()`, which also
+  ends lines at a lone CR, vertical tab, form feed, U+001C to U+001E, U+0085, U+2028
+  and U+2029.
+
+Tests compare each rule with what pip itself reads. The older method could repair
+some of these files, so this is a loss. The main one: a file made by
+`pip-compile --generate-hashes` ends its lines in backslashes, so it gets no repair.
+
+**Known limit:** the report leaves out invisible characters, such as a no-break space
+in a comment, although the repaired file in the archive is correct. This is older than
+Day 18: `clean_text` protects reports from hidden characters. G1 and G2 compare the
+report with the archive, so they refuse such a repair. Task: fix this before the API
+work on Day 53.
+
+**Known limit:** every repair report holds the whole edited manifest, because the
+frozen v1 contract requires `replacement`. So the text of an unreadable line is
+still in `report.json` and `report.html`. A token hidden in a URL's path under no
+known name cannot be recognised, and would be shown there. This was so before.
+
+The clean runs install the whole file, so unreadable lines are tested too.
+
+**This is a temporary gap in the search.** Follow-up task: let the search skip
+unrelated lines it cannot read. Until then, repairs made by the fallback do not
+count towards G2, and must not count as rule search results in the Day 31
+comparison. Check `repair_method`.
+
+What the present behaviour is, and stays:
+
+- **Other package index:** pip uses the index set in the file, but the versions
+  come from PyPI only. A version that is missing from the other index fails its
+  clean run and is not published. Another index can also have a different file
+  under the same version. The report names the line as `package index`.
+- **Byte order mark:** the report does not accept this character in a diff. The
+  repair runs, but the job ends `unavailable` and publishes nothing.
+- **`pyproject.toml`:** the older method refuses it as well, so there is no
+  fallback for it. This corrects the Day 18 plan.
+- A file that mixes LF and CRLF line endings is refused by the search. The older
+  method could repair it. It is not one of the approved cases, so this is a loss.
+
+G2 tools: `scripts/run_g2_acceptance.py` (live, run by the user) and
+`scripts/check_g2_signoff.py` (offline, also in CI). They reuse the G1 code, whose
+own behaviour is unchanged. A repair counts only if the search made it, the
+supplied oracle passed in its last two clean runs, the recorded patch equals the
+published one, every limit was kept, and no AI call was allowed. Each repair case
+also needs an earlier live record of a rejected known bad change: exit code 1, a
+failure class and a confirmed cleanup. More than 18 candidates are possible only after
+a first run whose failed install clearly names a package it did not edit yet, while
+fewer than three packages were edited. There are never more than 24. Each run must
+agree with the job's own attempt. Every attempt, also the baseline and the controls,
+needs an exit code that fits: 0 if it passed, none if it was stopped, and otherwise a
+real failure. `infrastructure_exit` in `repair.py` decides that for the command and
+for G2, so Docker's own codes such as 125 never count as a failed install. The order, labels and counts of the runs must
+be possible, and the recorded patch is made again from the original and published files. The unrepairable
+case allows no edits, so its search ends before asking the index: it shows a
+correct refusal, but it is a weak test of the search.
+
+**What G2 proves:** the evidence is consistent and complete. It cannot prove that the
+evidence was not forged. A finding that needs evidence edited on purpose, with its
+checksums calculated again, is recorded here as a known limit and does not block. A
+finding that a real file, log, command, crash, half-written file or older tool version
+can cause always blocks.
+
+The real psutil and ormsgpack failure logs (recorded by the user on 25 Dec 2026)
+gave the same classification, packages and candidates as the synthetic ones.
+They are added to the repository in part 2.
+
+Kept on purpose after the first Codex review:
+
+- **A stopped oracle or second check ends the search.** A time-out while a
+  candidate installs is recorded, and the next one is tried. If the oracle or the
+  second check is stopped, the search ends `infrastructure_unavailable`, as decided
+  on Day 17. Nothing wrong is published, but another candidate is not tried.
+- **`--total-timeout`** may be set above 600 seconds, as before. The default is 600,
+  and the search and the fallback share the time that is set. The report records
+  it. G2 accepts only the default limits.
+
+A full trace no longer hides a finished result. It ends the search only before a
+run.

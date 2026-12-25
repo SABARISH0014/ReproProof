@@ -61,6 +61,7 @@ from reproproof.interfaces import Argv, CommandPlan
 from reproproof.python_candidates import CandidateRefused, propose_candidates
 from reproproof.python_index import INDEX_TIMEOUT, IndexClient, IndexErrorResponse
 from reproproof.search_candidates import CandidateBatch, generate_candidates
+from reproproof.search_fallback import Fallback, find_fallback
 from reproproof.search_loop import (
     LogEvidence,
     RunResult,
@@ -84,6 +85,10 @@ MAX_STEP_SECONDS = 86400
 MAX_TOTAL_SECONDS = 86400
 TIME_EXPIRED = "wall-clock budget"
 Outcome = Literal["compatible", "repaired", "not_repaired", "unavailable"]
+# What chose the candidates: the bounded search, or the older single-pass method.
+RepairMethod = Literal["search", "single-pass"]
+# "full" means that a supplied oracle passed in both clean runs.
+RepairValidation = Literal["full", "limited"]
 # Receives the captured output of a failed project step while it is in memory.
 LogReader = Callable[[Step, CommandResult, FailureClassification], None]
 
@@ -113,6 +118,17 @@ class RepairReport:
     )
     # Set only when the bounded search was used.
     search: SearchOutcome | None = None
+    # Empty if no candidate was needed or possible before a method was chosen.
+    method: RepairMethod | None = None
+    # Why the single-pass method took over from the search.
+    fallback: Fallback | None = None
+
+    @property
+    def repair_validation(self) -> RepairValidation | None:
+        """Tell how far a published repair was checked. `verified` does not."""
+        if self.outcome != "repaired":
+            return None
+        return "full" if self.validation_mode == "supplied-oracle" else "limited"
 
 
 @dataclass(frozen=True)
@@ -254,6 +270,21 @@ def _attempt(
         return attempt
 
 
+def infrastructure_exit(code: int | None) -> bool:
+    """Tell whether an exit code says nothing about the project.
+
+    There is no code after a time-out. Docker uses 125 to 127, a signal gives a
+    negative code or one above 128, and Windows has its own range for crashes.
+    """
+    return (
+        code is None
+        or code < 0
+        or 125 <= code <= 127
+        or 128 < code <= 192
+        or 0xC0000000 <= code <= 0xFFFFFFFF
+    )
+
+
 def _run_steps(
     label: str,
     plan: CommandPlan,
@@ -312,11 +343,7 @@ def _run_steps(
             diagnosis = classify(raw, "python")
             code = result.exit_code
             infrastructure = (
-                code is None
-                or code < 0
-                or 125 <= code <= 127
-                or 128 < code <= 192
-                or 0xC0000000 <= code <= 0xFFFFFFFF
+                infrastructure_exit(code)
                 or diagnosis.rule_id.startswith("execution.")
             )
             if infrastructure and not diagnosis.rule_id.startswith("execution."):
@@ -372,18 +399,9 @@ def _budget_expired(label: str, step: Step) -> Attempt:
 def _oracle_failure(label: str, result: CommandResult, expected: int) -> Attempt | None:
     code = result.exit_code
     infrastructure = (
-        code is None
+        infrastructure_exit(code)
         or result.interruption is not None
         or (code == 75 and b"INFRASTRUCTURE_ERROR" in result.stdout.splitlines())
-        or (
-            code is not None
-            and (
-                code < 0
-                or 125 <= code <= 127
-                or 129 <= code <= 192
-                or 0xC0000000 <= code <= 0xFFFFFFFF
-            )
-        )
     )
     if infrastructure:
         return Attempt(
@@ -546,8 +564,9 @@ def repair_project(
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation.
 
-    `search` turns on the bounded search with these limits. No command uses it
-    yet. The time limit is `wall_seconds`, or `deadline` if that is earlier.
+    `search` turns on the bounded search with these limits. The single-pass
+    method is then used only for the cases `find_fallback` names. The time limit
+    is `wall_seconds`, or `deadline` if that is earlier.
     """
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
@@ -562,6 +581,9 @@ def repair_project(
     adapter = PythonAdapter()
     attempts: list[Attempt] = []
     profile: EnvironmentProfile | None = None
+    method: RepairMethod | None = None
+    found: SearchOutcome | None = None
+    fallback: Fallback | None = None
     validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
         "supplied-oracle" if supplied_validation else "install-only"
     )
@@ -614,7 +636,6 @@ def repair_project(
             candidate: RepairCandidate | None = None,
             validation: ValidationResult | None = None,
             diff: str = "",
-            searched: SearchOutcome | None = None,
         ) -> RepairReport:
             attempt = attempts[-1] if attempts else None
             failed_candidates = [
@@ -689,7 +710,9 @@ def repair_project(
                 tuple(attempts),
                 install_policy,
                 validation_mode,
-                searched,
+                found,
+                method,
+                fallback,
             )
 
         if step_timeout is not None and step_timeout > wall_seconds:
@@ -757,7 +780,7 @@ def repair_project(
                 read_output=install_log.read if search is not None else None,
                 # The search needs the result of a finished run even if cleaning up
                 # took too long. It never verifies anything after the limit.
-                keep_late=search is not None and candidate is not None,
+                keep_late=method == "search" and candidate is not None,
             )
             attempt = install_log.correct(attempt)
             attempt = replace(
@@ -784,6 +807,22 @@ def repair_project(
                 ValidationResult(
                     passed=False,
                     tests=(TestResult(name="supplied oracle", passed=False),),
+                ),
+            )
+
+        def two_clean_runs() -> ValidationResult:
+            description = (
+                "install and supplied oracle"
+                if supplied_validation
+                else "install and project tests"
+                if plan.test
+                else "install"
+            )
+            return ValidationResult(
+                passed=True,
+                tests=tuple(
+                    TestResult(name=f"{label} {description}", passed=True)
+                    for label in ("first clean", "second clean")
                 ),
             )
 
@@ -825,7 +864,9 @@ def repair_project(
             )
         assert baseline.classification is not None
         if search is not None:
-            assert install_log.evidence is not None
+            baseline_log = install_log.evidence
+            assert baseline_log is not None
+            method = "search"
 
             def run_candidate(candidate: RepairCandidate, label: str) -> RunResult:
                 attempt = run(label, candidate)
@@ -860,7 +901,7 @@ def repair_project(
                     text = data.decode("utf-8")
             found = search_repair(
                 text,
-                install_log.evidence,
+                baseline_log,
                 target=target,
                 profile=profile,
                 allowed_edits=job.allowed_edits if text else (),
@@ -885,36 +926,28 @@ def repair_project(
                 else None
             )
             reason = f"{status.value}: {found.result.reason}"
-            if status is not Termination.VERIFIED:
+            if status in (Termination.VERIFIED, Termination.LIMITED_VALIDATION):
+                assert chosen is not None
+                diff = _publish(
+                    source.workspace, output, adapter, job, chosen, remaining
+                )
+                if diff is None:
+                    return report(
+                        "unavailable", "Budget exhausted before publishing", chosen
+                    )
+                return report("repaired", reason, chosen, two_clean_runs(), diff)
+            fallback = find_fallback(
+                source.workspace, text, baseline_log, found, lambda: remaining() <= 0
+            )
+            if fallback is None:
                 return report(
                     "unavailable"
                     if status is Termination.INFRASTRUCTURE_UNAVAILABLE
                     else "not_repaired",
                     reason,
                     chosen,
-                    searched=found,
                 )
-            assert chosen is not None
-            diff = _publish(source.workspace, output, adapter, job, chosen, remaining)
-            if diff is None:
-                return report(
-                    "unavailable",
-                    "Budget exhausted before publishing",
-                    chosen,
-                    searched=found,
-                )
-            checks = tuple(
-                TestResult(name=f"{name} install and supplied oracle", passed=True)
-                for name in ("first clean", "second clean")
-            )
-            return report(
-                "repaired",
-                reason,
-                chosen,
-                ValidationResult(passed=True, tests=checks),
-                diff,
-                found,
-            )
+        method = "single-pass"
         parsed = adapter.parse(source.workspace, manifest)
         if remaining() <= 0:
             return report("not_repaired", "Wall-clock budget exhausted")
@@ -982,20 +1015,6 @@ def repair_project(
                 return report(
                     "not_repaired", "Budget exhausted before publishing", candidate
                 )
-            description = (
-                "install and supplied oracle"
-                if supplied_validation
-                else "install and project tests"
-                if plan.test
-                else "install"
-            )
-            validation = ValidationResult(
-                passed=True,
-                tests=tuple(
-                    TestResult(name=f"{label} {description}", passed=True)
-                    for label in ("first clean", "second clean")
-                ),
-            )
             reason = (
                 "Install and supplied oracle passed twice"
                 if supplied_validation
@@ -1010,7 +1029,7 @@ def repair_project(
                 return report(
                     "unavailable", "Budget exhausted before publishing", candidate
                 )
-            return report("repaired", reason, candidate, validation, diff)
+            return report("repaired", reason, candidate, two_clean_runs(), diff)
         if attempts[1:] and all(
             item.state == JobState.UNAVAILABLE for item in attempts[1:]
         ):

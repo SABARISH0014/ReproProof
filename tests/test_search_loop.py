@@ -1451,11 +1451,14 @@ def test_repair_stops_when_the_oracle_rejects(tmp_path: Path) -> None:
     assert docker.installs == ["2.0", "2.1"]
 
 
-def test_repair_without_an_oracle_is_limited_and_not_published(tmp_path: Path) -> None:
+def test_repair_without_an_oracle_is_published_as_limited(tmp_path: Path) -> None:
     report, output = repair(tmp_path, FakeDocker("2.1"), supplied_validation=None)
-    assert report.outcome == "not_repaired" and not report.result.verified
+    assert report.search is not None
+    assert report.search.result.status is Termination.LIMITED_VALIDATION
+    assert report.search.result.winner is None
+    assert report.outcome == "repaired" and report.repair_validation == "limited"
     assert report.reason.startswith("limited_validation")
-    assert report.result.candidate is not None and not output.exists()
+    assert report.result.candidate is not None and output.exists()
 
 
 @pytest.mark.parametrize(
@@ -1805,7 +1808,7 @@ def test_repair_does_not_count_visible_tests_as_an_oracle(tmp_path: Path) -> Non
     assert len(docker.tests) == 2
     assert report.search is not None
     assert report.search.result.status is Termination.LIMITED_VALIDATION
-    assert not output.exists()
+    assert report.repair_validation == "limited" and output.exists()
 
 
 def test_the_cap_covers_both_streams_together(tmp_path: Path) -> None:
@@ -2005,3 +2008,48 @@ def test_the_gate_cases_need_no_dependency_data_or_line_fallback() -> None:
         outcome = world.search(baseline=evidence, manifest=manifest)
         assert outcome.result.status is Termination.VERIFIED, folder.name
     assert recorded == 1
+
+
+@pytest.mark.parametrize("room", range(1, 16))
+def test_a_full_trace_does_not_change_a_finished_result(
+    room: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for results in (
+        [PASSED, REJECTED],
+        [REJECTED],
+        [PASSED, TESTS_FAILED, PASSED, PASSED],
+        [TESTS_FAILED, UNAVAILABLE],
+    ):
+        monkeypatch.setattr(search_loop, "TRACE_LIMIT", 1024)
+        expected = World(["demo-a"], script(*results)).search("demo-a")
+        monkeypatch.setattr(search_loop, "TRACE_LIMIT", room)
+        outcome = World(["demo-a"], script(*results)).search("demo-a")
+        assert len(outcome.trace.entries) <= room
+        if not outcome.runs:
+            # The trace was full before anything ran.
+            assert outcome.result.status is Termination.RESOURCE_LIMIT and room < 4
+            continue
+        assert outcome.result.status is expected.result.status
+        assert [run.status for run in outcome.runs] == [
+            run.status for run in expected.runs
+        ]
+        assert len(outcome.unstable) == len(expected.unstable)
+        assert (outcome.passed_once is None) is (expected.passed_once is None)
+        check_record(outcome)
+
+
+def test_a_step_time_out_is_not_the_end_of_the_search(tmp_path: Path) -> None:
+    stopped = CommandResult(None, interruption="timeout")
+    docker = FakeDocker(
+        "2.2",
+        candidate_results={"2.1": stopped},
+        oracle_results=[CommandResult(0)] * 2,
+    )
+    report, _ = repair(tmp_path, docker)
+    assert report.search is not None and report.outcome == "repaired"
+    assert report.search.result.status is Termination.VERIFIED
+    assert [run.status for run in report.search.runs] == [
+        RunStatus.INTERRUPTED,
+        RunStatus.PASSED,
+        RunStatus.PASSED,
+    ]

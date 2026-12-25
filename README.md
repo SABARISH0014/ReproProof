@@ -40,9 +40,12 @@ exist today.
 
 **Day 8: doctor checks local runner readiness, and the G1 tools record and check CLI acceptance evidence.** See [the G1 gate](docs/gates/g1.md).
 
+**Day 18, part 1: `repair` uses the bounded rule search.** An older single-pass
+method covers a few lines that the search cannot edit. G2 has not passed yet.
+
 **Not built yet:**
 - The remaining ecosystem adapters and product runners.
-- Full repair search and scoring, including agentic and hybrid strategies.
+- The agentic and hybrid repair strategies.
 - The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
 - The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
 - The website.
@@ -171,6 +174,13 @@ different cached image, including for Linux riscv64 and s390x.
 | 130 | Cancelled |
 
 Wheel-only installation and rule-based search are the defaults.
+
+A repair is checked fully only by a supplied oracle, which must pass in two clean
+runs. Without one the repair is published as limited validation. The command
+output, the reports and `RUN.txt` say so. In `report.json`, read
+`repair_validation` (`full` or `limited`). Do not rely on `verified` alone: report
+format v1 sets it for both. `repair_method` tells whether the search or the
+single-pass method made the repair.
 
 ## Golden cases and known fixes
 

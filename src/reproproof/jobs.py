@@ -2,16 +2,12 @@
 
 import hashlib
 import json
-import os
-import re
-import shlex
 import signal
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from itertools import chain
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, current_thread, main_thread
 from time import monotonic
@@ -48,16 +44,19 @@ from reproproof.environment import (
 )
 from reproproof.execution import InstallPolicy, remaining_seconds
 from reproproof.job_output import (
+    LIMITED_NOTE,
+    FallbackReport,
     JobOutcome,
     JobReport,
     JobReportDraft,
     PackageError,
+    SearchReport,
     clean_text,
     publish_report,
     rename_new,
     tool_digest,
 )
-from reproproof.output_safety import credential_content, decode_log
+from reproproof.output_safety import credential_content
 from reproproof.python_index import IndexClient, PyPIClient
 from reproproof.repair import (
     MAX_STEP_SECONDS,
@@ -69,14 +68,18 @@ from reproproof.repair import (
     _input_digest,
     repair_project,
 )
+from reproproof.requirements_files import (
+    INCLUDE_DEPTH,
+    included_path,
+    requirements_includes,
+    unsafe_include,
+)
+from reproproof.search_loop import DEFAULT_LIMITS
 from reproproof.source_tree import SourceMismatch, is_link, read_regular_file
 from reproproof.targets import resolve_python_target
 
 CASE_ROOT = Path(__file__).resolve().parents[2] / "benchmarks/cases"
 PROFILE_AGE = timedelta(hours=24)
-INCLUDE_DEPTH = 8
-REQUIREMENTS_COMMENT = re.compile(r"(?:^|(?<=\s))#.*$")
-VARIABLE_REFERENCE = "$" + "{"
 
 
 class JobInputError(ValueError):
@@ -85,39 +88,6 @@ class JobInputError(ValueError):
 
 class JobCancelled(KeyboardInterrupt):
     """A cooperative cancellation checkpoint was reached."""
-
-
-def _requirements_includes(content: bytes) -> Iterator[str]:
-    parts: list[str] = []
-    for line in chain(decode_log(content).lstrip("\ufeff").splitlines(), ("",)):
-        if line.endswith("\\") and not line.lstrip().startswith("#"):
-            parts.append(line.strip("\\"))
-            continue
-        parts.append(line)
-        option_line = REQUIREMENTS_COMMENT.sub("", "".join(parts)).strip()
-        parts.clear()
-        if not option_line.startswith("-"):
-            continue
-        try:
-            tokens = iter(shlex.split(option_line))
-        except ValueError:
-            continue
-        for token in tokens:
-            if token == "--":
-                break
-            if token.startswith(("-r", "-c")):
-                value = token[2:] or next(tokens, "")
-            else:
-                option, sep, value = token.partition("=")
-                if len(option) < 3 or not (
-                    "--requirement".startswith(option)
-                    or "--constraint".startswith(option)
-                ):
-                    continue
-                if not sep:
-                    value = next(tokens, "")
-            if value:
-                yield value
 
 
 def _check_manifest(
@@ -154,17 +124,11 @@ def _check_manifest(
             raise PackageError(f"Credential-shaped source file: {relative}")
         if depth == 0 and manifest.path != "requirements.txt":
             return
-        for value in _requirements_includes(content):
-            if (
-                "\0" in value
-                or ":" in value
-                or VARIABLE_REFERENCE in value
-                or PureWindowsPath(value).anchor
-                or Path(value).is_absolute()
-            ):
+        for value in requirements_includes(content):
+            if unsafe_include(value):
                 raise PackageError(f"Unsafe requirements include in {relative}")
-            included = Path(os.path.abspath(path.parent / value))
-            if not included.is_relative_to(project):
+            included = included_path(project, path, value)
+            if included is None:
                 raise PackageError(
                     f"Requirements include leaves the project: {relative}"
                 )
@@ -328,7 +292,7 @@ class JobService:
         if request.mode not in ("analyse", "repair"):
             raise JobInputError("Unknown job mode")
         if request.strategy != "rule":
-            raise JobInputError("Only the rule strategy is available in v0.1")
+            raise JobInputError("Only the rule strategy is available")
         if request.install_policy not in ("wheel-only", "allow-source"):
             raise JobInputError("Invalid install policy")
         if (
@@ -620,6 +584,16 @@ class JobService:
                 if check_mode == "not-run"
                 else check_mode != "install-only",
                 exclusions=exclusions,
+                repair_method=engine.method if engine else None,
+                repair_validation=engine.repair_validation
+                if engine and outcome == "repaired"
+                else None,
+                search=SearchReport.model_validate(engine.search.record())
+                if engine and engine.search
+                else None,
+                fallback=FallbackReport.model_validate(engine.fallback.record())
+                if engine and engine.fallback
+                else None,
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -698,6 +672,7 @@ class JobService:
                         job_id=job.id,
                         expected_profile=job.profile,
                         on_attempt=attempts.append,
+                        search=DEFAULT_LIMITS,
                     )
                     spec = engine.result.job
                 finally:
@@ -708,6 +683,8 @@ class JobService:
                     reason = f"Execution environment unavailable. {reason}"
                 elif check_mode == "install-only" and engine.outcome == "compatible":
                     reason += ". No test oracle detected; install-only validation."
+                elif engine.repair_validation == "limited":
+                    reason = f"{LIMITED_NOTE} {reason}"
                 return publish(
                     report(
                         "baseline_failed"

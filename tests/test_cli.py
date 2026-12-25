@@ -54,7 +54,7 @@ def mock_path(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_version() -> None:
     result = runner.invoke(cli.app, ["--version"])
     assert result.exit_code == 0, result.output
-    assert result.output.strip() == "0.1.0"
+    assert result.output.strip() == "0.2.0"
 
 
 def test_detect(tmp_path: Path, mock_path: None) -> None:
