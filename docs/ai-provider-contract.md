@@ -1,17 +1,19 @@
-# AI provider contract (Day 19)
+# AI provider contract (Days 19 and 20)
 
 `src/reproproof/ai_provider.py` is the one format for every AI provider. An adapter only
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
 must pass `check_provider` in `tests/provider_kit.py`, which also compares the whole HTTP
-request with what was asked. There is no real provider yet.
+request with what was asked. The Gemini and Groq adapters exist since Day 20. They are not
+connected to the CLI.
 
 ## What `complete()` does, in order
 
+0. Refuses the whole request if one of the user's own loaded keys is in it. Nothing is sent.
 1. Hides credentials in the texts, also when they are split over the parts of a message or
    written with JSON escapes. Removes data that belongs to another provider.
 2. Refuses a model that is not on the list of free models.
 3. Counts the request and reserves its estimated input plus its maximum output.
-   If that does not fit, nothing is sent.
+   If that does not fit, or is more than the provider accepts in one minute, nothing is sent.
 4. Sends exactly one HTTP request. It never retries by itself.
 5. Counts the usage that was reported, even if the reply is refused afterwards. Without
    usable numbers, the full reservation stays counted and is marked as an estimate. This
@@ -84,7 +86,7 @@ result can be hidden, and listed, too.
 | Reply: arguments | yes | reply refused | `reply call 1 arguments` |
 | Reply: arguments of all calls | yes, for a split key | reply refused | `reply arguments of all calls together` |
 | Reply: end reason, token counts | no; fixed words and numbers, anything else is never shown | - | - |
-| Request and reply: provider-only data (`Opaque`) | **no, on purpose**, so that it is never altered; it goes back only to its own provider and never shows in logs | - | - |
+| Request and reply: provider-only data (`Opaque`) | **not for key shapes, on purpose**, so that it is never altered; it goes back only to its own provider and never shows in logs | - | - |
 
 Known limit: if one call holds a complete key and other calls hold a split one, only the first
 is listed. The reply is still refused.
@@ -93,8 +95,8 @@ A request that a limit or the model list refuses is not sent and has no record. 
 32 parts of a reply, and the allowed length of each field, are searched for places. A longer
 reply is refused anyway.
 
-The main protection is that our tools never handle keys. From Day 20 on, a search for the
-exact values of the loaded keys is added.
+The main protection is that our tools never handle keys. The search for the exact values of
+the loaded keys is described below.
 
 Known limit: if our own code builds a tool or a message with a credential in it, a traceback
 that prints local values shows it, because the caller's own frame holds the text. The CLI never
@@ -108,8 +110,65 @@ in the provider libraries, silently keep the last of two equal argument names. T
 checks test this.
 
 The estimate counts one token for two letters and one for every other byte, because a list
-of version numbers can be split at every digit and dot. Compare it with real counts on
-Day 20.
+of version numbers can be split at every digit and dot. The live results below compare it with
+real counts.
+
+## The user's own keys (Day 20)
+
+The only place for a key is the header of its own provider's request.
+
+- **Key file.** The user names the file with a command. The place is never stored, and a file
+  inside a repository is refused. Only `GOOGLE_API_KEY` and `GROQ_API_KEY` are read. Spaces,
+  quotes, Windows line endings and a byte order mark are handled. An empty, short or very
+  simple key is refused. The Groq line accepts only a key that starts with `gsk_`, and the Google
+  line refuses the starts of other providers' keys. Messages name the setting, never a value or the path.
+- **Search before sending.** `complete()` searches every text of the request, also
+  provider-only data (which is never altered), and all texts together. The adapter searches
+  the finished body again. A match refuses the whole request (`OwnKeyFound`, or `own_key`).
+- **Search of replies.** The body and the kept headers are searched before anything is read
+  from them, also for errors. A match gives `own_key` and nothing of the reply is kept.
+- **What is found.** Both keys, also inside words, with other signs or line breaks between the
+  letters, behind three rounds of JSON escapes, percent-encoded or in base64. Any piece with 16
+  letters and digits of a key is enough.
+- **Known limits of this search:** pieces shorter than 16 letters and digits with other text
+  between them; a key written in another way, such as hexadecimal, reversed or in other
+  letter case. Our tools never handle keys, so none of these can arise by themselves.
+
+The model and the address of an adapter are fixed when it is made. An adapter also refuses another
+model or a request above the limit of a minute by itself, for a caller that skips `complete()`.
+
+`ai_http.py` sends one request with Python's own HTTPS client: fixed hosts, checked
+certificates, no redirect, no proxy, no retry, 4 MiB and the time limit of the request. Only
+the headers for limits and waiting are kept, because others can name the account.
+`ai_settings.py` is the one place for hosts, models and free limits, with the date checked.
+
+`scripts/run_ai_live.py` is the live test, and only the user runs it. It shows what it will
+send, asks two questions for each provider, sends at most two made-up requests to each and never
+retries. Its record in `docs/evidence/ai-live` has numbers and yes/no answers, but no text. The
+file is created before the first request, so every attempt has a record, and an earlier record
+is never replaced.
+
+## Live results of 26 December 2026
+
+The user ran the live test twice, each time with two made-up requests to each provider. All eight
+succeeded. The records are in `docs/evidence/ai-live`, and their hashes name the code that was used:
+
+- `live-20261226T121111Z.json` used older code, from before the fixes of the Codex checks of Day 20.
+- `live-20261226T141325Z.json` used the final product code of Day 20.
+
+| Point | Gemini | Groq |
+| --- | --- | --- |
+| Answering model | same name as requested | same name as requested |
+| Call ID | given | given |
+| Provider-only data | on the call, and on the final text | reasoning with the call, none with the final text |
+| Estimated and real input tokens, request 1, both runs | 238 and 87 | 238 and 158 |
+| Estimated and real input tokens, request 2, first run | 521 and 138 | 527 and 254 |
+| Estimated and real input tokens, request 2, second run | 516 and 138 | 446 and 223 |
+| Limits in the headers | none | 100 requests a day, 8,000 tokens a minute |
+
+The estimate was 1.5 to 3.8 times the real count, so it was on the safe side in all eight. Each run
+made only one call for each provider, so this does not prove that call IDs never repeat. Two hours
+after the first run, Groq again showed 99 requests left after one request.
 
 ## Checked against the official docs on 26 December 2026
 
@@ -140,14 +199,15 @@ These come from the reply itself, not from a status: refused, truncated, invalid
 
 1. **Name of the answering model.** Gemini's docs do not say that `modelVersion` equals the
    requested name, and our earlier probes did not record it. If it differs, every Gemini
-   reply is refused. The first live call on Day 20 must show it. Do not loosen the
+   reply is refused. In the live run of 26 December 2026 it was equal. Do not loosen the
    comparison without a decision.
 2. **Going back to Gemini after Groq.** Calls made by Groq have no Gemini signature, and
    Gemini can refuse a history without one. Google documents a placeholder for this, as a
    last resort. Decide on Day 22. The contract never invents one.
 3. **`generateContent` is now called the legacy API.** Google's current pages lead with the
    Interactions API, which puts signatures on separate thought steps. An empty text part
-   with provider data can hold such a step in its place. Choose the API on Day 20.
+   with provider data can hold such a step in its place. Chosen on Day 20: `generateContent`,
+   which the docs still call fully supported, without an end date.
 4. **Daily quota.** Gemini uses 429 for a daily quota too, and users report a misleadingly
    short waiting time with it. The adapter must read the quota name and report
    `quota_exhausted`.
@@ -159,7 +219,7 @@ These come from the reply itself, not from a status: refused, truncated, invalid
    chat completions. The larger sum is counted when the numbers disagree.
 8. **Repeated call IDs.** A provider may not use an ID again within one job, because Groq
    matches results by ID only. Neither provider's docs promise this. If a live provider
-   does repeat IDs, its reply is refused. Check it on Day 20.
+   does repeat IDs, its reply is refused. Both gave IDs on Day 20, but with only one call each.
 9. **Provider libraries decode the reply themselves**, so repeated argument names are lost
    before an adapter sees them. On Day 20, read the raw body or send plain HTTP requests.
 10. **Credential patterns** are frozen and know only some key shapes. Adapters must therefore
@@ -171,7 +231,8 @@ The same limits apply to AI search and hybrid search: at most 8 requests, 30,000
 10 tool calls. A caller can set lower limits, but not higher ones. For 144 AI jobs that is at most **1,152 requests and 4.32 million tokens**.
 
 - Gemini at 500 requests a day (recorded on 11 December) needs at least 3 days for that.
-- Groq at 200,000 tokens a day covers 6 jobs a day at the limit, so it is for failover only.
+- Groq at 200,000 tokens a day covers 6 jobs a day at the limit, and at 100 requests a day 12
+  jobs, so it is for failover only.
 - A failed request without reported usage keeps its full reservation, so a few failures can
   use up a job. This is on purpose.
 
