@@ -1348,3 +1348,56 @@ Kept on purpose after the first Codex review:
 
 A full trace no longer hides a finished result. It ends the search only before a
 run.
+
+## Day 19: AI provider contract (26 December 2026)
+
+- **One contract, no provider library.** `ai_provider.py` holds the format and all the rules.
+  Adapters only translate and must pass `tests/provider_kit.py`. Details, sources and what
+  does not fit: `docs/ai-provider-contract.md`.
+- **Hard limits, from the 13 December decision above.** 8 requests and 30,000 tokens for each
+  job, and the plan's 10 tool calls, the same for AI and hybrid search. For 144 AI jobs that
+  is at most 1,152 requests and 4.32 million tokens. The averages of 5 requests and 12,000
+  tokens stay targets. Recheck against the free quotas on Day 31.
+- **Reserve first.** Estimated input plus maximum output is counted before sending. Without
+  usable numbers the full reservation stays counted, also after a failure.
+- **The answering model must be the requested one.** Otherwise the reply is refused, but its
+  usage counts.
+- **Call IDs are unique in the whole job.** A reply that repeats one is refused.
+- **Strict JSON.** Adapters decode replies with `read_json`, because ordinary decoders drop
+  repeated argument names.
+- **Provider-only data** stays with its message or call, goes back unchanged and only to the
+  same provider, and does not show in logs. The credential check does not touch it.
+- **Split keys are only partly detected.** A pattern cannot find every way to cut a key into
+  pieces. The main protection is that our tools never handle keys. A further way of splitting
+  a key is a known limit. A complete key in one piece that gets through is a defect,
+  with the one exception below.
+- **Known limit of the credential patterns.** Credentials are found only in the forms that the frozen patterns know. A key is found only as a
+  whole word: a letter, digit or underscore directly before or after it can hide it. Passwords
+  written in other forms, such as `api_key=` or `--password`, are missed. The Day 20 exact-value
+  search closes this only for the user's own configured keys. The same limit already applies to the
+  shared rules on main, so it affects logs and reports too, not only the AI contract. The full
+  table is in `docs/ai-provider-contract.md`, and tests named `test_known_limit_...` hold it.
+- **No search inside words.** Three versions of an extra search inside words were tried on
+  26 December 2026 and dropped, because each one refused realistic package names:
+  `task-proj-requirements-generator`, then 78 of 540 names with versions and capitals, then
+  `pygsk_` + `RenderingBenchmarkTools-1.2.3-py3-none-any.whl`. A key shape and a name can look the
+  same.
+- **`possible_keys`** in the record of each request lists where something was hidden or refused
+  as a possible credential, and never the text. A wrongly refused package name is then visible.
+  The table of all fields is in `docs/ai-provider-contract.md`. A missing place is a known
+  limit, not a defect, if no key is shown or sent. One such case: a complete key in one call
+  and a split key over other calls lists only the first.
+- **A password in one tool result can also hide a neighbouring result**, because the results of
+  one message are checked together. This errs on the safe side and is accepted.
+- **First Day 20 task, before any real AI call: exact key values.** Once keys are loaded, also
+  search the joined and decoded text of each request for their exact values. The search must
+  find them anywhere, including inside words and across joined pieces. Never log or save those
+  values. Test this with made-up keys only.
+- **Rule for Days 20 to 22:** send only made-up text or our own approved test cases to a real AI
+  provider, until the user has decided about the other password forms.
+- **Before Day 23, decide on common password forms** such as `api_key=`, `dbpassword=` and
+  `--password`. The patterns are frozen, so this needs a separate proposal to the user first,
+  with a trial on real pip logs and package names that shows what would be wrongly hidden.
+- **Day 23:** remove color codes from logs before they become tool results. Not built yet.
+- **Day 20 gate:** prove that each key cannot be charged before its first real call. An
+  approved model name alone is not proof.
