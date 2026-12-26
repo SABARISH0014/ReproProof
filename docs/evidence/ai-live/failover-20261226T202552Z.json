@@ -1,0 +1,342 @@
+{
+  "date": "2026-12-26T20:25:52+00:00",
+  "test": "switching, with simulated failures",
+  "code_sha256": {
+    "ai_provider.py": "27aba3390ddb174bff6cf3cb767c2f180493090ba4f961949c0e585242fb03d3",
+    "ai_settings.py": "d4c1d9f79eafec4b400b085200564d3faa4ab4bae822c18925324cb97a79a8e1",
+    "ai_http.py": "e1929d5496a0b280d336a459a7eea0166df7edffd86448bed17ac4947cc745f6",
+    "ai_gemini.py": "9db8806afdc59729419acac2347e125afd23558f9efa9a1080f6d8abd2c53f1a",
+    "ai_groq.py": "a417033c44b8974eabb17e31eb5196d5b84ac3bd57b88e54f615612bd56a3cf3",
+    "ai_openrouter.py": "0e56aa9ef9b4db0c48a6c104fa5b3fde0b13d8ed3e68e1e720a838c8139492dd",
+    "ai_keys.py": "4703b1e6c7c24b330a263ad2ee016ae6acc436096a08843261410dc920527101",
+    "run_ai_live.py": "d74bfa173a28afdeec70abfb0a5d1f60601770bf784b2470d24d7535da051abf",
+    "ai_failover.py": "50dada7f3e059744f4fe4d30f8a8ef4c971fea89be0089f982655cad7e0b9ad2",
+    "run_ai_failover_live.py": "c1c926c846ab8a7f60bb7f661259fb8a57f31670079ac82cebe6c8994755be07"
+  },
+  "rounds": [
+    {
+      "first": "gemini",
+      "second": "groq",
+      "simulated_failure": "rate_limited (simulated on this computer)",
+      "success": true,
+      "problem": null,
+      "real_requests": {
+        "gemini": 1,
+        "groq": 1
+      },
+      "requests_not_sent": 0,
+      "simulated_requests": 2,
+      "job": {
+        "mode": "switching",
+        "comparison": "excluded",
+        "allowed_providers": [
+          "gemini",
+          "groq"
+        ],
+        "tried_providers": [
+          "gemini",
+          "groq"
+        ],
+        "switched": true,
+        "final_provider": "groq",
+        "final_model": "openai/gpt-oss-120b",
+        "ending": null,
+        "reason": null,
+        "above_estimate": false,
+        "steps": [
+          {
+            "provider": "gemini",
+            "problem": null,
+            "action": "answered",
+            "why": null,
+            "request": 0,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 238,
+            "input_tokens": 87,
+            "above_estimate": false,
+            "sent": "real",
+            "http_status": 200
+          },
+          {
+            "provider": "gemini",
+            "problem": "rate_limited",
+            "action": "retry",
+            "why": null,
+            "request": 1,
+            "wait_seconds": 2.0,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 521,
+            "input_tokens": null,
+            "above_estimate": null,
+            "sent": "simulated",
+            "http_status": null
+          },
+          {
+            "provider": "gemini",
+            "problem": "rate_limited",
+            "action": "switch",
+            "why": "already_retried",
+            "request": 2,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 521,
+            "input_tokens": null,
+            "above_estimate": null,
+            "sent": "simulated",
+            "http_status": null
+          },
+          {
+            "provider": "groq",
+            "problem": null,
+            "action": "answered",
+            "why": null,
+            "request": 3,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 373,
+            "input_tokens": 201,
+            "above_estimate": false,
+            "sent": "real",
+            "http_status": 200
+          }
+        ],
+        "usage": {
+          "requests": 4,
+          "tokens": 3416,
+          "tokens_estimated": true,
+          "tool_calls": 1,
+          "limits": {
+            "max_requests": 8,
+            "max_tokens": 30000,
+            "max_tool_calls": 10
+          },
+          "calls": [
+            {
+              "provider": "gemini",
+              "requested_model": "gemini-3.5-flash-lite",
+              "answered_model": "gemini-3.5-flash-lite",
+              "outcome": "accepted",
+              "reserved_tokens": 1262,
+              "counted_tokens": 107,
+              "estimated": false,
+              "input_tokens": 87,
+              "output_tokens": 20,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "real"
+            },
+            {
+              "provider": "gemini",
+              "requested_model": "gemini-3.5-flash-lite",
+              "answered_model": null,
+              "outcome": "rate_limited",
+              "reserved_tokens": 1545,
+              "counted_tokens": 1545,
+              "estimated": true,
+              "input_tokens": null,
+              "output_tokens": null,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "simulated"
+            },
+            {
+              "provider": "gemini",
+              "requested_model": "gemini-3.5-flash-lite",
+              "answered_model": null,
+              "outcome": "rate_limited",
+              "reserved_tokens": 1545,
+              "counted_tokens": 1545,
+              "estimated": true,
+              "input_tokens": null,
+              "output_tokens": null,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "simulated"
+            },
+            {
+              "provider": "groq",
+              "requested_model": "openai/gpt-oss-120b",
+              "answered_model": "openai/gpt-oss-120b",
+              "outcome": "accepted",
+              "reserved_tokens": 1397,
+              "counted_tokens": 219,
+              "estimated": false,
+              "input_tokens": 201,
+              "output_tokens": 18,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "real"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "first": "groq",
+      "second": "openrouter",
+      "simulated_failure": "timeout (simulated on this computer)",
+      "success": true,
+      "problem": null,
+      "real_requests": {
+        "groq": 1,
+        "openrouter": 1
+      },
+      "requests_not_sent": 0,
+      "simulated_requests": 2,
+      "job": {
+        "mode": "switching",
+        "comparison": "excluded",
+        "allowed_providers": [
+          "groq",
+          "openrouter"
+        ],
+        "tried_providers": [
+          "groq",
+          "openrouter"
+        ],
+        "switched": true,
+        "final_provider": "openrouter",
+        "final_model": "nvidia/nemotron-3.5-super-vl:free",
+        "ending": null,
+        "reason": null,
+        "above_estimate": false,
+        "steps": [
+          {
+            "provider": "groq",
+            "problem": null,
+            "action": "answered",
+            "why": null,
+            "request": 0,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 238,
+            "input_tokens": 158,
+            "above_estimate": false,
+            "sent": "real",
+            "http_status": 200
+          },
+          {
+            "provider": "groq",
+            "problem": "timeout",
+            "action": "retry",
+            "why": null,
+            "request": 1,
+            "wait_seconds": 2.0,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 445,
+            "input_tokens": null,
+            "above_estimate": null,
+            "sent": "simulated",
+            "http_status": null
+          },
+          {
+            "provider": "groq",
+            "problem": "timeout",
+            "action": "switch",
+            "why": "already_retried",
+            "request": 2,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 445,
+            "input_tokens": null,
+            "above_estimate": null,
+            "sent": "simulated",
+            "http_status": null
+          },
+          {
+            "provider": "openrouter",
+            "problem": null,
+            "action": "answered",
+            "why": null,
+            "request": 3,
+            "wait_seconds": null,
+            "timeout_seconds": 60,
+            "estimated_input_tokens": 591,
+            "input_tokens": 364,
+            "above_estimate": false,
+            "sent": "real",
+            "http_status": 200
+          }
+        ],
+        "usage": {
+          "requests": 4,
+          "tokens": 3568,
+          "tokens_estimated": true,
+          "tool_calls": 1,
+          "limits": {
+            "max_requests": 8,
+            "max_tokens": 30000,
+            "max_tool_calls": 10
+          },
+          "calls": [
+            {
+              "provider": "groq",
+              "requested_model": "openai/gpt-oss-120b",
+              "answered_model": "openai/gpt-oss-120b",
+              "outcome": "accepted",
+              "reserved_tokens": 1262,
+              "counted_tokens": 203,
+              "estimated": false,
+              "input_tokens": 158,
+              "output_tokens": 45,
+              "reasoning_tokens": 16,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "real"
+            },
+            {
+              "provider": "groq",
+              "requested_model": "openai/gpt-oss-120b",
+              "answered_model": null,
+              "outcome": "timeout",
+              "reserved_tokens": 1469,
+              "counted_tokens": 1469,
+              "estimated": true,
+              "input_tokens": null,
+              "output_tokens": null,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "simulated"
+            },
+            {
+              "provider": "groq",
+              "requested_model": "openai/gpt-oss-120b",
+              "answered_model": null,
+              "outcome": "timeout",
+              "reserved_tokens": 1469,
+              "counted_tokens": 1469,
+              "estimated": true,
+              "input_tokens": null,
+              "output_tokens": null,
+              "reasoning_tokens": null,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "simulated"
+            },
+            {
+              "provider": "openrouter",
+              "requested_model": "nvidia/nemotron-3.5-super-vl:free",
+              "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+              "outcome": "accepted",
+              "reserved_tokens": 1615,
+              "counted_tokens": 427,
+              "estimated": false,
+              "input_tokens": 364,
+              "output_tokens": 63,
+              "reasoning_tokens": 47,
+              "retry_after_seconds": null,
+              "possible_keys": [],
+              "sent": "real"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

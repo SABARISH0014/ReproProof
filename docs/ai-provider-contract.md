@@ -1,4 +1,4 @@
-# AI provider contract (Days 19 to 21)
+# AI provider contract (Days 19 to 22)
 
 `src/reproproof/ai_provider.py` is the one format for every AI provider. An adapter only
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
@@ -115,7 +115,9 @@ real counts.
 
 ## The user's own keys (Day 20)
 
-The only place for a key is the header of its own provider's request.
+The only place for a key is the header of its own provider's request. A key that equals a part of any
+other line before the body, such as the address or the length, is refused before sending. The error names
+only the place: `request headers` or `request body`.
 
 - **Key file.** The user names the file with a command. The place is never stored, and a file
   inside a repository is refused. Only `GOOGLE_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY` are
@@ -182,7 +184,7 @@ was built then. All 14 succeeded. The records are in `docs/evidence/ai-live`, an
 For Gemini and Groq the estimate was 1.5 to 3.8 times the real count. **For OpenRouter it was too low in
 request 1** (238 for 306 real tokens). The reason is not known. The reservation also holds the
 largest possible output, and the real count is recorded after the reply. So a job can pass its token
-limit only a little. Look at this again on Day 22. OpenRouter reported no cost. Each run
+limit only a little. Since Day 22, OpenRouter's estimate has an addition (see below). OpenRouter reported no cost. Each run
 made only one call for each provider, so this does not prove that call IDs never repeat. Two hours
 after the first run, Groq again showed 99 requests left after one request.
 
@@ -219,7 +221,8 @@ These come from the reply itself, not from a status: refused, truncated, invalid
    comparison without a decision.
 2. **Going back to Gemini after Groq.** Calls made by Groq have no Gemini signature, and
    Gemini can refuse a history without one. Google documents a placeholder for this, as a
-   last resort. Decide on Day 22. The contract never invents one.
+   last resort. Decided on Day 22: a job never goes back to a provider that it has left, so
+   no placeholder is needed.
 3. **`generateContent` is now called the legacy API.** Google's current pages lead with the
    Interactions API, which puts signatures on separate thought steps. An empty text part
    with provider data can hold such a step in its place. Chosen on Day 20: `generateContent`,
@@ -288,6 +291,113 @@ company, NVIDIA. Checked against the docs and the public model list on 26 Decemb
 - **Privacy setting.** At openrouter.ai/settings/privacy, an account can forbid free models
   from companies that may train on the text. With that choice this model can be reported as
   missing. The user decides about this setting; the code never works around it.
+
+## Waiting, one retry and switching (Day 22)
+
+`ai_failover.py` asks the providers in a fixed order: Gemini, Groq, OpenRouter. Only providers with a
+key, and that the caller allows, are used. `AiJob.ask()` returns a checked reply or an `Ending`. An
+ending is final for the job. It is not connected to the CLI.
+
+| Problem | What happens |
+| --- | --- |
+| rate limited, unavailable, timeout | wait, one retry, then the next provider |
+| invalid reply | one retry without a wait, then the next provider |
+| daily quota exhausted, authentication, model unavailable | the next provider at once |
+| request too large for one minute at this provider | the next provider; nothing was sent |
+| payment required | the job stops, and no job of this run sends another request to any provider |
+| own key | the job stops, and no later job of this run asks this provider |
+| model mismatch, invalid request, refused, truncated, unknown | the job stops |
+| requests, tokens, tool calls or time of the job used up | the job ends (`budget_used_up`) |
+| no provider left | `ai_unavailable`, with the reason for each provider |
+
+- **Two modes.** `switching` is for normal use. `fixed_model` is for the research comparison: it takes
+  one provider only, so a switch is impossible. It gives `ai_unavailable` if its retry fails too.
+- **Waiting.** The provider's suggested time, or 2 seconds. A wait above 60 seconds, or one that leaves
+  the job less than 1 second, is not waited for. The timeout of each request is at most the time that
+  the job has left. This and the circuit breaker are checked once more directly before the HTTP request. A
+  request that is held back there is neither sent nor counted.
+- **Late or too large.** A reply that arrives after the job's time, or whose reported tokens bring the job above
+  its limit, is not used. Its usage stays counted, and the job ends with `budget_used_up`.
+- **The job's own limits are no outage.** The job ends with `budget_used_up`, and is counted in the comparison, in
+  these cases: a request without any answer uses up the job's time; the tokens reported with a failure
+  bring the job above its limit; or only the job's time, requests or tokens prevent the one retry, and no
+  provider follows. A suggested wait above 60 seconds is an outage, however little time is left.
+- **A payment demand comes first.** It counts as soon as the status 402 arrives. The rest of the reply is not read,
+  so it can be missing, cut off or unreadable, and the full reservation stays counted. From then on no job of
+  this run sends a request to any provider, except for the known limits below. In the switching mode, each job ends with `payment_required`,
+  whichever job received the demand, and no other failure or limit replaces that reason. A good reply that was already on its way
+  is still used, and the next question stops. In the fixed-model mode, a demand to another job that is known
+  before sending gives `ai_unavailable` with that reason.
+- **Other errors without the rest** are not treated in this way. The status of a 401, 403 or 404 is used only if
+  the reply can be read to its end. This is the same for all three providers:
+
+  | What is missing after 401, 403 or 404 | Counts as | Then |
+  | --- | --- | --- |
+  | the rest never comes | `timeout` | one retry, then the next provider |
+  | the connection breaks | `unavailable` | one retry, then the next provider |
+  | the connection is closed in the middle of a body that was not sent in chunks | `authentication` (401, 403) or `model_unavailable` (404) | the next provider at once |
+  | the connection is closed in the middle of a body that was sent in chunks | `unavailable` | one retry, then the next provider |
+
+- **A guard of the caller** (`Request.guard`) still counts. If it raises an error, or returns anything but a number
+  above zero, nothing is sent or counted, and the job ends with `held_back_by_caller`. Only a payment demand
+  comes before that. The guard is not asked again, and the circuit breaker does not change.
+- **One retry for each provider and question,** and only if the job would then still have the requests and tokens for one
+  request to the next usable provider. Without a next provider, only the job's own budget counts. A
+  timeout keeps its full reservation.
+- **Before each provider is asked,** the whole conversation is searched for the user's own keys, and
+  the request is compared with the provider's tokens per minute. Data that belongs to another
+  provider is not sent.
+- **Circuit breaker.** One `Breaker` in memory is shared by all jobs of one run of the program. After
+  a spent daily quota, a rejected key or a withdrawn model, the provider is skipped for the rest of the
+  run. After `rate_limited` or `unavailable` it is skipped until its waiting time has passed. In the
+  fixed-model mode a skip gives `ai_unavailable`, also a short one. Every skip is recorded.
+- **Record.** `AiJob.record()` has the mode, the providers that were tried, each step with its reason,
+  the model of the final answer and the usage. `comparison` is `counted`, `unavailable`, `stopped`,
+  `interrupted` or, for every job in the switching mode, `excluded`. Day 31 must report all of them.
+  It holds no text, call ID or key.
+- **OpenRouter's estimate** has 200 tokens or one tenth added, whichever is more. `above_estimate`
+  says for every provider when the real input was still larger.
+- **Switching sends the whole conversation to another company.** So only made-up text or approved test
+  cases may be used until the user has decided how to warn about Google and NVIDIA.
+
+Known limits:
+
+- The breaker forgets everything when the program ends, and daily requests are not counted between runs. A
+  spent daily quota is noticed only from the provider's reply.
+- A job does not wait for a busy provider that another job has just used. It skips it, and does not come
+  back to it later.
+- With parallel jobs, a busy notice from another job during a wait does not hold back this job's one
+  retry. A spent quota, a rejected key, a withdrawn model or a payment demand does.
+- A request that is already on its way cannot be called back when another job learns of a payment demand.
+- A payment demand that arrives only after our own timeout is not seen.
+- **With parallel jobs, a payment demand during another job's connection is noticed too late.** The last check is
+  before the connection is made. If the demand arrives after it, that job still sends its request. This normally
+  takes less than a second, but can take up to the timeout of the request. A second check after the
+  connection would leave only the moment before the first byte. Until it is built, AI jobs must run one at a time.
+- **A 402 whose first line is itself cut off is not seen,** for example `HTTP/1.1 402 Payment` and then a timeout or a
+  broken connection. The job then retries and switches.
+- A request that the provider received before a timeout can be answered twice, once for the retry. Both
+  are counted. No tool runs twice, because only an accepted reply is returned.
+
+`scripts/run_ai_failover_live.py` tests this with at most four real requests in two rounds. The failures
+between the two providers of a round are simulated on this computer, and marked so in the record. A request that the script holds back after
+a real failure is marked `not_sent`.
+
+The live run of 26 December 2026 (UTC) passed. The user ran it, and the record is
+`docs/evidence/ai-live/failover-20261226T202552Z.json`. It holds the hashes of the final product code of Day 22.
+
+| Point | Round 1 | Round 2 |
+| --- | --- | --- |
+| Providers | Gemini, then Groq | Groq, then OpenRouter |
+| Simulated failure of the first one | rate limit, twice | timeout, twice |
+| Real requests | 1 and 1 | 1 and 1 |
+| Tool calls counted | 1 | 1 |
+| Model of the final answer | `openai/gpt-oss-120b` | `nvidia/nemotron-3.5-super-vl:free` |
+| Estimated and real input tokens, first provider | 238 and 87 | 238 and 158 |
+| Estimated and real input tokens, second provider | 373 and 201 | 591 and 364 |
+
+So each provider went on with a tool call that another company's model had made. No input was above its estimate.
+Not proven by this run: how the providers' own rate limits, timeouts and payment demands look.
 
 ## Limits for one job
 

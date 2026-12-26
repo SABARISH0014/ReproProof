@@ -7,7 +7,7 @@ import json
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPException, HTTPResponse, HTTPSConnection
 from queue import Empty, Queue
 from threading import Thread
 from time import monotonic
@@ -27,6 +27,15 @@ from reproproof.ai_provider import (
 )
 from reproproof.ai_settings import ProviderSettings
 
+# Everything that each request sends besides the body, the address and the key.
+FIXED_HEADERS = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "Accept-Encoding": "identity",
+    "User-Agent": "ReproProof",
+}
+# The provider wants money. Nothing after this status can change what it means.
+PAYMENT_STATUS = 402
 MAX_REPLY_BYTES = 4 * 1024 * 1024
 # Only these headers are kept. Others can name the account.
 KEPT_HEADERS = frozenset(
@@ -86,16 +95,22 @@ def https_post(
     timeout: float,
     connect: Callable[[str, float], HTTPSConnection] = _connect,
 ) -> Answer:
-    """Return the answer, whatever its status, or raise ProviderError."""
+    """Return the answer, whatever its status, or raise ProviderError.
+
+    A demand for payment is returned as soon as its status arrives, without the rest. So
+    it cannot get lost, and no other job sends a request while the rest is on its way.
+    """
     deadline = monotonic() + timeout
     # Only the kind of an error leaves the thread. Its text could hold a header.
-    done: Queue[Answer | ErrorKind] = Queue(maxsize=1)
+    done: Queue[Answer | ErrorKind] = Queue()
+
+    def demanded() -> None:
+        done.put(Answer(PAYMENT_STATUS, {}, b""))
 
     def run() -> None:
         try:
-            done.put(
-                _exchange(connect(target.host, timeout), target, key, body, deadline)
-            )
+            connection = connect(target.host, timeout)
+            done.put(_exchange(connection, target, key, body, deadline, demanded))
         except TimeoutError:
             done.put(ErrorKind.TIMEOUT)
         except ssl.SSLCertVerificationError:
@@ -122,7 +137,17 @@ def _exchange(
     key: ApiKey,
     body: bytes,
     deadline: float,
+    demanded: Callable[[], None],
 ) -> Answer:
+    class Response(HTTPResponse):
+        """Tells about a demand for payment before the headers are read."""
+
+        def __setattr__(self, name: str, value: object) -> None:
+            super().__setattr__(name, value)
+            if name == "status" and value == PAYMENT_STATUS:
+                demanded()
+
+    connection.response_class = Response
     try:
         # A debug level would print the headers.
         connection.set_debuglevel(0)
@@ -131,14 +156,13 @@ def _exchange(
             # The caller has already been told that there was no answer.
             raise TimeoutError
         connection.putrequest("POST", target.path, skip_accept_encoding=True)
-        connection.putheader("Content-Type", "application/json")
-        connection.putheader("Accept", "application/json")
-        connection.putheader("Accept-Encoding", "identity")
-        connection.putheader("User-Agent", "ReproProof")
-        connection.putheader("Content-Length", str(len(body)))
+        for name, value in _headers(len(body)).items():
+            connection.putheader(name, value)
         connection.putheader(target.key_header, target.key_prefix + key.reveal())
         connection.endheaders(body)
         response = connection.getresponse()
+        if response.status == PAYMENT_STATUS:
+            return Answer(PAYMENT_STATUS, {}, b"")
         data = bytearray()
         while chunk := response.read1(65_536):
             if monotonic() >= deadline:
@@ -154,6 +178,21 @@ def _exchange(
         return Answer(response.status, headers, bytes(data))
     finally:
         connection.close()
+
+
+def _headers(length: int) -> dict[str, str]:
+    """Return our own headers for a body of this length, without that of the key."""
+    return {**FIXED_HEADERS, "Content-Length": str(length)}
+
+
+def head_lines(target: Target, length: int) -> list[str]:
+    """Return every line that is sent before the body, but without the key itself."""
+    return [
+        f"POST {target.path} HTTP/1.1",
+        f"Host: {target.host}",
+        *(f"{name}: {value}" for name, value in _headers(length).items()),
+        f"{target.key_header}: {target.key_prefix}",
+    ]
 
 
 class HttpProvider(LiveProvider):
@@ -189,11 +228,22 @@ class HttpProvider(LiveProvider):
         if self.tokens_per_minute is not None and tokens > self.tokens_per_minute:
             raise LimitReached(Limit.MINUTE_TOKENS)
         data = json.dumps(body).encode()
+        lines = head_lines(self._target, len(data))
+        place = None
         if self.own_keys.found_in(data):
-            del request, body, data
-            raise ProviderError(ErrorKind.OWN_KEY)
+            place = "request body"
+        elif any(self.own_keys.found_in(line) for line in lines):
+            place = "request headers"
+        if place is not None:
+            # Only the place is named. A traceback must not hold the text either.
+            del request, body, data, lines
+            raise ProviderError(ErrorKind.OWN_KEY, place=place)
         key = self.own_keys.key(self.name)
-        answer = self._sender(self._target, key, data, request.timeout_seconds)
+        timeout = request.timeout_seconds
+        if request.guard is not None:
+            # The last step before sending, because all the work above takes time.
+            timeout = min(timeout, request.guard())
+        answer = self._sender(self._target, key, data, timeout)
         if self._has_own_key(answer):
             raise ProviderError(ErrorKind.OWN_KEY, status=answer.status)
         return answer

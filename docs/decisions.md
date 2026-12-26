@@ -1510,3 +1510,66 @@ run.
 - **The Gemini limits have the date of 26 December.** The numbers did not change.
 - **Changes in existing tests** are only the lists of providers and models, and places that
   meant "Gemini or Groq".
+
+## Day 22: waiting, one retry and switching (27 December 2026)
+
+- **A job never goes back to a provider that it has left** (approved). Gemini can refuse tool calls
+  without its own signature, and Google's placeholder for them is only a last resort.
+- **A withdrawn model may lead to the next approved provider** (approved). Inside each provider a missing
+  model still never becomes another one.
+- **A reply from another model or company stops the job** (approved), so that the user sees it.
+- **OpenRouter's input estimate gets 200 tokens or 10%, whichever is more** (approved). In the live run of Day 21
+  it was 68 tokens too low, for an unknown reason.
+- **A retry must leave enough requests and tokens for one request to the next usable provider.** Two
+  timeouts with full reservations could otherwise use up what the switch needs.
+- **The circuit breaker is in memory and shared by all jobs of one run.** It never causes a switch in the
+  fixed-model mode. A timeout or a broken reply does not trip it.
+- **Added beyond the approved list, because it only sends less:** after a payment demand or an own key in a
+  reply, no later job of the same run asks that provider. In the switching mode such a job stops, so
+  that another provider cannot hide the problem.
+- **Every job in the switching mode is left out of the comparison,** also if it did not switch. In the
+  fixed-model mode `comparison` says whether a job is counted, unavailable, stopped or interrupted.
+- **If no provider is left, the job ends with `ai_unavailable`** and the reasons. The fallback to the
+  rule-based search is not built yet.
+- **No existing test and no frozen contract was changed.** `LiveProvider` got a `send` method that only
+  raises, so that the type is complete.
+- **The first Codex check had six findings, and all were fixed.** The time and the circuit breaker are checked
+  again directly before sending. Late replies, and replies that bring the job above its token limit, are not used, but
+  counted. If only the job's own budget or time prevents the retry in the fixed-model mode, the job is counted
+  and not "unavailable". Both live scripts show no text that holds a loaded key. The test for a
+  wrong request now reaches the failover code.
+- **The second Codex check had six findings, and all were fixed.** A key that equals a part of the address or
+  of the fixed headers is refused before sending. In the switching mode a payment demand comes before every
+  other reason, and it always stays the stored reason. A failed reply above the token limit ends the job as `budget_used_up`. Only a
+  request without any answer can count as the job's own timeout. The caller's own guard is kept.
+  The independent review added that a job never switches away from a payment demand that another job received
+  meanwhile, and that a broken guard is not a failure of the provider.
+- **The third and last Codex check had four findings. All four were fixed, but Codex did not review these fixes.**
+  The user approved this on 27 December 2026. An independent review of the project checked them instead.
+  1. A payment demand counts as soon as the status 402 arrives, even if the rest is missing, cut off or
+     unreadable. By the user's condition, no parallel job sends a new request after it, to any provider. Before,
+     only the provider that asked for payment was left alone. The body of a 402 is no longer read, so
+     tokens reported in it are not counted, and the full reservation is.
+  2. The final reason `payment_required` is never replaced by later news about another provider.
+  3. A refusal by the caller ends the job at once as `held_back_by_caller`. It is not a failure of the
+     provider and does not change the circuit breaker.
+  4. Every line that is sent before the body is searched for the user's own keys, except the value of the key
+     itself. The error names only the place.
+- **401, 403 and 404 without the rest of the reply stay as they are** (the user's decision). The contract
+  document says what happens.
+- **Two gaps in the payment fix stay as known limits** (the user's decision of 27 December 2026, after the independent
+  review). The product code was not changed for them.
+  - A. A job that has passed its last check and is still connecting sends its request, even if another job
+    receives a payment demand in that time. This needs parallel jobs, and Revision 4 plans one worker with one job
+    at a time. The fix would be a second check after the connection. Even then the moment between that
+    check and the first byte would remain.
+  - B. A 402 whose first line is itself cut off is not seen. A fix would mean replacing part of Python's own
+    reply reading, and that line nearly always arrives whole.
+- **AI jobs run one at a time until gap A is fixed.** If parallel jobs are ever added, also for the API on Day 53 or
+  for the comparison runs, gap A must be fixed first.
+- **One 402 stops every provider for the rest of the run.** The user confirmed this. A server runs for a long
+  time, so Day 53 needs a safe way for the user to clear this stop after checking the accounts.
+- **Tokens reported inside a 402 reply are not counted.** The user accepted this, because the full
+  reservation is kept.
+- **The live run of 26 December 2026 (UTC) passed** on the final product code: two rounds, four real requests. The user
+  checked before it that none of the three accounts can be charged. Results: `docs/ai-provider-contract.md`.
