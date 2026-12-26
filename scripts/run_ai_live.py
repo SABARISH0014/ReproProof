@@ -221,6 +221,28 @@ def _numbers(answer: Answer | None) -> dict[str, int]:
     }
 
 
+def without_keys(keys: KeyRing, ask: Ask, say: Say) -> tuple[Ask, Say]:
+    """Return both functions so that they can never show one of the user's keys."""
+
+    def safe(text: str) -> str:
+        found = keys.found_in(text)
+        return (
+            "[Not shown, because one of your keys is in this text.]" if found else text
+        )
+
+    return (
+        # A question that cannot be shown gets no answer, so nothing is sent.
+        lambda text: ask(text) if safe(text) == text else "",
+        lambda text: say(safe(text)),
+    )
+
+
+def shows_a_key(name: str, keys: KeyRing) -> bool:
+    """Whether a loaded key is a part of the request, outside its own header."""
+    body = json.dumps(BODIES[name](first_request(name)))
+    return keys.found_in(body) or keys.found_in(PROVIDERS[name].host)
+
+
 def may_send(name: str, ask: Ask, say: Say) -> bool:
     settings = PROVIDERS[name]
     say(f"\n=== {name}: {settings.model.name} at {settings.host} ===")
@@ -336,6 +358,7 @@ def main(
         say(f"Nothing was sent. {error}.")
         return 2
     keys = file.keys
+    ask, say = without_keys(keys, ask, say)
     show_keys(file, say)
     say(f"This run asks about: {', '.join(chosen)}.")
     if keys.found_in(str(options.records)):
@@ -356,6 +379,10 @@ def main(
             say(f"\n{PROVIDERS[name].key_name} is not in the key file.")
             say(f"Skipped {name}. Nothing was sent to it.")
             skipped += 1
+            continue
+        if shows_a_key(name, keys):
+            say(f"\nOne of your keys is part of the request to {name}.")
+            say(f"Skipped {name}. Nothing was sent to it.")
             continue
         try:
             allowed = may_send(name, ask, say)

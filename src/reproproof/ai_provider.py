@@ -11,7 +11,7 @@ import re
 from base64 import b64encode
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import accumulate, pairwise
 from typing import ClassVar, Literal, Never, Protocol
@@ -203,8 +203,11 @@ class ProviderError(Exception):
         status: int | None = None,
         retry_after: float | None = None,
         reply: "RawReply | None" = None,
+        place: str | None = None,
     ) -> None:
         self.kind = ErrorKind(kind)
+        # Where one of the user's own keys was found, such as "request headers".
+        self.place = place
         # What an adapter could still read, so that reported tokens are counted. `complete`
         # raises its errors without it.
         self.reply = reply
@@ -213,11 +216,19 @@ class ProviderError(Exception):
         super().__init__(
             f"AI provider error: {self.kind.value}"
             + (f" (HTTP {self.status})" if self.status is not None else "")
+            + (f" in the {place}" if place is not None else "")
         )
 
     @property
     def retry_once(self) -> bool:
         return self.kind in RETRY_ONCE
+
+
+class HeldBack(Exception):
+    """The guard of a request stopped it before it was sent. It is not counted."""
+
+    def __init__(self) -> None:
+        super().__init__("The request was held back before sending")
 
 
 def _seconds(value: object) -> float | None:
@@ -431,6 +442,10 @@ class LiveProvider:
     own_keys: KeyRing
     # None if there is no such limit.
     tokens_per_minute: int | None
+
+    def send(self, request: "Request") -> "RawReply":
+        """See Provider.send."""
+        raise NotImplementedError
 
 
 def _hide(text: str) -> str:
@@ -702,6 +717,9 @@ class Request:
     timeout_seconds: float
     tools: tuple[Tool, ...] = ()
     tool_choice: ToolChoice = "auto"
+    # Called directly before the HTTP request. It returns the longest timeout that is still
+    # allowed, or raises HeldBack.
+    guard: "Callable[[], float] | None" = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _require_text(self.system)
@@ -1000,9 +1018,15 @@ class AiUsage:
             record, possible_keys=(*record.possible_keys, *places)
         )
 
+    def withdraw(self, index: int) -> None:
+        """Forget the last request, because it was held back before sending."""
+        if index != len(self._records) - 1:
+            raise ValueError("Only the last request can be withdrawn")
+        del self._records[index]
+
     def close(self, index: int) -> None:
         """Mark a request that never finished, such as one that the user stopped."""
-        if self._records[index].outcome == "pending":
+        if index < len(self._records) and self._records[index].outcome == "pending":
             self.finish(index, "interrupted")
 
     def add_tool_calls(self, calls: tuple[ToolCall, ...]) -> None:
@@ -1052,6 +1076,11 @@ def _count(value: object) -> int | None:
     return None
 
 
+# The live run of 26 December 2026 needed 306 tokens where 238 were estimated.
+# The larger of a fixed number and one part in ten is added.
+EXTRA_INPUT_TOKENS = {"openrouter": 200}
+
+
 def estimate_input_tokens(request: Request) -> int:
     """Guess high: one token for two letters or spaces, and one for any other byte.
 
@@ -1090,6 +1119,29 @@ def estimate_input_tokens(request: Request) -> int:
                     add(part.id, part.name, part.arguments_json)
                 if part.opaque is not None:
                     add(part.opaque.data)
+    extra = EXTRA_INPUT_TOKENS.get(request.model.provider)
+    return tokens if extra is None else tokens + max(extra, (tokens + 9) // 10)
+
+
+def tokens_needed(provider: "LiveProvider", request: Request) -> int:
+    """Return what `complete` would reserve. Nothing is sent or counted.
+
+    OwnKeyFound and LimitReached have the same meaning as there.
+    """
+    own = _own_key_places(provider.own_keys, _request_texts(request))
+    if own:
+        # As in `complete`, this frame must not hold the text.
+        del request
+        raise OwnKeyFound(own)
+    return _reservation(provider, prepare(request))
+
+
+def _reservation(provider: object, request: Request) -> int:
+    tokens = estimate_input_tokens(request) + request.max_output_tokens
+    if isinstance(provider, LiveProvider):
+        accepted = provider.tokens_per_minute
+        if accepted is not None and tokens > accepted:
+            raise LimitReached(Limit.MINUTE_TOKENS)
     return tokens
 
 
@@ -1452,6 +1504,7 @@ def complete(
     also when the request is larger than the provider accepts in one minute.
     LimitReached for tool calls comes after a counted request whose reply is not used.
     ProviderError means that a request was counted, and nearly always also sent.
+    HeldBack means that the guard of the request stopped it. It was not sent or counted.
     """
     # First, and before anything is hidden: an own key here means that there is a bug.
     if isinstance(provider, LiveProvider):
@@ -1466,11 +1519,7 @@ def complete(
         raise ValueError("This model is not on the list of free models")
     if provider.name != request.model.provider:
         raise ValueError("This model belongs to another provider")
-    tokens = estimate_input_tokens(request) + request.max_output_tokens
-    if isinstance(provider, LiveProvider):
-        accepted = provider.tokens_per_minute
-        if accepted is not None and tokens > accepted:
-            raise LimitReached(Limit.MINUTE_TOKENS)
+    tokens = _reservation(provider, request)
     index = usage.reserve(request.model, tokens)
     usage.note_possible_keys(index, places)
     try:
@@ -1512,7 +1561,11 @@ def _exchange(
             return Reply(message, request.model, request.model.name, index)
     message = None
     assert error is not None
+    if isinstance(error, HeldBack):
+        usage.withdraw(index)
     if isinstance(error, ProviderError):
+        if error.place is not None:
+            usage.note_possible_keys(index, [error.place])
         usage.finish(index, error.kind.value, error.retry_after)
     raise error
 
@@ -1529,8 +1582,13 @@ def _send(
     except ProviderError as error:
         reply = error.reply if type(error.reply) is RawReply else None
         return reply, ProviderError(
-            error.kind, status=error.status, retry_after=error.retry_after
+            error.kind,
+            status=error.status,
+            retry_after=error.retry_after,
+            place=error.place,
         )
+    except HeldBack:
+        return None, HeldBack()
     except TimeoutError:
         return None, ProviderError(ErrorKind.TIMEOUT)
     except InvalidJson:

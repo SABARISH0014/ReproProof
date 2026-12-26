@@ -1,7 +1,7 @@
 """The one place for the address, model and free limits of each provider.
 
 The limits are not a promise by the provider. Update them, with the date, when the user
-reads other numbers on the account pages. Waiting for a limit comes on Day 22.
+reads other numbers on the account pages. Waiting and switching are in ai_failover.py.
 """
 
 from dataclasses import dataclass
