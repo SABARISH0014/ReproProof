@@ -32,6 +32,9 @@ MAX_REPLY_BYTES = 4 * 1024 * 1024
 KEPT_HEADERS = frozenset(
     {
         "retry-after",
+        "x-ratelimit-limit",
+        "x-ratelimit-remaining",
+        "x-ratelimit-reset",
         "x-ratelimit-limit-requests",
         "x-ratelimit-limit-tokens",
         "x-ratelimit-remaining-requests",
@@ -183,7 +186,7 @@ class HttpProvider(LiveProvider):
         if request.model != self._model:
             raise ValueError("This adapter is for another model")
         tokens = estimate_input_tokens(request) + request.max_output_tokens
-        if tokens > self.tokens_per_minute:
+        if self.tokens_per_minute is not None and tokens > self.tokens_per_minute:
             raise LimitReached(Limit.MINUTE_TOKENS)
         data = json.dumps(body).encode()
         if self.own_keys.found_in(data):

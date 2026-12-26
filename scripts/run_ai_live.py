@@ -23,11 +23,14 @@ from reproproof.ai_gemini import request_body as gemini_body
 from reproproof.ai_groq import GroqProvider
 from reproproof.ai_groq import request_body as groq_body
 from reproproof.ai_http import Answer, Sender, Target, https_post
-from reproproof.ai_keys import KeyFileError, load_keys
+from reproproof.ai_keys import KeyFile, KeyFileError, read_key_file
+from reproproof.ai_openrouter import OpenRouterProvider
+from reproproof.ai_openrouter import request_body as openrouter_body
 from reproproof.ai_provider import (
     AiLimits,
     AiUsage,
     ApiKey,
+    ErrorKind,
     KeyRing,
     LimitReached,
     LiveProvider,
@@ -48,7 +51,15 @@ from reproproof.ai_settings import PROVIDERS
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = ROOT / "docs" / "evidence" / "ai-live"
-CODE = ("ai_provider", "ai_settings", "ai_http", "ai_gemini", "ai_groq", "ai_keys")
+CODE = (
+    "ai_provider",
+    "ai_settings",
+    "ai_http",
+    "ai_gemini",
+    "ai_groq",
+    "ai_openrouter",
+    "ai_keys",
+)
 MAX_REQUESTS = 2
 TOOL = Tool(
     "look_up_package",
@@ -57,7 +68,23 @@ TOOL = Tool(
 )
 QUESTION = "Which versions does the made-up package alpha-demo have? Use the tool."
 RESULT = "alpha-demo has the versions 1.0 and 2.0."
-BODIES = {"gemini": gemini_body, "groq": groq_body}
+BODIES = {"gemini": gemini_body, "groq": groq_body, "openrouter": openrouter_body}
+Adapter = GeminiProvider | GroqProvider | OpenRouterProvider
+ADAPTERS: dict[str, Callable[[KeyRing, Sender], Adapter]] = {
+    "gemini": GeminiProvider,
+    "groq": GroqProvider,
+    "openrouter": OpenRouterProvider,
+}
+NO_CHARGE = {
+    "gemini": "no billing account on the Google project",
+    "groq": "the Free plan and no payment method",
+    "openrouter": "no payment method, no automatic top-up and no negative balance, and "
+    "no plugin switched on at openrouter.ai/settings/plugins",
+}
+PRIVACY = (
+    "your privacy settings do not allow it. Look at openrouter.ai/settings/privacy, "
+    "but change nothing yet."
+)
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -78,7 +105,7 @@ def first_request(provider: str) -> Request:
 class Watched(LiveProvider):
     """Pass requests on, and note what the reply looked like without its text."""
 
-    def __init__(self, provider: GeminiProvider | GroqProvider) -> None:
+    def __init__(self, provider: Adapter) -> None:
         self.name = provider.name
         self.own_keys = provider.own_keys
         self.tokens_per_minute = provider.tokens_per_minute
@@ -131,8 +158,7 @@ class Recorder:
 def run_provider(name: str, keys: KeyRing, sender: Sender) -> dict[str, object]:
     """Ask for one tool call, then return a made-up result. Stop at the first failure."""
     recorder = Recorder(sender)
-    adapter = GeminiProvider if name == "gemini" else GroqProvider
-    provider = Watched(adapter(keys, recorder))
+    provider = Watched(ADAPTERS[name](keys, recorder))
     usage = AiUsage(AiLimits(max_requests=MAX_REQUESTS))
     turns: list[dict[str, object]] = []
     result: dict[str, object] = {"provider": name, "success": False, "turns": turns}
@@ -199,8 +225,8 @@ def may_send(name: str, ask: Ask, say: Say) -> bool:
     settings = PROVIDERS[name]
     say(f"\n=== {name}: {settings.model.name} at {settings.host} ===")
     say(
-        "Look at your account page first. Your key must not be chargeable: no billing "
-        "on the Google project, no payment method and the free plan at Groq."
+        "Look at your account page first. Your key must not be chargeable: "
+        f"{NO_CHARGE[name]}."
     )
     if ask(f"Did you check that the {name} key cannot be charged? Type yes: ") != "yes":
         return False
@@ -214,6 +240,45 @@ def may_send(name: str, ask: Ask, say: Say) -> bool:
     )
     say("Nothing is tried again. A failed request counts, and ends this provider.")
     return ask(f"Send this to {name} now? Type send: ") == "send"
+
+
+def explain(name: str, result: dict[str, object], say: Say) -> None:
+    """Say why a provider did not pass, without any text from it."""
+    turns = result["turns"]
+    assert isinstance(turns, list)
+    if not turns or not turns[-1]["problem"]:
+        return
+    record = turns[-1].get("record", {})
+    say(f"  {turns[-1]['problem']}")
+    if record.get("outcome") == ErrorKind.MODEL_MISMATCH:
+        if record["answered_model"] is None:
+            say("  The reply names no model, or another company has answered.")
+        elif record["answered_model"] == record["requested_model"]:
+            say("  Another company than the requested one has answered.")
+        else:
+            say(f"  Asked for:   {record['requested_model']}")
+            say(f"  Answered by: {record['answered_model']}")
+    if name != "openrouter":
+        return
+    if record.get("outcome") == ErrorKind.MODEL_UNAVAILABLE:
+        say(f"  The model was withdrawn, or {PRIVACY}")
+    elif record.get("outcome") == ErrorKind.UNAVAILABLE and turns[-1]["http_status"]:
+        say(
+            "  This is often a short failure of the service, so a later run can work. "
+            f"If it stays, the model may be withdrawn, or {PRIVACY}"
+        )
+
+
+def show_keys(file: KeyFile, say: Say) -> None:
+    """Name the loaded and missing keys, and never a value or another name."""
+    loaded = file.keys.providers
+    names = {item.key_name: name in loaded for name, item in PROVIDERS.items()}
+    say(f"Keys loaded: {', '.join(name for name in names if names[name])}.")
+    missing = ", ".join(name for name in names if not names[name])
+    say(f"Keys not in the file: {missing or 'none'}.")
+    if file.unread:
+        numbers = ", ".join(map(str, file.unread))
+        say(f"Look at these lines of the key file, they were not read: {numbers}.")
 
 
 def code_hashes() -> dict[str, str]:
@@ -262,12 +327,17 @@ def main(
     parser.add_argument("--provider", choices=sorted(PROVIDERS), action="append")
     parser.add_argument("--records", type=Path, default=RECORDS)
     options = parser.parse_args(arguments)
+    named = list(dict.fromkeys(options.provider or ()))
+    chosen = named or list(PROVIDERS)
     try:
-        # Always both, so that neither key can go to the other provider.
-        keys = load_keys(options.key_file, PROVIDERS)
+        # Every key in the file is loaded, so that every request is searched for all.
+        file = read_key_file(options.key_file, named)
     except KeyFileError as error:
         say(f"Nothing was sent. {error}.")
         return 2
+    keys = file.keys
+    show_keys(file, say)
+    say(f"This run asks about: {', '.join(chosen)}.")
     if keys.found_in(str(options.records)):
         say("Nothing was sent. The name of the records folder holds one of your keys.")
         return 2
@@ -279,8 +349,14 @@ def main(
         "providers": results,
     }
     path: Path | None = None
-    chosen = list(dict.fromkeys(options.provider or PROVIDERS))
+    # Only an optional key can be missing here, so this is not a failure.
+    skipped = 0
     for name in chosen:
+        if name not in keys.providers:
+            say(f"\n{PROVIDERS[name].key_name} is not in the key file.")
+            say(f"Skipped {name}. Nothing was sent to it.")
+            skipped += 1
+            continue
         try:
             allowed = may_send(name, ask, say)
         except (EOFError, KeyboardInterrupt):
@@ -295,10 +371,13 @@ def main(
         results.append(run_provider(name, keys, sender))
         save(record, keys, path)
         say(f"{name}: {'passed' if results[-1]['success'] else 'did not pass'}")
+        explain(name, results[-1], say)
     if path is None:
         return 2
     say(f"\nSaved, without any text or key: {path}")
-    passed = len(results) == len(chosen) and all(item["success"] for item in results)
+    passed = len(results) + skipped == len(chosen) and all(
+        item["success"] for item in results
+    )
     return 0 if passed else 1
 
 

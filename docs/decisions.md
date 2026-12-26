@@ -1450,3 +1450,63 @@ run.
   settings hold the numbers of 11 December. The user approved this on 26 December 2026.
 - **A gap in `possible_keys` alone does not block.** Any way for the user's own key to be sent in
   request text, shown or saved does.
+
+## Day 21: OpenRouter (26 December 2026)
+
+- **One fixed OpenRouter model.** The plan names `openrouter/free`. That router picks a random free
+  model for each request, so a job could change models between two steps, and the check of the
+  answering model could never pass. We use `nvidia/nemotron-3.5-super-vl:free`, which made a
+  valid tool call in our probe of 11 December. Free models can be withdrawn at any time.
+  A missing model gives `model_unavailable`, never a switch to another one.
+- **Only NVIDIA may answer**, at a highest price of zero and without plugins. Another
+  company would have other rules for the text.
+- **A reply that reports a cost is refused** as `payment_required`, before every other check.
+  Day 22 must stop the whole job then, not only switch the provider.
+- **A dated or otherwise different model name is refused.** The user decides if this ever happens.
+- **What NVIDIA does with the text.** The model's page (read on 26 December 2026) says that
+  use is logged for security and to improve NVIDIA's products and services, and asks for no
+  confidential information or personal data. An earlier plan of this day wrongly said that the
+  page had no such statement.
+- **The task to warn users now covers Google and NVIDIA.** Before any user project goes to an AI
+  provider, tell users about both and let them decide.
+- **The privacy setting of the OpenRouter account stays the user's choice.** If the model is
+  reported as missing, the live script names the page and asks the user to change nothing yet.
+- **Local models are dropped, at the user's request.** The project uses only free online models
+  with API keys: `gemini-3.5-flash-lite`, `openai/gpt-oss-120b` at Groq, and
+  `nvidia/nemotron-3.5-super-vl:free` at OpenRouter. Revision 4 treats local models as
+  optional, and gate G3 needs only two independent online providers.
+- **If no online provider is available,** automatic mode uses the rule-based search, and AI-only
+  or hybrid research runs record "unavailable". This is built on its planned day, not now.
+- **The OpenRouter key is optional.** Only a run with OpenRouter needs it. If its line is in the
+  file, the key is always loaded and searched for, and a bad value stops the run. A misspelled
+  name stops the run too, because that key would not be searched for. Other lines are
+  reported by number only, because their text could be a secret.
+- **Two findings of the independent review changed what is refused.** Usage that is not an object
+  counts as a cost, and a cost in an error gives `payment_required`. A 400 with "not a valid
+  model" gives `model_unavailable`.
+- **Six findings of the first Codex check were fixed.** The payment settings are built anew for each
+  request. An error inside a reply with HTTP 200 keeps its type if a second try cannot help, and
+  a cost is found anywhere inside an error. A reply or error that names another company than NVIDIA
+  is refused as `model_mismatch`. Two Google keys on one line are refused. A live run without
+  the optional OpenRouter key passes if the other providers pass. A 503 is shown as a
+  possible short failure, not as a withdrawn model.
+- **Four findings of the second Codex check were fixed with one shared check.** It lists every failure
+  in a reply, at any depth and in JSON kept as text, and reports the most serious one. So no other error can
+  hide a cost, a 402 or another company. An adapter can now attach the reported tokens to a `ProviderError`, and
+  `complete()` counts them. `complete()` raises its own error without them.
+- **The third and last Codex check had four findings. Codex did not review what was done about them.**
+  The user approved four fixes on 26 December 2026. An independent review of the project checked them
+  instead. Three fixes stay, and the first one was undone.
+  1. Conflicting token numbers in one failed reply: the fix missed different totals in different
+     fields. By the user's rule it was undone and not patched again, so the finding is a known limit
+     in `docs/ai-provider-contract.md`. It affects only the token record, not a cost or a key.
+  2. JSON that was encoded as a text several times is read up to a fixed limit of rounds, texts and
+     letters. Beyond it, the reply is refused without a retry.
+  3. The token numbers of every reply are searched for the user's own keys.
+  4. The reply is released before an error is raised, so the traceback cannot reach it.
+- **The live run of 26 December 2026 passed with all three providers** on the final product code. The
+  results are in `docs/ai-provider-contract.md`.
+- **The shared checks stay unchanged,** and the OpenRouter adapter passes them.
+- **The Gemini limits have the date of 26 December.** The numbers did not change.
+- **Changes in existing tests** are only the lists of providers and models, and places that
+  meant "Gemini or Groq".

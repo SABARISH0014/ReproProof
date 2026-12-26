@@ -380,7 +380,7 @@ def test_gemini_metadata_of_a_part_is_ignored() -> None:
 
 
 def test_requests_without_tools_or_system_leave_them_out() -> None:
-    for name in PROVIDERS:
+    for name in ("gemini", "groq"):
         request = ask(PROVIDERS[name].model)
         request = type(request)(
             request.model, "", request.messages, 100, 5, tool_choice="none"

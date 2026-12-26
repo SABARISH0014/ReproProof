@@ -393,12 +393,13 @@ def test_only_some_scenarios_may_be_left_out() -> None:
 # Free models only
 
 
-def test_only_the_two_probed_models_are_free() -> None:
+def test_only_the_approved_models_are_free() -> None:
     assert (
         frozenset(
             {
                 ModelId("gemini", "gemini-3.5-flash-lite"),
                 ModelId("groq", "openai/gpt-oss-120b"),
+                ModelId("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
             }
         )
         == FREE_MODELS

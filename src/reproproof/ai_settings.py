@@ -14,8 +14,8 @@ from reproproof.ai_provider import ModelId
 class FreeLimits:
     requests_per_minute: int
     requests_per_day: int
-    tokens_per_minute: int
-    # None if the provider names no daily limit for tokens.
+    # None if the provider names no such limit.
+    tokens_per_minute: int | None
     tokens_per_day: int | None
     checked: date
     source: str
@@ -39,7 +39,7 @@ GEMINI = ProviderSettings(
         requests_per_day=500,
         tokens_per_minute=250_000,
         tokens_per_day=None,
-        checked=date(2026, 12, 11),
+        checked=date(2026, 12, 26),
         source="the project's rate limit page in Google AI Studio",
     ),
 )
@@ -56,4 +56,21 @@ GROQ = ProviderSettings(
         source="console.groq.com/docs/rate-limits, base limits",
     ),
 )
-PROVIDERS = {settings.model.provider: settings for settings in (GEMINI, GROQ)}
+# One fixed model. `openrouter/free` picks a random one, and every reply must come from the
+# model that was asked for. A free model can be withdrawn at any time.
+OPENROUTER = ProviderSettings(
+    model=ModelId("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
+    host="openrouter.ai",
+    key_name="OPENROUTER_API_KEY",
+    limits=FreeLimits(
+        requests_per_minute=20,
+        requests_per_day=50,
+        tokens_per_minute=None,
+        tokens_per_day=None,
+        checked=date(2026, 12, 26),
+        source="openrouter.ai/docs/api/reference/limits, without bought credits",
+    ),
+)
+PROVIDERS = {
+    settings.model.provider: settings for settings in (GEMINI, GROQ, OPENROUTER)
+}

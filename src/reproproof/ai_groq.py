@@ -115,18 +115,19 @@ def _messages(message: Message) -> list[object]:
 
 def _reply(value: dict[str, object]) -> RawReply:
     try:
-        finish, parts, reasoning = _choice(only_item(value.get("choices")))
+        finish, parts, reasoning = read_choice(only_item(value.get("choices")))
     except InvalidJson:
         # The tokens were used, so the ledger still needs the numbers.
         finish, parts, reasoning = Finish.MALFORMED, (), None
     return RawReply(
-        value.get("model"), parts, finish, _usage(value.get("usage")), reasoning
+        value.get("model"), parts, finish, read_usage(value.get("usage")), reasoning
     )
 
 
-def _choice(
+def read_choice(
     choice: dict[str, object],
 ) -> tuple[Finish, tuple[RawText | RawCall, ...], object]:
+    """Read one answer in the chat completions format, which OpenRouter uses too."""
     message = as_dict(choice.get("message"))
     reason = choice.get("finish_reason")
     finish = (
@@ -149,7 +150,7 @@ def _choice(
     return finish, tuple(parts), None if reasoning == "" else reasoning
 
 
-def _usage(value: object) -> Usage | None:
+def read_usage(value: object) -> Usage | None:
     if not isinstance(value, dict):
         return None
     details = value.get("completion_tokens_details")
