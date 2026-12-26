@@ -38,6 +38,8 @@ Limits apply per organization. Cached tokens do not count. Response headers: `x-
 
 Caveat: Groq's own page labels this table "base limits for the Developer plan" and does not print a separate free-plan table. A third-party summary (6 Dec 2026) reports the same figures for the free tier (30 RPM, 1,000 RPD, 200,000 TPD for gpt-oss-120b). Confirm the numbers on the Limits page of your Groq console.
 
+Update, 26 December 2026: Groq's rate-limit page now shows 10 RPM, 100 RPD, 8K TPM and 200K TPD for `openai/gpt-oss-120b`, again for the Developer plan. Our own live replies of 11 December showed a daily limit of 1,000 requests in their headers. The current limit of this account is unknown until Day 20: read it from the headers of the first reply.
+
 ## 3. OpenRouter
 
 | Item | Limit |

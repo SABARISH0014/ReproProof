@@ -1,0 +1,1416 @@
+"""One contract for every AI provider: messages, strict replies, limits and errors.
+
+A provider adapter only translates between this format and its own service. All the
+rules live in `complete`, so that an adapter cannot skip them. Everything that a model
+returns is untrusted text.
+"""
+
+import json
+import math
+import re
+from base64 import b64encode
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from itertools import accumulate, pairwise
+from typing import ClassVar, Literal, Never, Protocol
+
+from reproproof.credential_patterns import (
+    SIGNATURES,
+    contains_credentials,
+)
+from reproproof.output_safety import SECRETS, credential_content, redact_credentials
+from reproproof.search_control import require_positive_count
+
+MAX_TEXT = 262_144
+MAX_REPLY_TEXT = 32_768
+# The size of the arguments as compact JSON. The text itself may be longer, because of
+# spaces and because one character can be written as twelve, such as \ud83d\ude00.
+MAX_ARGUMENTS = 8_192
+MAX_ARGUMENTS_TEXT = 16 * MAX_ARGUMENTS
+MAX_OPAQUE = 262_144
+MAX_REPLY_PARTS = 32
+MAX_OUTPUT_TOKENS = 8_192
+MAX_REPORTED_TOKENS = 10_000_000
+# The hard limits for one job. A caller can only set lower ones.
+MAX_REQUESTS = 8
+MAX_TOKENS = 30_000
+MAX_TOOL_CALLS = 10
+HIDDEN_TEXT = "[redacted]"
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+CALL_ID = re.compile(r"[\x21-\x7e]{1,256}")
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+LIGHT = re.compile(rb"[A-Za-z ]")
+ESCAPE = re.compile(r'\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))')
+DECODING_ROUNDS = 3
+# "a://b@" is the shortest text that any pattern matches.
+SHORTEST_CREDENTIAL = 6
+# How far a split credential is followed, in characters.
+SPLIT_WINDOW = 4_096
+ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+WAIT = re.compile(r"[0-9]{1,9}(?:\.[0-9]{1,9})?s?")
+
+
+class _Hidden:
+    """A value that never shows up when it is printed, copied to a dict or saved."""
+
+    __slots__ = ("_value",)
+    _value: object
+
+    def __setattr__(self, name: str, value: object) -> None:
+        raise AttributeError(f"{type(self).__name__} cannot be changed")
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(<hidden>)"
+
+    def __copy__(self) -> "_Hidden":
+        return self
+
+    def __deepcopy__(self, memo: object) -> "_Hidden":
+        return self
+
+    def __reduce_ex__(self, protocol: object) -> Never:
+        raise TypeError(f"{type(self).__name__} cannot be saved")
+
+
+class ApiKey(_Hidden):
+    """A provider key. Only the adapter that sends it calls reveal()."""
+
+    __slots__ = ()
+
+    def __init__(self, value: str) -> None:
+        # The message must not repeat the value.
+        if (
+            type(value) is not str
+            or not value
+            or not value.isascii()
+            or not value.isprintable()
+            or " " in value
+        ):
+            raise ValueError("Expected a non-empty key without spaces")
+        object.__setattr__(self, "_value", value)
+
+    def reveal(self) -> str:
+        assert isinstance(self._value, str)
+        return self._value
+
+
+class Opaque(_Hidden):
+    """Provider-only data. It goes back unchanged, and only to the same provider."""
+
+    __slots__ = ("provider",)
+    provider: str
+
+    def __init__(self, provider: str, data: bytes | str) -> None:
+        if type(data) not in (bytes, str) or not data or len(data) > MAX_OPAQUE:
+            raise ValueError("Expected bounded provider data")
+        if isinstance(data, str) and not _encodable(data):
+            raise ValueError("Expected valid provider data")
+        object.__setattr__(self, "provider", provider)
+        object.__setattr__(self, "_value", data)
+
+    @property
+    def data(self) -> bytes | str:
+        assert isinstance(self._value, (bytes, str))
+        return self._value
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            type(other) is Opaque
+            and self.provider == other.provider
+            and type(self._value) is type(other._value)
+            and self._value == other._value
+        )
+
+    def __hash__(self) -> int:
+        return hash((self.provider, self._value))
+
+
+class Unchecked(_Hidden):
+    """A value from a provider that nobody has checked yet."""
+
+    __slots__ = ()
+
+    def __init__(self, value: object) -> None:
+        object.__setattr__(self, "_value", value)
+
+    def open(self) -> object:
+        return self._value
+
+
+@dataclass(frozen=True)
+class ModelId:
+    provider: str
+    name: str
+
+
+# Both passed the live tool-call probe on 11 December 2026. Being on this list does
+# not prove that a key cannot be charged: see docs/ai-provider-contract.md.
+FREE_MODELS = frozenset(
+    {
+        ModelId("gemini", "gemini-3.5-flash-lite"),
+        ModelId("groq", "openai/gpt-oss-120b"),
+    }
+)
+
+
+class ErrorKind(StrEnum):
+    RATE_LIMITED = "rate_limited"
+    QUOTA_EXHAUSTED = "quota_exhausted"
+    TIMEOUT = "timeout"
+    UNAVAILABLE = "unavailable"
+    AUTHENTICATION = "authentication"
+    PAYMENT_REQUIRED = "payment_required"
+    MODEL_UNAVAILABLE = "model_unavailable"
+    INVALID_REQUEST = "invalid_request"
+    REFUSED = "refused"
+    TRUNCATED = "truncated"
+    INVALID_REPLY = "invalid_reply"
+    MODEL_MISMATCH = "model_mismatch"
+    UNKNOWN = "unknown"
+
+
+RETRY_ONCE = frozenset(
+    {
+        ErrorKind.RATE_LIMITED,
+        ErrorKind.TIMEOUT,
+        ErrorKind.UNAVAILABLE,
+        ErrorKind.INVALID_REPLY,
+    }
+)
+
+
+class ProviderError(Exception):
+    """A failed request. It never carries text from the provider."""
+
+    def __init__(
+        self,
+        kind: ErrorKind,
+        *,
+        status: int | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        self.kind = ErrorKind(kind)
+        self.status = status if type(status) is int and 100 <= status <= 599 else None
+        self.retry_after = _seconds(retry_after)
+        super().__init__(
+            f"AI provider error: {self.kind.value}"
+            + (f" (HTTP {self.status})" if self.status is not None else "")
+        )
+
+    @property
+    def retry_once(self) -> bool:
+        return self.kind in RETRY_ONCE
+
+
+def _seconds(value: object) -> float | None:
+    if type(value) not in (int, float):
+        return None
+    assert isinstance(value, (int, float))
+    try:
+        seconds = float(value)
+    except OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def parse_wait(value: object) -> float | None:
+    """Read a suggested waiting time such as "2" (Groq) or "37.5s" (Gemini)."""
+    if type(value) is not str or not WAIT.fullmatch(value):
+        return None
+    return float(value.removesuffix("s"))
+
+
+def kind_for_status(status: int) -> ErrorKind:
+    """Map an HTTP status. An adapter may know more, such as a spent daily quota."""
+    exact = {
+        401: ErrorKind.AUTHENTICATION,
+        402: ErrorKind.PAYMENT_REQUIRED,
+        403: ErrorKind.AUTHENTICATION,
+        404: ErrorKind.MODEL_UNAVAILABLE,
+        408: ErrorKind.TIMEOUT,
+        429: ErrorKind.RATE_LIMITED,
+        498: ErrorKind.UNAVAILABLE,
+        499: ErrorKind.UNKNOWN,
+        501: ErrorKind.INVALID_REQUEST,
+        504: ErrorKind.TIMEOUT,
+    }
+    if status in exact:
+        return exact[status]
+    if 400 <= status <= 499:
+        return ErrorKind.INVALID_REQUEST
+    return ErrorKind.UNAVAILABLE if 500 <= status <= 599 else ErrorKind.UNKNOWN
+
+
+# Credentials
+
+
+class PossibleKey(ValueError):
+    """Something was refused because it looks like a credential.
+
+    It says where, such as "call 1 arguments", and never holds the text.
+    """
+
+    def __init__(self, message: str, place: str) -> None:
+        self.place = place
+        super().__init__(message)
+
+
+def _unescape(match: re.Match[str]) -> str:
+    if match[1]:
+        return chr(int(match[1], 16))
+    return ESCAPED.get(match[2], match[2])
+
+
+def _forms(text: str) -> list[str]:
+    """The text, and what it says after one, two and three rounds of decoding."""
+    forms = [text]
+    while len(forms) <= DECODING_ROUNDS and "\\" in forms[-1]:
+        forms.append(ESCAPE.sub(_unescape, forms[-1]))
+    return forms
+
+
+def _secret(text: str) -> bool:
+    """Look for a credential, also behind JSON escapes and in JSON inside JSON."""
+    return len(text) >= SHORTEST_CREDENTIAL and any(map(_found, _forms(text)))
+
+
+def _found(text: str) -> bool:
+    try:
+        return credential_content(text.encode(errors="replace"))
+    except RecursionError:
+        # The text is JSON that is nested too deeply to decode. Search it as plain text.
+        return contains_credentials(text) or any(rule.search(text) for rule in SECRETS)
+
+
+def _decode(text: str, starts: list[int]) -> tuple[str, list[int]]:
+    """Decode the escapes once, and move the starts of the pieces along."""
+    decoded: list[str] = []
+    moved: list[int] = []
+    size = position = 0
+    waiting = iter(starts)
+    start = next(waiting, None)
+    for match in ESCAPE.finditer(text):
+        while start is not None and start <= match.start():
+            moved.append(size + start - position)
+            start = next(waiting, None)
+        size += match.start() - position
+        # A piece can also start in the middle of an escape.
+        while start is not None and start < match.end():
+            moved.append(size)
+            start = next(waiting, None)
+        decoded += text[position : match.start()], _unescape(match)
+        size += 1
+        position = match.end()
+    while start is not None:
+        moved.append(size + start - position)
+        start = next(waiting, None)
+    decoded.append(text[position:])
+    # Two starts in one escape stay two, so that a key over them still counts as split.
+    return "".join(decoded), moved
+
+
+def _starts_split(texts: list[str], patterns: tuple[re.Pattern[str], ...]) -> bool:
+    """Look for a credential that starts with a piece and ends in a later one.
+
+    A search of the joined text misses it if the piece before ends in a letter.
+    """
+    text = "".join(texts)
+    if len(text) < SHORTEST_CREDENTIAL:
+        return False
+    starts = sorted(set(accumulate((len(piece) for piece in texts), initial=0)))
+    for _ in range(DECODING_ROUNDS + 1):
+        for start, end in pairwise(starts):
+            window = text[start : start + SPLIT_WINDOW]
+            for pattern in patterns:
+                match = pattern.match(window)
+                if match is not None and start + match.end() > end:
+                    return True
+        if "\\" not in text:
+            return False
+        text, starts = _decode(text, starts)
+    return False
+
+
+def _hide(text: str) -> str:
+    hidden = redact_credentials(text)
+    return HIDDEN_TEXT if _secret(hidden) else hidden
+
+
+def _clean(text: str) -> str:
+    """Hide credentials. If one is left, or the text grew too long, hide all of it."""
+    hidden = _hide(text)
+    return HIDDEN_TEXT if len(hidden) > MAX_TEXT else hidden
+
+
+def _clean_parts(texts: list[str]) -> list[str]:
+    """Clean the texts of one message. A credential can also be split over them."""
+    # If the whole text needs other changes than its parts do, something is split.
+    if _hide("".join(texts)) != "".join(_hide(text) for text in texts) or _starts_split(
+        texts, (*SECRETS, *SIGNATURES)
+    ):
+        return [HIDDEN_TEXT if text else "" for text in texts]
+    return [_clean(text) for text in texts]
+
+
+# Tools. The small set of types is one that both providers accept.
+
+ParameterType = Literal["string", "integer", "number", "boolean", "string_list"]
+
+
+@dataclass(frozen=True)
+class Parameter:
+    name: str
+    type: ParameterType
+    description: str
+    required: bool = True
+    choices: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_name(self.name)
+        _require_description(self.description)
+        if self.type not in ("string", "integer", "number", "boolean", "string_list"):
+            raise ValueError("Unknown parameter type")
+        if type(self.choices) is not tuple or (
+            self.choices
+            and (
+                self.type != "string"
+                or any(type(item) is not str for item in self.choices)
+            )
+        ):
+            raise ValueError("Only a string parameter can have a tuple of choices")
+        for choice in self.choices:
+            _require_description(choice)
+
+    def accepts(self, value: object) -> bool:
+        match self.type:
+            case "string":
+                return type(value) is str and (
+                    not self.choices or value in self.choices
+                )
+            case "integer":
+                return type(value) is int
+            case "number":
+                return type(value) is int or (
+                    type(value) is float and math.isfinite(value)
+                )
+            case "boolean":
+                return type(value) is bool
+            case "string_list":
+                return isinstance(value, list) and all(
+                    type(item) is str for item in value
+                )
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    parameters: tuple[Parameter, ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_name(self.name)
+        _require_description(self.description)
+        if type(self.parameters) is not tuple:
+            raise ValueError("Expected a tuple of parameters")
+        names = [parameter.name for parameter in self.parameters]
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate parameter")
+
+    def check(self, arguments: Mapping[str, object]) -> None:
+        known = {parameter.name: parameter for parameter in self.parameters}
+        if arguments.keys() - known.keys() or any(
+            parameter.required and parameter.name not in arguments
+            for parameter in self.parameters
+        ):
+            raise ValueError("Wrong set of arguments")
+        if not all(known[name].accepts(value) for name, value in arguments.items()):
+            raise ValueError("Wrong argument value")
+
+    def schema(self) -> dict[str, object]:
+        """Return the parameters as JSON Schema."""
+        properties: dict[str, object] = {}
+        for parameter in self.parameters:
+            entry: dict[str, object] = {"description": parameter.description}
+            if parameter.type == "string_list":
+                entry |= {"type": "array", "items": {"type": "string"}}
+            else:
+                entry["type"] = parameter.type
+            if parameter.choices:
+                entry["enum"] = list(parameter.choices)
+            properties[parameter.name] = entry
+        return {
+            "type": "object",
+            "properties": properties,
+            "required": [item.name for item in self.parameters if item.required],
+        }
+
+
+def _require_name(name: object) -> None:
+    if type(name) is not str or not NAME.fullmatch(name):
+        raise ValueError("Expected a short name of letters, digits and underscores")
+    if _secret(name):
+        raise PossibleKey("A name contains a credential", "name")
+
+
+def _require_text(text: object, limit: int = MAX_TEXT) -> None:
+    if type(text) is not str or len(text) > limit or not _encodable(text):
+        raise ValueError("Expected bounded valid text")
+
+
+def _require_call_id(call_id: object) -> None:
+    if type(call_id) is not str or not CALL_ID.fullmatch(call_id):
+        raise ValueError("Expected a printable tool call ID")
+    if _secret(call_id):
+        raise PossibleKey("A tool call ID contains a credential", "ID")
+
+
+def _require_description(text: str) -> None:
+    _require_text(text)
+    if _secret(text):
+        raise PossibleKey("A tool definition contains a credential", "description")
+
+
+def _require_opaque(opaque: object) -> None:
+    if opaque is not None and type(opaque) is not Opaque:
+        raise ValueError("Expected provider data in an Opaque")
+
+
+def _encodable(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+# Messages. Parts keep the order in which the provider sent them.
+
+
+@dataclass(frozen=True)
+class TextPart:
+    text: str
+    opaque: Opaque | None = None
+
+    def __post_init__(self) -> None:
+        _require_text(self.text)
+        _require_opaque(self.opaque)
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments_json: str
+    # True when the provider gave no ID and `complete` made this one.
+    id_created: bool = False
+    opaque: Opaque | None = None
+
+    def __post_init__(self) -> None:
+        _require_call_id(self.id)
+        if type(self.id_created) is not bool:
+            raise ValueError("Expected true or false")
+        _require_name(self.name)
+        _require_opaque(self.opaque)
+        try:
+            _check_arguments(_parse_arguments(self.arguments_json))
+        except RecursionError:
+            raise ValueError("Arguments are nested too deeply") from None
+
+    @property
+    def arguments(self) -> dict[str, object]:
+        """Return a fresh copy, so that a caller cannot change the history."""
+        return _parse_arguments(self.arguments_json)
+
+
+@dataclass(frozen=True)
+class UserMessage:
+    text: str
+
+    def __post_init__(self) -> None:
+        _require_text(self.text)
+
+
+@dataclass(frozen=True)
+class AssistantMessage:
+    parts: tuple[TextPart | ToolCall, ...]
+    opaque: Opaque | None = None
+
+    def __post_init__(self) -> None:
+        if type(self.parts) is not tuple or not all(
+            isinstance(part, (TextPart, ToolCall)) for part in self.parts
+        ):
+            raise ValueError("Expected a tuple of text and tool calls")
+        if not (self.calls or self.text):
+            raise ValueError("Expected text or a tool call")
+        _require_opaque(self.opaque)
+        if len({call.id for call in self.calls}) != len(self.calls):
+            raise ValueError("Duplicate tool call ID")
+        if _split_arguments([call.arguments for call in self.calls]):
+            raise PossibleKey(
+                "The tool calls contain a credential", "arguments of all calls together"
+            )
+
+    @property
+    def calls(self) -> tuple[ToolCall, ...]:
+        return tuple(part for part in self.parts if isinstance(part, ToolCall))
+
+    @property
+    def text(self) -> str:
+        return "".join(part.text for part in self.parts if isinstance(part, TextPart))
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    call_id: str
+    name: str
+    content: str
+    is_error: bool = False
+
+    def __post_init__(self) -> None:
+        _require_call_id(self.call_id)
+        _require_name(self.name)
+        _require_text(self.content)
+        if type(self.is_error) is not bool:
+            raise ValueError("Expected true or false")
+
+
+@dataclass(frozen=True)
+class ToolResults:
+    """All results of one assistant message, in the order of its calls."""
+
+    results: tuple[ToolResult, ...]
+
+    def __post_init__(self) -> None:
+        if type(self.results) is not tuple or not all(
+            type(result) is ToolResult for result in self.results
+        ):
+            raise ValueError("Expected a tuple of tool results")
+
+
+Message = UserMessage | AssistantMessage | ToolResults
+ToolChoice = Literal["auto", "required", "none"]
+
+
+@dataclass(frozen=True)
+class Request:
+    model: ModelId
+    system: str
+    messages: tuple[Message, ...]
+    max_output_tokens: int
+    timeout_seconds: float
+    tools: tuple[Tool, ...] = ()
+    tool_choice: ToolChoice = "auto"
+
+    def __post_init__(self) -> None:
+        _require_text(self.system)
+        require_positive_count(self.max_output_tokens)
+        if self.max_output_tokens > MAX_OUTPUT_TOKENS:
+            raise ValueError("Too many output tokens requested")
+        if not _seconds(self.timeout_seconds):
+            raise ValueError("Expected a positive finite timeout")
+        if type(self.tools) is not tuple or type(self.messages) is not tuple:
+            raise ValueError("Expected tuples of tools and messages")
+        if len({tool.name for tool in self.tools}) != len(self.tools):
+            raise ValueError("Duplicate tool")
+        if self.tool_choice not in ("auto", "required", "none"):
+            raise ValueError("Unknown tool choice")
+        if self.tool_choice == "required" and not self.tools:
+            raise ValueError("A required tool call needs a tool")
+        _require_history(self.messages)
+        tools = {tool.name: tool for tool in self.tools}
+        for call in _calls(self.messages):
+            # An older call may belong to a tool that is no longer offered.
+            if call.name in tools:
+                tools[call.name].check(call.arguments)
+
+
+def _calls(messages: tuple[Message, ...]) -> list[ToolCall]:
+    return [
+        call
+        for message in messages
+        if isinstance(message, AssistantMessage)
+        for call in message.calls
+    ]
+
+
+def _require_history(messages: tuple[Message, ...]) -> None:
+    """Every tool call needs its result at once, in order: Gemini refuses the rest."""
+    waiting: tuple[ToolCall, ...] = ()
+    previous: Message | None = None
+    for message in messages:
+        if isinstance(message, ToolResults):
+            found = [(result.call_id, result.name) for result in message.results]
+            if not waiting or found != [(call.id, call.name) for call in waiting]:
+                raise ValueError("Tool results do not match the tool calls")
+            waiting = ()
+        elif isinstance(message, AssistantMessage):
+            if previous is None or isinstance(previous, AssistantMessage):
+                raise ValueError("An assistant message must answer something")
+            waiting = message.calls
+        elif isinstance(message, UserMessage):
+            if waiting:
+                raise ValueError("A tool call has no result")
+        else:
+            raise ValueError("Unknown message")  # noqa: TRY004
+        previous = message
+    if previous is None or isinstance(previous, AssistantMessage):
+        raise ValueError("Expected a user message or tool results at the end")
+    calls = _calls(messages)
+    if len({call.id for call in calls}) != len(calls):
+        raise ValueError("Two tool calls have the same ID")
+
+
+# What an adapter returns. Nothing in it has been checked yet.
+
+
+class _Raw:
+    """Hide every value when a reply is printed or copied to a dict."""
+
+    _values: ClassVar[tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        for name in self._values:
+            value = getattr(self, name)
+            if type(value) is not Unchecked:
+                object.__setattr__(self, name, Unchecked(value))
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(<unchecked>)"
+
+    def read(self, name: str) -> object:
+        value = getattr(self, name)
+        return value.open() if type(value) is Unchecked else value
+
+
+@dataclass(frozen=True, repr=False)
+class RawText(_Raw):
+    _values = ("text", "opaque")
+
+    text: object
+    opaque: object = None
+
+
+@dataclass(frozen=True, repr=False)
+class RawCall(_Raw):
+    _values = ("name", "arguments", "id", "opaque")
+
+    name: object
+    # JSON text, or an object that `read_json` decoded. Other decoders silently drop a
+    # repeated name.
+    arguments: object
+    id: object = None
+    opaque: object = None
+
+
+@dataclass(frozen=True, repr=False)
+class Usage(_Raw):
+    """Tokens as reported. `output` includes reasoning tokens.
+
+    Gemini reports reasoning apart from its output, so its adapter adds the two.
+    Groq already includes it.
+    """
+
+    _values = ("input", "output", "reasoning", "total")
+
+    input: object
+    output: object
+    reasoning: object = None
+    total: object = None
+
+
+class Finish(StrEnum):
+    COMPLETE = "complete"
+    TRUNCATED = "truncated"
+    REFUSED = "refused"
+    MALFORMED = "malformed"
+
+
+@dataclass(frozen=True, repr=False)
+class RawReply(_Raw):
+    _values = ("model", "opaque")
+
+    model: object
+    parts: tuple[RawText | RawCall, ...]
+    finish: Finish
+    usage: Usage | None
+    opaque: object = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # An adapter could put raw values here too. These are refused later.
+        if type(self.finish) is not Finish:
+            object.__setattr__(self, "finish", Unchecked(self.finish))
+        if self.usage is not None and type(self.usage) is not Usage:
+            object.__setattr__(self, "usage", Unchecked(self.usage))
+        if type(self.parts) is not tuple:
+            object.__setattr__(self, "parts", Unchecked(self.parts))
+        elif not all(type(part) in (RawText, RawCall) for part in self.parts):
+            object.__setattr__(self, "parts", (Unchecked(self.parts),))
+
+
+class Provider(Protocol):
+    @property
+    def name(self) -> str: ...
+
+    def send(self, request: Request) -> RawReply:
+        """Send exactly one HTTP request, with no retry, or raise ProviderError."""
+        ...
+
+
+# Limits
+
+
+class Limit(StrEnum):
+    REQUESTS = "max_requests"
+    TOKENS = "max_tokens"
+    TOOL_CALLS = "max_tool_calls"
+
+
+class LimitReached(Exception):
+    def __init__(self, limit: Limit) -> None:
+        self.limit = limit
+        super().__init__(f"AI limit reached: {limit.value}")
+
+
+@dataclass(frozen=True)
+class AiLimits:
+    """Limits for one job, the same for AI and hybrid search. They can only go down."""
+
+    max_requests: int = MAX_REQUESTS
+    max_tokens: int = MAX_TOKENS
+    max_tool_calls: int = MAX_TOOL_CALLS
+
+    def __post_init__(self) -> None:
+        for value, most in (
+            (self.max_requests, MAX_REQUESTS),
+            (self.max_tokens, MAX_TOKENS),
+            (self.max_tool_calls, MAX_TOOL_CALLS),
+        ):
+            require_positive_count(value)
+            if value > most:
+                raise ValueError("Above the hard limit for one job")
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    requested: ModelId
+    reserved_tokens: int
+    counted_tokens: int
+    # True when the provider did not report usable numbers.
+    estimated: bool = True
+    outcome: str = "pending"
+    answered: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    retry_after: float | None = None
+    # Where something was hidden or refused because it looks like a credential. A harmless
+    # text can be hit by mistake, so this must be visible. It never holds the text.
+    possible_keys: tuple[str, ...] = ()
+
+    def record(self) -> dict[str, object]:
+        return {
+            "provider": self.requested.provider,
+            "requested_model": self.requested.name,
+            "answered_model": self.answered,
+            "outcome": self.outcome,
+            "reserved_tokens": self.reserved_tokens,
+            "counted_tokens": self.counted_tokens,
+            "estimated": self.estimated,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "reasoning_tokens": self.reasoning_tokens,
+            "retry_after_seconds": self.retry_after,
+            "possible_keys": list(self.possible_keys),
+        }
+
+
+class AiUsage:
+    """Count every request before it is sent. Nothing is ever given back but tokens
+    that the provider reports as unused."""
+
+    def __init__(self, limits: AiLimits | None = None) -> None:
+        self.limits = limits or AiLimits()
+        self._records: list[RequestRecord] = []
+        self._call_ids: set[str] = set()
+
+    @property
+    def records(self) -> tuple[RequestRecord, ...]:
+        return tuple(self._records)
+
+    @property
+    def requests(self) -> int:
+        return len(self._records)
+
+    @property
+    def tokens(self) -> int:
+        return sum(record.counted_tokens for record in self._records)
+
+    @property
+    def tool_calls(self) -> int:
+        return len(self._call_ids)
+
+    @property
+    def call_ids(self) -> frozenset[str]:
+        """Every tool call ID of this job. None may come back for another call."""
+        return frozenset(self._call_ids)
+
+    def reserve(self, model: ModelId, tokens: int) -> int:
+        """Count one request and all the tokens it could use. Return its index."""
+        require_positive_count(tokens)
+        if self.requests >= self.limits.max_requests:
+            raise LimitReached(Limit.REQUESTS)
+        if self.tokens + tokens > self.limits.max_tokens:
+            raise LimitReached(Limit.TOKENS)
+        self._records.append(RequestRecord(model, tokens, tokens))
+        return len(self._records) - 1
+
+    def report(self, index: int, answered: object, usage: Usage | None) -> None:
+        """Note the reply. Unusable numbers leave the full reservation counted."""
+        record = replace(self._records[index], answered=_model_label(answered))
+        numbers = _reported(usage)
+        if numbers is not None:
+            sent, output, reasoning, total = numbers
+            record = replace(
+                record,
+                counted_tokens=max(sent + output, sent + (reasoning or 0), total or 0),
+                estimated=False,
+                input_tokens=sent,
+                output_tokens=output,
+                reasoning_tokens=reasoning,
+            )
+        self._records[index] = record
+
+    def finish(
+        self, index: int, outcome: str, retry_after: float | None = None
+    ) -> None:
+        self._records[index] = replace(
+            self._records[index], outcome=outcome, retry_after=retry_after
+        )
+
+    def note_possible_keys(self, index: int, places: Iterable[str]) -> None:
+        record = self._records[index]
+        self._records[index] = replace(
+            record, possible_keys=(*record.possible_keys, *places)
+        )
+
+    def close(self, index: int) -> None:
+        """Mark a request that never finished, such as one that the user stopped."""
+        if self._records[index].outcome == "pending":
+            self.finish(index, "interrupted")
+
+    def add_tool_calls(self, calls: tuple[ToolCall, ...]) -> None:
+        if len(self._call_ids) + len(calls) > self.limits.max_tool_calls:
+            raise LimitReached(Limit.TOOL_CALLS)
+        self._call_ids |= {call.id for call in calls}
+
+    def record(self) -> dict[str, object]:
+        return {
+            "requests": self.requests,
+            "tokens": self.tokens,
+            "tokens_estimated": any(record.estimated for record in self._records),
+            "tool_calls": self.tool_calls,
+            "limits": {
+                "max_requests": self.limits.max_requests,
+                "max_tokens": self.limits.max_tokens,
+                "max_tool_calls": self.limits.max_tool_calls,
+            },
+            "calls": [record.record() for record in self._records],
+        }
+
+
+def _model_label(name: object) -> str | None:
+    if name is None:
+        return None
+    if type(name) is str and MODEL_NAME.fullmatch(name) and not _secret(name):
+        return name
+    return "[unreadable]"
+
+
+def _reported(usage: Usage | None) -> tuple[int, int, int | None, int | None] | None:
+    if type(usage) is not Usage:
+        return None
+    sent, output = _count(usage.read("input")), _count(usage.read("output"))
+    reasoning, total = _count(usage.read("reasoning")), _count(usage.read("total"))
+    if (usage.read("reasoning") is not None and reasoning is None) or (
+        usage.read("total") is not None and total is None
+    ):
+        return None
+    # No request has an empty input, so zero means that nothing was measured.
+    return None if not sent or output is None else (sent, output, reasoning, total)
+
+
+def _count(value: object) -> int | None:
+    if type(value) is int and 0 <= value <= MAX_REPORTED_TOKENS:
+        return value
+    return None
+
+
+def estimate_input_tokens(request: Request) -> int:
+    """Guess high: one token for two letters or spaces, and one for any other byte.
+
+    Providers count about one token for three or four letters of English, but can split
+    a list of version numbers at every digit and dot.
+    """
+    tokens = 0
+
+    def add(*texts: str | bytes) -> None:
+        nonlocal tokens
+        # A few tokens for the marks around each item.
+        tokens += 16
+        for text in texts:
+            # Bytes travel as base64.
+            data = text.encode() if isinstance(text, str) else b64encode(text)
+            light = len(LIGHT.findall(data))
+            tokens += (light + 1) // 2 + len(data) - light
+
+    tokens += 16
+    add(request.system)
+    for tool in request.tools:
+        add(tool.name, tool.description, json.dumps(tool.schema()))
+    for message in request.messages:
+        if isinstance(message, UserMessage):
+            add(message.text)
+        elif isinstance(message, ToolResults):
+            for result in message.results:
+                add(result.call_id, result.name, result.content)
+        else:
+            if message.opaque is not None:
+                add(message.opaque.data)
+            for part in message.parts:
+                if isinstance(part, TextPart):
+                    add(part.text)
+                else:
+                    add(part.id, part.name, part.arguments_json)
+                if part.opaque is not None:
+                    add(part.opaque.data)
+    return tokens
+
+
+# Requests
+
+
+def prepare(request: Request) -> Request:
+    """Hide credentials, and drop data that belongs to another provider."""
+    return _prepare(request)[0]
+
+
+def _changed(place: str, before: list[str], after: list[str]) -> list[str]:
+    pairs = zip(before, after, strict=True)
+    return [f"{place} {i}" for i, (old, new) in enumerate(pairs, 1) if old != new]
+
+
+def _prepare(request: Request) -> tuple[Request, list[str]]:
+    """Return the request to send, and the places where something was hidden."""
+    provider = request.model.provider
+    system = _clean(request.system)
+    places = ["system"] if system != request.system else []
+
+    def own(opaque: Opaque | None) -> Opaque | None:
+        return opaque if opaque is not None and opaque.provider == provider else None
+
+    messages: list[Message] = []
+    for number, message in enumerate(request.messages, 1):
+        if isinstance(message, UserMessage):
+            text = _clean(message.text)
+            places += [f"message {number}"] if text != message.text else []
+            messages.append(UserMessage(text))
+        elif isinstance(message, ToolResults):
+            given = [result.content for result in message.results]
+            contents = _clean_parts(given)
+            places += _changed(f"message {number} result", given, contents)
+            messages.append(
+                ToolResults(
+                    tuple(
+                        replace(result, content=content)
+                        for result, content in zip(
+                            message.results, contents, strict=True
+                        )
+                    )
+                )
+            )
+        else:
+            parts: list[TextPart | ToolCall] = []
+            given = [part.text for part in message.parts if isinstance(part, TextPart)]
+            cleaned = _clean_parts(given)
+            places += _changed(f"message {number} text", given, cleaned)
+            texts = iter(cleaned)
+            for part in message.parts:
+                if isinstance(part, ToolCall):
+                    parts.append(replace(part, opaque=own(part.opaque)))
+                    continue
+                kept = TextPart(next(texts), own(part.opaque))
+                # Without its data, an empty part means nothing to a new provider.
+                if kept.text or kept.opaque is not None:
+                    parts.append(kept)
+            messages.append(AssistantMessage(tuple(parts), own(message.opaque)))
+    return replace(request, system=system, messages=tuple(messages)), places
+
+
+def _strings(value: object) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for key, item in value.items():
+            yield from _strings(key)
+            yield from _strings(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _strings(item)
+
+
+def _names(value: object) -> Iterator[str]:
+    if isinstance(value, Mapping):
+        for key, item in value.items():
+            yield key
+            yield from _names(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _names(item)
+
+
+def _values(value: object) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (Mapping, list)):
+        for item in value.values() if isinstance(value, Mapping) else value:
+            yield from _values(item)
+
+
+def _split_arguments(calls: list[dict[str, object]]) -> bool:
+    """Look for a key split over the arguments of all the calls of one message.
+
+    Only key shapes: the other patterns would match harmless neighbours here.
+    """
+    for pieces in (list(_values(calls)), list(_names(calls)), list(_strings(calls))):
+        if any(map(contains_credentials, _forms("".join(pieces)))):
+            return True
+        if _starts_split(pieces, SIGNATURES):
+            return True
+    return False
+
+
+def _check_arguments(arguments: Mapping[str, object]) -> None:
+    if not all(_encodable(text) for text in _strings(arguments)):
+        raise ValueError("Expected valid text")
+    if any(_secret(text) for text in _strings(arguments)) or _secret(
+        json.dumps(arguments, ensure_ascii=False)
+    ):
+        raise PossibleKey("An argument contains a credential", "arguments")
+
+
+# Replies
+
+
+class InvalidJson(ValueError):
+    """The text is not strict JSON. The message never repeats it."""
+
+
+def _no_constant(name: str) -> Never:
+    raise ValueError("Expected standard JSON")
+
+
+def _finite(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("Expected a finite number")
+    return value
+
+
+def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("Duplicate name")
+    return found
+
+
+def read_json(text: str | bytes) -> object:
+    """Decode strict JSON. An adapter must read the body of a reply with this.
+
+    Ordinary decoders keep the last of two equal names, so that a repeated argument
+    could not be refused any more. Provider libraries decode in that way too.
+    """
+    value: object = None
+    try:
+        value = json.loads(
+            text,
+            object_pairs_hook=_unique,
+            parse_constant=_no_constant,
+            parse_float=_finite,
+        )
+        valid = True
+    except (ValueError, TypeError, RecursionError):
+        valid = False
+    # Raised here, because the first error holds the whole text.
+    if not valid:
+        raise InvalidJson("Expected strict JSON")
+    return value
+
+
+def _parse_arguments(text: object) -> dict[str, object]:
+    if type(text) is not str or len(text) > MAX_ARGUMENTS_TEXT:
+        raise ValueError("Expected bounded JSON arguments")
+    value = read_json(text)
+    if not isinstance(value, dict):
+        raise ValueError("Expected an object of arguments")  # noqa: TRY004
+    if len(_compact(value)) > MAX_ARGUMENTS:
+        raise ValueError("Expected bounded JSON arguments")
+    return value
+
+
+def _compact(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _plain(value: object) -> bool:
+    """Accept only what JSON itself can hold. Subclasses could lie about their value."""
+    if type(value) is dict:
+        return all(type(key) is str and _plain(item) for key, item in value.items())
+    if type(value) is list:
+        return all(_plain(item) for item in value)
+    if type(value) is float:
+        return math.isfinite(value)
+    return value is None or type(value) in (str, int, bool)
+
+
+def _read_call(raw: RawCall, tools: Mapping[str, Tool]) -> tuple[str, str]:
+    """Return the tool name and the checked arguments, or raise ValueError."""
+    name, given = raw.read("name"), raw.read("arguments")
+    tool = tools.get(name) if type(name) is str else None
+    if tool is None:
+        raise ValueError("Unknown tool")
+    if type(given) is not str:
+        if not _plain(given):
+            raise ValueError("Expected JSON arguments")
+        given = _compact(given)
+    arguments = _parse_arguments(given)
+    tool.check(arguments)
+    return tool.name, _compact(arguments)
+
+
+def _read_message(
+    raw: RawReply, request: Request, used: frozenset[str]
+) -> AssistantMessage:
+    """Check an untrusted reply. Anything unclear raises ValueError."""
+    if type(raw.parts) is not tuple or len(raw.parts) > MAX_REPLY_PARTS:
+        raise ValueError("Expected a bounded reply")
+    provider = request.model.provider
+
+    def keep(data: object) -> Opaque | None:
+        if data is None:
+            return None
+        if not isinstance(data, (bytes, str)):
+            raise ValueError("Expected provider data as bytes or text")  # noqa: TRY004
+        return Opaque(provider, data)
+
+    tools = {tool.name: tool for tool in request.tools}
+    if request.tool_choice == "none":
+        tools = {}
+    # An ID may not repeat one from this reply, from the history or from this job.
+    taken = used | {call.id for call in _calls(request.messages)}
+    given = [part.read("id") for part in raw.parts if type(part) is RawCall]
+    if any(type(call_id) is str and call_id in taken for call_id in given):
+        raise ValueError("A tool call ID came back for another call")
+    texts = [part.read("text") for part in raw.parts if type(part) is RawText]
+    for text in texts:
+        _require_text(text, MAX_REPLY_TEXT)
+    known = [text for text in texts if isinstance(text, str)]
+    if sum(len(text) for text in known) > MAX_REPLY_TEXT:
+        raise ValueError("Too much text")
+    cleaned = iter(_clean_parts(known))
+    parts: list[TextPart | ToolCall] = []
+    for part in raw.parts:
+        if type(part) is RawCall:
+            name, arguments = _read_call(part, tools)
+            call_id = part.read("id")
+            created = call_id is None or (type(call_id) is str and not call_id)
+            if created:
+                number = len(parts)
+                while (call_id := f"call_{len(request.messages)}_{number}") in (
+                    taken | {item for item in given if type(item) is str}
+                ):
+                    number += MAX_REPLY_PARTS
+            if type(call_id) is not str:
+                raise ValueError("Expected a text ID")
+            parts.append(
+                ToolCall(call_id, name, arguments, created, keep(part.read("opaque")))
+            )
+        elif type(part) is RawText:
+            parts.append(TextPart(next(cleaned), keep(part.read("opaque"))))
+        else:
+            raise ValueError("Unknown reply part")
+    message = AssistantMessage(tuple(parts), keep(raw.read("opaque")))
+    if request.tool_choice == "required" and not message.calls:
+        raise ValueError("Expected a tool call")
+    return message
+
+
+@dataclass(frozen=True)
+class Reply:
+    message: AssistantMessage
+    requested: ModelId
+    answered: str
+    # Position of this request in AiUsage.records.
+    index: int
+
+
+def complete(
+    provider: Provider,
+    request: Request,
+    usage: AiUsage,
+    *,
+    allowed: frozenset[ModelId] = FREE_MODELS,
+) -> Reply:
+    """Send one request under all the rules, and return a checked reply.
+
+    ValueError means that nothing was sent. So does LimitReached for requests or tokens.
+    LimitReached for tool calls comes after a counted request whose reply is not used.
+    ProviderError also means that a request was sent and counted.
+    """
+    # First, so that no error below can show a credential from the request.
+    request, places = _prepare(request)
+    if request.model not in allowed:
+        raise ValueError("This model is not on the list of free models")
+    if provider.name != request.model.provider:
+        raise ValueError("This model belongs to another provider")
+    index = usage.reserve(
+        request.model, estimate_input_tokens(request) + request.max_output_tokens
+    )
+    usage.note_possible_keys(index, places)
+    try:
+        return _exchange(provider, request, usage, index)
+    finally:
+        usage.close(index)
+
+
+def _exchange(
+    provider: Provider, request: Request, usage: AiUsage, index: int
+) -> Reply:
+    raw, error = _send(provider.send, request)
+    if raw is not None:
+        # Usage counts even when the reply is refused below.
+        usage.report(index, raw.read("model"), raw.usage)
+        usage.note_possible_keys(index, _reply_places(raw))
+        message, error = _judge(raw, request, usage.call_ids)
+        if message is not None:
+            try:
+                usage.add_tool_calls(message.calls)
+            except LimitReached as reached:
+                usage.finish(index, reached.limit.value)
+                raise
+            usage.finish(index, "accepted")
+            return Reply(message, request.model, request.model.name, index)
+    assert error is not None
+    if isinstance(error, ProviderError):
+        usage.finish(index, error.kind.value, error.retry_after)
+    raise error
+
+
+def _send(
+    send: Callable[[Request], RawReply], request: Request
+) -> tuple[RawReply | None, BaseException | None]:
+    """Return errors instead of raising them.
+
+    An error raised here would keep the original one, whose text can hold a key.
+    """
+    try:
+        raw = send(request)
+    except ProviderError as error:
+        return None, ProviderError(
+            error.kind, status=error.status, retry_after=error.retry_after
+        )
+    except TimeoutError:
+        return None, ProviderError(ErrorKind.TIMEOUT)
+    except InvalidJson:
+        return None, ProviderError(ErrorKind.INVALID_REPLY)
+    except Exception:  # noqa: BLE001 - its text can hold a key
+        return None, ProviderError(ErrorKind.UNKNOWN)
+    except BaseException as error:  # noqa: BLE001 - raised again by the caller
+        return None, _bare(error)
+    if type(raw) is not RawReply:
+        return None, ProviderError(ErrorKind.INVALID_REPLY)
+    return raw, None
+
+
+class Interrupted(BaseException):
+    """An adapter was stopped by something other than an ordinary error."""
+
+
+def _bare(error: BaseException) -> BaseException:
+    """Return the same kind of interruption without its text."""
+    if isinstance(error, KeyboardInterrupt):
+        return KeyboardInterrupt()
+    if isinstance(error, SystemExit):
+        return SystemExit(error.code if type(error.code) is int else 1)
+    return GeneratorExit() if isinstance(error, GeneratorExit) else Interrupted()
+
+
+def _judge(
+    raw: RawReply, request: Request, used: frozenset[str]
+) -> tuple[AssistantMessage | None, ProviderError | None]:
+    model = raw.read("model")
+    if type(model) is not str or model != request.model.name:
+        return None, ProviderError(ErrorKind.MODEL_MISMATCH)
+    if type(raw.finish) is not Finish or raw.finish is Finish.MALFORMED:
+        return None, ProviderError(ErrorKind.INVALID_REPLY)
+    if raw.finish is not Finish.COMPLETE:
+        truncated = raw.finish is Finish.TRUNCATED
+        return None, ProviderError(
+            ErrorKind.TRUNCATED if truncated else ErrorKind.REFUSED
+        )
+    try:
+        return _read_message(raw, request, used), None
+    except (ValueError, RecursionError):
+        return None, ProviderError(ErrorKind.INVALID_REPLY)
+
+
+def _reply_places(raw: RawReply) -> list[str]:
+    """List every place in a reply that looks like it holds a credential.
+
+    This decides nothing, so it also covers a reply that is refused for another reason.
+    The order is fixed: the model name, the texts, then each call.
+    """
+
+    def looks_bad(value: object, limit: int) -> bool:
+        return type(value) is str and _secret(value[:limit])
+
+    places = ["reply model name"] if looks_bad(raw.read("model"), MAX_TEXT) else []
+    parts = raw.parts if type(raw.parts) is tuple else ()
+    parts = parts[:MAX_REPLY_PARTS]
+    texts = [part.read("text") for part in parts if type(part) is RawText]
+    known = [t[:MAX_REPLY_TEXT] if type(t) is str else "" for t in texts]
+    places += _changed("reply text", known, _clean_parts(known))
+    arguments: list[dict[str, object]] = []
+    together = True
+    calls = [part for part in parts if type(part) is RawCall]
+    for number, call in enumerate(calls, 1):
+        if looks_bad(call.read("name"), MAX_ARGUMENTS):
+            places.append(f"reply call {number} name")
+        if looks_bad(call.read("id"), MAX_ARGUMENTS):
+            places.append(f"reply call {number} ID")
+        found, values = _look_at_arguments(call.read("arguments"))
+        if found:
+            places.append(f"reply call {number} arguments")
+            together = False
+        arguments.append(values)
+    if together and _split_arguments(arguments):
+        places.append("reply arguments of all calls together")
+    return places
+
+
+def _look_at_arguments(given: object) -> tuple[bool, dict[str, object]]:
+    """Say if there is a possible credential, and return the arguments if readable."""
+    text = given
+    try:
+        if type(given) is not str:
+            if not _plain(given):
+                return False, {}
+            text = _compact(given)
+        values = _parse_arguments(text)
+        _check_arguments(values)
+    except PossibleKey:
+        return True, {}
+    except (ValueError, RecursionError):
+        return type(text) is str and _secret(text[:MAX_ARGUMENTS_TEXT]), {}
+    return False, values
