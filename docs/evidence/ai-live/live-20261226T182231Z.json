@@ -1,0 +1,226 @@
+{
+  "date": "2026-12-26T18:22:31+00:00",
+  "code_sha256": {
+    "ai_provider.py": "09ada60b82d4a759e8e8f2da49ba0b385fe664d2c22abd5b6c6bf01f513d076f",
+    "ai_settings.py": "ce15d77e89d3814327076821ac130f2947ecf2a8f95c98ddb20a3983f29cdd27",
+    "ai_http.py": "28fcbc7b985e47cf4a22221ba19b825c3961616332aeb104b199d8796fba16c0",
+    "ai_gemini.py": "9db8806afdc59729419acac2347e125afd23558f9efa9a1080f6d8abd2c53f1a",
+    "ai_groq.py": "a417033c44b8974eabb17e31eb5196d5b84ac3bd57b88e54f615612bd56a3cf3",
+    "ai_openrouter.py": "0e56aa9ef9b4db0c48a6c104fa5b3fde0b13d8ed3e68e1e720a838c8139492dd",
+    "ai_keys.py": "4703b1e6c7c24b330a263ad2ee016ae6acc436096a08843261410dc920527101",
+    "run_ai_live.py": "e60314a2505e2bcb959a703e52e4491c7e2f2f12a2be6a42c9c2221d5687e3b3"
+  },
+  "providers": [
+    {
+      "provider": "gemini",
+      "success": true,
+      "turns": [
+        {
+          "turn": 1,
+          "problem": null,
+          "seconds": 1.33,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 238,
+          "reply": {
+            "end": "complete",
+            "texts": 0,
+            "calls": 1,
+            "calls_with_an_id": 1,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "gemini",
+            "requested_model": "gemini-3.5-flash-lite",
+            "answered_model": "gemini-3.5-flash-lite",
+            "outcome": "accepted",
+            "reserved_tokens": 1262,
+            "counted_tokens": 107,
+            "estimated": false,
+            "input_tokens": 87,
+            "output_tokens": 20,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        },
+        {
+          "turn": 2,
+          "problem": null,
+          "seconds": 2.83,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 518,
+          "reply": {
+            "end": "complete",
+            "texts": 1,
+            "calls": 0,
+            "calls_with_an_id": 0,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "gemini",
+            "requested_model": "gemini-3.5-flash-lite",
+            "answered_model": "gemini-3.5-flash-lite",
+            "outcome": "accepted",
+            "reserved_tokens": 1542,
+            "counted_tokens": 158,
+            "estimated": false,
+            "input_tokens": 138,
+            "output_tokens": 20,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        }
+      ],
+      "requests_sent": 2
+    },
+    {
+      "provider": "groq",
+      "success": true,
+      "turns": [
+        {
+          "turn": 1,
+          "problem": null,
+          "seconds": 0.73,
+          "http_status": 200,
+          "limits": {
+            "x-ratelimit-limit-requests": 100,
+            "x-ratelimit-limit-tokens": 8000,
+            "x-ratelimit-remaining-requests": 99,
+            "x-ratelimit-remaining-tokens": 7370
+          },
+          "estimated_input_tokens": 238,
+          "reply": {
+            "end": "complete",
+            "texts": 0,
+            "calls": 1,
+            "calls_with_an_id": 1,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "groq",
+            "requested_model": "openai/gpt-oss-120b",
+            "answered_model": "openai/gpt-oss-120b",
+            "outcome": "accepted",
+            "reserved_tokens": 1262,
+            "counted_tokens": 201,
+            "estimated": false,
+            "input_tokens": 158,
+            "output_tokens": 43,
+            "reasoning_tokens": 14,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        },
+        {
+          "turn": 2,
+          "problem": null,
+          "seconds": 0.64,
+          "http_status": 200,
+          "limits": {
+            "x-ratelimit-limit-requests": 100,
+            "x-ratelimit-limit-tokens": 8000,
+            "x-ratelimit-remaining-requests": 98,
+            "x-ratelimit-remaining-tokens": 7156
+          },
+          "estimated_input_tokens": 437,
+          "reply": {
+            "end": "complete",
+            "texts": 1,
+            "calls": 0,
+            "calls_with_an_id": 0,
+            "id_repeated": false,
+            "provider_data": 0
+          },
+          "record": {
+            "provider": "groq",
+            "requested_model": "openai/gpt-oss-120b",
+            "answered_model": "openai/gpt-oss-120b",
+            "outcome": "accepted",
+            "reserved_tokens": 1461,
+            "counted_tokens": 238,
+            "estimated": false,
+            "input_tokens": 220,
+            "output_tokens": 18,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        }
+      ],
+      "requests_sent": 2
+    },
+    {
+      "provider": "openrouter",
+      "success": true,
+      "turns": [
+        {
+          "turn": 1,
+          "problem": null,
+          "seconds": 1.53,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 238,
+          "reply": {
+            "end": "complete",
+            "texts": 0,
+            "calls": 1,
+            "calls_with_an_id": 1,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "openrouter",
+            "requested_model": "nvidia/nemotron-3.5-super-vl:free",
+            "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+            "outcome": "accepted",
+            "reserved_tokens": 1262,
+            "counted_tokens": 364,
+            "estimated": false,
+            "input_tokens": 306,
+            "output_tokens": 58,
+            "reasoning_tokens": 31,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        },
+        {
+          "turn": 2,
+          "problem": null,
+          "seconds": 1.92,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 637,
+          "reply": {
+            "end": "complete",
+            "texts": 1,
+            "calls": 0,
+            "calls_with_an_id": 0,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "openrouter",
+            "requested_model": "nvidia/nemotron-3.5-super-vl:free",
+            "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+            "outcome": "accepted",
+            "reserved_tokens": 1661,
+            "counted_tokens": 440,
+            "estimated": false,
+            "input_tokens": 396,
+            "output_tokens": 44,
+            "reasoning_tokens": 28,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        }
+      ],
+      "requests_sent": 2
+    }
+  ]
+}

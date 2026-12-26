@@ -25,6 +25,8 @@ Limits are per project and per model. Daily quotas reset at midnight Pacific tim
 
 Gemini Decision 1 (Decisions API) 200 RPM, 50K TPM, 10K RPD. Embedding 1 and 2: 100 RPM, 30K TPM, 1K RPD. Antigravity (listed under Agents): 60 RPM, 100K TPM, 100 RPD; this appears to relate to IDE agent use, not product inference, and its exact meaning is unverified. TTS, Live API, image, music, Robotics, Deep Research, Gemini 4 Neon/Carbon/Argon, Genie 4, Omni, Gemini 2 Flash and Flash Lite, and Computer Use rows show 0 or are not text-generation models.
 
+Update, 26 December 2026: the project owner's rate-limit page shows the same limits for Gemini 3.5 Flash Lite (15 RPM, 250K TPM, 500 RPD) on the free tier. `src/reproproof/ai_settings.py` has the new date.
+
 ## 2. Groq (free plan)
 
 Limits apply per organization. Cached tokens do not count. Response headers: `x-ratelimit-limit-requests` (per day), `x-ratelimit-limit-tokens` (per minute), `x-ratelimit-remaining-requests`, `x-ratelimit-remaining-tokens`, `x-ratelimit-reset-requests`, `x-ratelimit-reset-tokens`, and `retry-after` on 429.
@@ -57,8 +59,11 @@ Notes:
 - `GET /api/v1/key` returns `free_model_daily_requests` with used, limit and remaining. Platform 429 responses include `X-RateLimit-*` headers; successful responses do not.
 - `openrouter/free` picks a random free model that supports the features requested (tool calling, structured output and so on). You cannot choose the model, availability changes often, and latency can be higher at peak times.
 - A negative account balance can cause errors even for free models.
+- Checked again on 26 December 2026: 20 requests a minute, and 50 a day without bought credits. No token limit is documented. The code uses one fixed model, `nvidia/nemotron-3.5-super-vl:free`, not `openrouter/free`.
 
 ## 4. Local model (Ollama or llama.cpp)
+
+Dropped on 26 December 2026 at the project owner's request: only free online models are used. The text below is the plan of 11 December.
 
 No quota. Speed and memory on the 16 GB laptop are unmeasured; record tokens per second and RAM use for qwen3.5:4b in S7.
 
@@ -71,7 +76,7 @@ Plan ceilings (Revision 4, Section 15E): 144 AI-capable jobs, 720 provider calls
 | Gemini 3.5 Flash Lite | Yes (500 RPD, 72% used) | No daily token cap listed; 250K TPM is ample | Fixed A/H evaluation model |
 | Groq gpt-oss-120b | Yes (1,000 RPD) | **No**: 200K TPD would need about 9 days (1,728,000 / 200,000 = 8.64) | Independent failover and failover tests only |
 | OpenRouter free | **No** (50 RPD) | Not documented | Smoke test or last-resort option only |
-| Local qwen3.5:4b | No quota | No quota | Offline fallback; speed unknown |
+| Local qwen3.5:4b | No quota | No quota | Dropped on 26 December 2026 |
 
 Decisions:
 1. Fixed A/H evaluation model: Gemini 3.5 Flash Lite, provided the S1 probe confirms tool calling works on it. Keep a second Google model (3.1 Flash Lite) only as an emergency substitute and log it as a protocol change.

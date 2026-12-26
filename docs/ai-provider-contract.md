@@ -1,10 +1,10 @@
-# AI provider contract (Days 19 and 20)
+# AI provider contract (Days 19 to 21)
 
 `src/reproproof/ai_provider.py` is the one format for every AI provider. An adapter only
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
 must pass `check_provider` in `tests/provider_kit.py`, which also compares the whole HTTP
-request with what was asked. The Gemini and Groq adapters exist since Day 20. They are not
-connected to the CLI.
+request with what was asked. The Gemini and Groq adapters exist since Day 20, the
+OpenRouter adapter since Day 21. They are not connected to the CLI.
 
 ## What `complete()` does, in order
 
@@ -18,7 +18,7 @@ connected to the CLI.
 5. Counts the usage that was reported, even if the reply is refused afterwards. Without
    usable numbers, the full reservation stays counted and is marked as an estimate. This
    includes failed, timed-out and interrupted requests.
-6. Refuses a reply from any model other than the one requested.
+6. Refuses a reply that reports a cost, and a reply from any model other than the one requested.
 7. Refuses unfinished replies, unknown tools, and wrong or missing arguments. One wrong
    call refuses the whole reply. Nothing is guessed or corrected.
 
@@ -118,18 +118,29 @@ real counts.
 The only place for a key is the header of its own provider's request.
 
 - **Key file.** The user names the file with a command. The place is never stored, and a file
-  inside a repository is refused. Only `GOOGLE_API_KEY` and `GROQ_API_KEY` are read. Spaces,
+  inside a repository is refused. Only `GOOGLE_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY` are
+  read. The first two are always needed, the third only when OpenRouter is used. Every one that
+  is in the file is loaded and searched for, whichever provider is used. A line that looks like a
+  misspelled name, or that holds a recognisable key under another name or in a comment, is refused, and so are two keys on one line. The live script shows
+  the names of the loaded and missing keys, and the numbers of other lines that were not read. Spaces,
   quotes, Windows line endings and a byte order mark are handled. An empty, short or very
-  simple key is refused. The Groq line accepts only a key that starts with `gsk_`, and the Google
+  simple key is refused. The Groq line accepts only a key that starts with `gsk_`, the OpenRouter line
+  only `sk-or-v1-`, and the Google
   line refuses the starts of other providers' keys. Messages name the setting, never a value or the path.
 - **Search before sending.** `complete()` searches every text of the request, also
   provider-only data (which is never altered), and all texts together. The adapter searches
   the finished body again. A match refuses the whole request (`OwnKeyFound`, or `own_key`).
 - **Search of replies.** The body and the kept headers are searched before anything is read
   from them, also for errors. A match gives `own_key` and nothing of the reply is kept.
-- **What is found.** Both keys, also inside words, with other signs or line breaks between the
+- **After a refusal.** The error that `complete()` raises holds no part of the reply, also not through its
+  traceback. The token numbers of a reply are searched for keys too, for all providers.
+- **What is found.** All loaded keys, also inside words, with other signs or line breaks between the
   letters, behind three rounds of JSON escapes, percent-encoded or in base64. Any piece with 16
   letters and digits of a key is enough.
+- **Known limit of the key file:** a Google key that starts with `AQ.` in a comment is not noticed. It
+  is never sent as a key, but it is not searched for.
+- **Two Google keys on one line** are refused, because a second `AIza` or `AQ.` cannot be part of the
+  first key, except by a very unlikely chance.
 - **Known limits of this search:** pieces shorter than 16 letters and digits with other text
   between them; a key written in another way, such as hexadecimal, reversed or in other
   letter case. Our tools never handle keys, so none of these can arise by themselves.
@@ -150,23 +161,28 @@ is never replaced.
 
 ## Live results of 26 December 2026
 
-The user ran the live test twice, each time with two made-up requests to each provider. All eight
-succeeded. The records are in `docs/evidence/ai-live`, and their hashes name the code that was used:
+The user ran the live test three times, each time with two made-up requests to each provider that
+was built then. All 14 succeeded. The records are in `docs/evidence/ai-live`, and their hashes name the code that was used:
 
 - `live-20261226T121111Z.json` used older code, from before the fixes of the Codex checks of Day 20.
 - `live-20261226T141325Z.json` used the final product code of Day 20.
+- `live-20261226T182231Z.json` used the final product code of Day 21, with all three providers.
 
-| Point | Gemini | Groq |
-| --- | --- | --- |
-| Answering model | same name as requested | same name as requested |
-| Call ID | given | given |
-| Provider-only data | on the call, and on the final text | reasoning with the call, none with the final text |
-| Estimated and real input tokens, request 1, both runs | 238 and 87 | 238 and 158 |
-| Estimated and real input tokens, request 2, first run | 521 and 138 | 527 and 254 |
-| Estimated and real input tokens, request 2, second run | 516 and 138 | 446 and 223 |
-| Limits in the headers | none | 100 requests a day, 8,000 tokens a minute |
+| Point | Gemini | Groq | OpenRouter |
+| --- | --- | --- | --- |
+| Answering model | same name as requested | same name as requested | same name as requested, without a date |
+| Call ID | given | given | given |
+| Provider-only data | on the call, and on the final text | reasoning with the call, none with the final text | reasoning with the call and with the final text |
+| Estimated and real input tokens, request 1, every run | 238 and 87 | 238 and 158 | 238 and **306** |
+| Estimated and real input tokens, request 2, first run | 521 and 138 | 527 and 254 | not built |
+| Estimated and real input tokens, request 2, second run | 516 and 138 | 446 and 223 | not built |
+| Estimated and real input tokens, request 2, third run | 518 and 138 | 437 and 220 | 637 and 396 |
+| Limits in the headers | none | 100 requests a day, 8,000 tokens a minute | none |
 
-The estimate was 1.5 to 3.8 times the real count, so it was on the safe side in all eight. Each run
+For Gemini and Groq the estimate was 1.5 to 3.8 times the real count. **For OpenRouter it was too low in
+request 1** (238 for 306 real tokens). The reason is not known. The reservation also holds the
+largest possible output, and the real count is recorded after the reply. So a job can pass its token
+limit only a little. Look at this again on Day 22. OpenRouter reported no cost. Each run
 made only one call for each provider, so this does not prove that call IDs never repeat. Two hours
 after the first run, Groq again showed 99 requests left after one request.
 
@@ -225,12 +241,60 @@ These come from the reply itself, not from a status: refused, truncated, invalid
 10. **Credential patterns** are frozen and know only some key shapes. Adapters must therefore
    keep keys in `ApiKey` and never put them in a message.
 
+## OpenRouter (Day 21)
+
+`ai_openrouter.py` sends to one free model, `nvidia/nemotron-3.5-super-vl:free`, through one
+company, NVIDIA. Checked against the docs and the public model list on 26 December 2026.
+
+- **No cost.** Each request sets a highest price of zero, forbids other companies, names no
+  second model, and switches off the plugins that an account can switch on for all requests
+  (web search, shortening of the text, repair of the reply). A reply that reports any cost, or a
+  cost that cannot be read as zero, also in any field of an error, gives
+  `payment_required` and is not used. So does a 402 anywhere in an error. Only one of the
+  user's own keys in the reply comes first (`own_key`), also without a retry. A reply without
+  a cost field is accepted, because the first two rules already prevent a cost.
+- **Exact name.** The public list also has the dated name `nvidia/nemotron-3.5-super-vl-20261015`.
+  A reply with that name is refused. The live script then shows both names.
+- **Only NVIDIA.** A reply or an error that names another company gives `model_mismatch`, without a
+  retry. A reply without a company name is accepted, because the docs do not promise one.
+- **Withdrawn model.** A free model can disappear at any time. The result is
+  `model_unavailable`, never another model. This includes a 400 with the text "not a valid
+  model", which is not in the docs. A 503 can mean that no company may answer, but also a short
+  failure, so it stays `unavailable`.
+- **Errors with HTTP 200** are treated like a reply with that status. An error without a readable
+  status gives `invalid_reply`.
+- **Several errors in one reply.** The statuses in all errors are read, also inside each other and in a
+  text that is JSON as a whole, up to five rounds deep. A reply with more rounds, more than 1,000
+  such texts or more than 262,144 letters in them is refused without a retry (`unknown`, if nothing
+  more serious was found). A text that our strict reader refuses, such as one with a repeated name, stays
+  unread. Fields such as `code`, `status`, `status_code`, `provider`,
+  `provider_name` and any name with `cost` are known. A fact that is only written in a sentence, or
+  under another name, is not found. The words of the model are never read as an error. The most
+  serious one is reported: `payment_required`, `model_mismatch`, `model_unavailable`,
+  `authentication`, `quota_exhausted`, `invalid_request`, `unknown`, and then those that can be tried again.
+- **Tokens of a failed request** are counted if the reply reports them, also inside the error. Without
+  usable numbers, the full reservation stays counted.
+- **Known limit of these token numbers.** Reports at several places of one failed reply are not compared
+  well. A top-level report is recorded as exact, although a nested one says more. Nested reports with
+  equal numbers count as different if another field differs, such as `cost`, and then the
+  reservation stays counted. We know of no documented reply with several reports.
+- **Waiting.** A 429 has `X-RateLimit-Reset`, a moment in milliseconds. More than two minutes
+  away means the daily quota.
+- **Provider-only data** is both reasoning fields of the message, kept as JSON text and sent
+  back unchanged.
+- **What happens to the text.** The model's page says that NVIDIA logs the use for security and
+  to improve its products and services, and asks for no confidential information or personal data.
+  Use also means accepting NVIDIA's API trial terms. (Read on 26 December 2026.)
+- **Privacy setting.** At openrouter.ai/settings/privacy, an account can forbid free models
+  from companies that may train on the text. With that choice this model can be reported as
+  missing. The user decides about this setting; the code never works around it.
+
 ## Limits for one job
 
 The same limits apply to AI search and hybrid search: at most 8 requests, 30,000 tokens and
 10 tool calls. A caller can set lower limits, but not higher ones. For 144 AI jobs that is at most **1,152 requests and 4.32 million tokens**.
 
-- Gemini at 500 requests a day (recorded on 11 December) needs at least 3 days for that.
+- Gemini at 500 requests a day (checked again on 26 December) needs at least 3 days for that.
 - Groq at 200,000 tokens a day covers 6 jobs a day at the limit, and at 100 requests a day 12
   jobs, so it is for failover only.
 - A failed request without reported usage keeps its full reservation, so a few failures can
@@ -258,6 +322,10 @@ Without this proof, no call is made.
   [rate limits](https://console.groq.com/docs/rate-limits),
   [reasoning](https://console.groq.com/docs/reasoning),
   [API reference](https://console.groq.com/docs/api-reference)
+- OpenRouter: [errors](https://openrouter.ai/docs/api/reference/errors-and-debugging),
+  [limits](https://openrouter.ai/docs/api/reference/limits),
+  [choice of company](https://openrouter.ai/docs/guides/routing/provider-selection),
+  [the model](https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free)
 - User reports, not official: [waiting time](https://github.com/googleapis/js-genai/issues/2291),
   [daily quota](https://discuss.ai.google.dev/t/429-errors-despite-waiting-after-retrydelay/96899)
 - Field names were also checked in the installed libraries: google-genai 3.9.0 and groq 1.7.0.

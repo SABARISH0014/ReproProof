@@ -48,7 +48,9 @@ from reproproof.ai_provider import (
     UserMessage,
     complete,
 )
-from reproproof.ai_settings import GEMINI, GROQ, PROVIDERS
+from reproproof.ai_settings import GEMINI, GROQ
+
+PROVIDERS = ("gemini", "groq")
 
 GROQ_LINE = f"GROQ_API_KEY={GROQ_KEY}"
 GOOD = f"GOOGLE_API_KEY={GEMINI_KEY}\nGROQ_API_KEY={GROQ_KEY}\n"

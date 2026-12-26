@@ -154,12 +154,13 @@ class ModelId:
     name: str
 
 
-# Both passed the live tool-call probe on 11 December 2026. Being on this list does
-# not prove that a key cannot be charged: see docs/ai-provider-contract.md.
+# Being on this list does not prove that a key cannot be charged: see
+# docs/ai-provider-contract.md.
 FREE_MODELS = frozenset(
     {
         ModelId("gemini", "gemini-3.5-flash-lite"),
         ModelId("groq", "openai/gpt-oss-120b"),
+        ModelId("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
     }
 )
 
@@ -201,8 +202,12 @@ class ProviderError(Exception):
         *,
         status: int | None = None,
         retry_after: float | None = None,
+        reply: "RawReply | None" = None,
     ) -> None:
         self.kind = ErrorKind(kind)
+        # What an adapter could still read, so that reported tokens are counted. `complete`
+        # raises its errors without it.
+        self.reply = reply
         self.status = status if type(status) is int and 100 <= status <= 599 else None
         self.retry_after = _seconds(retry_after)
         super().__init__(
@@ -379,6 +384,12 @@ class KeyRing(_Hidden):
         object.__setattr__(self, "_value", dict(keys))
         object.__setattr__(self, "_pieces", frozenset(pieces))
 
+    @property
+    def providers(self) -> tuple[str, ...]:
+        """The providers that have a key here."""
+        assert isinstance(self._value, dict)
+        return tuple(self._value)
+
     def key(self, provider: str) -> ApiKey:
         assert isinstance(self._value, dict)
         key = self._value.get(provider)
@@ -418,7 +429,8 @@ class LiveProvider:
 
     name: str
     own_keys: KeyRing
-    tokens_per_minute: int
+    # None if there is no such limit.
+    tokens_per_minute: int | None
 
 
 def _hide(text: str) -> str:
@@ -1191,6 +1203,10 @@ def _request_texts(request: Request) -> Iterator[tuple[str, str | bytes]]:
 
 def _reply_texts(raw: RawReply) -> Iterator[tuple[str, str | bytes]]:
     values = [raw.read("model"), raw.read("opaque")]
+    if type(raw.usage) is Usage:
+        values += [raw.usage.read(name) for name in Usage._values]
+    elif type(raw.usage) is Unchecked:
+        values.append(raw.usage.open())
     arguments: list[object] = []
     for part in raw.parts if type(raw.parts) is tuple else ():
         if type(part) is RawText:
@@ -1451,8 +1467,10 @@ def complete(
     if provider.name != request.model.provider:
         raise ValueError("This model belongs to another provider")
     tokens = estimate_input_tokens(request) + request.max_output_tokens
-    if isinstance(provider, LiveProvider) and tokens > provider.tokens_per_minute:
-        raise LimitReached(Limit.MINUTE_TOKENS)
+    if isinstance(provider, LiveProvider):
+        accepted = provider.tokens_per_minute
+        if accepted is not None and tokens > accepted:
+            raise LimitReached(Limit.MINUTE_TOKENS)
     index = usage.reserve(request.model, tokens)
     usage.note_possible_keys(index, places)
     try:
@@ -1465,6 +1483,7 @@ def _exchange(
     provider: Provider, request: Request, usage: AiUsage, index: int
 ) -> Reply:
     raw, error = _send(provider.send, request)
+    message = None
     if (
         raw is not None
         and isinstance(provider, LiveProvider)
@@ -1477,15 +1496,21 @@ def _exchange(
         # Usage counts even when the reply is refused below.
         usage.report(index, raw.read("model"), raw.usage)
         usage.note_possible_keys(index, _reply_places(raw))
-        message, error = _judge(raw, request, usage.call_ids)
-        if message is not None:
-            try:
-                usage.add_tool_calls(message.calls)
-            except LimitReached as reached:
-                usage.finish(index, reached.limit.value)
-                raise
+        if error is None:
+            message, error = _judge(raw, request, usage.call_ids)
+    # A traceback keeps local values, so the reply must go before anything is raised.
+    raw = None
+    if message is not None:
+        try:
+            usage.add_tool_calls(message.calls)
+        except LimitReached as reached:
+            # Not raised again, because its own traceback holds the calls.
+            usage.finish(index, reached.limit.value)
+            error = LimitReached(reached.limit)
+        else:
             usage.finish(index, "accepted")
             return Reply(message, request.model, request.model.name, index)
+    message = None
     assert error is not None
     if isinstance(error, ProviderError):
         usage.finish(index, error.kind.value, error.retry_after)
@@ -1495,14 +1520,15 @@ def _exchange(
 def _send(
     send: Callable[[Request], RawReply], request: Request
 ) -> tuple[RawReply | None, BaseException | None]:
-    """Return errors instead of raising them.
+    """Return errors instead of raising them. An error can come with a reply to count.
 
     An error raised here would keep the original one, whose text can hold a key.
     """
     try:
         raw = send(request)
     except ProviderError as error:
-        return None, ProviderError(
+        reply = error.reply if type(error.reply) is RawReply else None
+        return reply, ProviderError(
             error.kind, status=error.status, retry_after=error.retry_after
         )
     except TimeoutError:
