@@ -1,0 +1,158 @@
+{
+  "date": "2026-12-26T12:11:11+00:00",
+  "code_sha256": {
+    "ai_provider.py": "c7f04cb6839af9cc0c9f0e90683e3440d743b7fd5b10bbf9562f70366d92fb7c",
+    "ai_settings.py": "7d41d63c3c08b2203982dd4147f9b56660a4a8bc358c995e170dd9447a335052",
+    "ai_http.py": "e0c200f6758404f1f9f1b0788d9387af89db4dee5eea46cba8c78e43742d9416",
+    "ai_gemini.py": "728ba5fd929f4aaaa1b4b4590cf0839c9064466462e13a90927551bc1426d2db",
+    "ai_groq.py": "2e40ec64ce04c40ebe1e205bc2933fdef6cdd48df9f49907da48cc1012981228",
+    "ai_keys.py": "f7463015660c1f9ec7f7b6278f48ef09ee9dace49518123956e61992536d141f",
+    "run_ai_live.py": "3cca0650facfc5eadd17678be4cbca132749a2f875ca402a7ce11da0bd1300df"
+  },
+  "providers": [
+    {
+      "provider": "gemini",
+      "success": true,
+      "turns": [
+        {
+          "turn": 1,
+          "problem": null,
+          "seconds": 1.8,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 238,
+          "reply": {
+            "end": "complete",
+            "texts": 0,
+            "calls": 1,
+            "calls_with_an_id": 1,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "gemini",
+            "requested_model": "gemini-3.5-flash-lite",
+            "answered_model": "gemini-3.5-flash-lite",
+            "outcome": "accepted",
+            "reserved_tokens": 1262,
+            "counted_tokens": 107,
+            "estimated": false,
+            "input_tokens": 87,
+            "output_tokens": 20,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        },
+        {
+          "turn": 2,
+          "problem": null,
+          "seconds": 2.08,
+          "http_status": 200,
+          "limits": {},
+          "estimated_input_tokens": 521,
+          "reply": {
+            "end": "complete",
+            "texts": 1,
+            "calls": 0,
+            "calls_with_an_id": 0,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "gemini",
+            "requested_model": "gemini-3.5-flash-lite",
+            "answered_model": "gemini-3.5-flash-lite",
+            "outcome": "accepted",
+            "reserved_tokens": 1545,
+            "counted_tokens": 159,
+            "estimated": false,
+            "input_tokens": 138,
+            "output_tokens": 21,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        }
+      ],
+      "requests_sent": 2
+    },
+    {
+      "provider": "groq",
+      "success": true,
+      "turns": [
+        {
+          "turn": 1,
+          "problem": null,
+          "seconds": 0.69,
+          "http_status": 200,
+          "limits": {
+            "x-ratelimit-limit-requests": 100,
+            "x-ratelimit-limit-tokens": 8000,
+            "x-ratelimit-remaining-requests": 99,
+            "x-ratelimit-remaining-tokens": 7546
+          },
+          "estimated_input_tokens": 238,
+          "reply": {
+            "end": "complete",
+            "texts": 0,
+            "calls": 1,
+            "calls_with_an_id": 1,
+            "id_repeated": false,
+            "provider_data": 1
+          },
+          "record": {
+            "provider": "groq",
+            "requested_model": "openai/gpt-oss-120b",
+            "answered_model": "openai/gpt-oss-120b",
+            "outcome": "accepted",
+            "reserved_tokens": 1262,
+            "counted_tokens": 235,
+            "estimated": false,
+            "input_tokens": 158,
+            "output_tokens": 77,
+            "reasoning_tokens": 48,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        },
+        {
+          "turn": 2,
+          "problem": null,
+          "seconds": 0.73,
+          "http_status": 200,
+          "limits": {
+            "x-ratelimit-limit-requests": 100,
+            "x-ratelimit-limit-tokens": 8000,
+            "x-ratelimit-remaining-requests": 98,
+            "x-ratelimit-remaining-tokens": 7333
+          },
+          "estimated_input_tokens": 527,
+          "reply": {
+            "end": "complete",
+            "texts": 1,
+            "calls": 0,
+            "calls_with_an_id": 0,
+            "id_repeated": false,
+            "provider_data": 0
+          },
+          "record": {
+            "provider": "groq",
+            "requested_model": "openai/gpt-oss-120b",
+            "answered_model": "openai/gpt-oss-120b",
+            "outcome": "accepted",
+            "reserved_tokens": 1551,
+            "counted_tokens": 276,
+            "estimated": false,
+            "input_tokens": 254,
+            "output_tokens": 22,
+            "reasoning_tokens": null,
+            "retry_after_seconds": null,
+            "possible_keys": []
+          }
+        }
+      ],
+      "requests_sent": 2
+    }
+  ]
+}

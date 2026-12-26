@@ -1401,3 +1401,52 @@ run.
 - **Day 23:** remove color codes from logs before they become tool results. Not built yet.
 - **Day 20 gate:** prove that each key cannot be charged before its first real call. An
   approved model name alone is not proof.
+
+## Day 20: Gemini and Groq adapters (26 December 2026)
+
+- **The user's own keys are refused, not hidden.** A key in a request means that there is a bug,
+  so the whole request is refused. The same holds for provider-only data, which is never
+  altered. A reply or error with a key is dropped completely. The only allowed place for a key
+  is the header of its own request. Details: `docs/ai-provider-contract.md`.
+- **The place of the key file is a setting of the command** and is never written into the
+  repository. A key file inside any repository is refused.
+- **No new dependency.** Requests go through Python's own HTTPS client, because the provider
+  libraries retry, read settings from the environment and drop repeated argument names.
+- **Gemini `generateContent`**, not the Interactions API: supported, without an end date in the
+  docs of 26 December 2026.
+- **Groq is the backup, not the fixed evaluation model.** It is suitable for failover. Its free
+  limits (10 requests a minute, 100 a day, 8,000 tokens a minute, 200,000 a day in the docs of
+  26 December 2026) look too small for 144 evaluation jobs. Recheck both providers on Day 31.
+- **A request above the provider's tokens per minute is refused before sending**, because waiting
+  cannot help. Waiting and switching come on Day 22.
+- **Google may use free-tier prompts and replies** to improve its products, and people may read
+  them (Gemini API terms, effective 23 March 2026). The terms ask users not to send sensitive,
+  confidential or personal information, and allow only paid services for users in the EEA,
+  Switzerland and the United Kingdom.
+- **Task, before any user project goes to an AI provider:** tell users this and let them decide.
+  Until then the rule for Days 20 to 22 above applies.
+- **Two live runs on 26 December 2026.** Each sent two made-up requests to each provider, and all
+  were accepted. The first used older reply-reading code. The second used the final product code,
+  and its record holds the fingerprint. Both answered with the requested model name. Groq's daily limit for this account is 100 requests.
+  Results: `docs/ai-provider-contract.md`.
+- **A refused reply keeps its reported usage**, also when its content is badly built or the
+  provider blames our request. An adapter returns such a reply with a `Finish` value, and does
+  not raise, because an error carries no numbers.
+- **Three late fixes that Codex did not review.** They came after the third and last Codex
+  review. Our read-only reviewer checked them, and the user approved a commit without a fourth
+  Codex review on 26 December 2026, after a second clean live run:
+  1. `MISSING_THOUGHT_SIGNATURE` always gives `invalid_request`, whatever else the reply holds.
+  2. Only `null` counts as an empty field. `false`, `0` and other wrong types refuse the reply,
+     for Gemini and for Groq.
+  3. A Gemini `thought` that is not true, false or null refuses the reply. Before, hidden
+     thinking marked with the text "true" was taken for the answer.
+- **Known limit:** a reply that was cut off or blocked can keep the outcome `truncated` or
+  `refused` although a text in it has the wrong type. It is never used or retried, and its
+  usage counts.
+- **Neither key can be charged.** The user checked both account pages on 26 December 2026: no
+  billing account on the Gemini project, and the Free plan without a payment method at Groq.
+- **The Gemini limits are updated at the start of Day 21**, not here. They are product code, and
+  the committed product code must match the fingerprint of the second live run. Until then the
+  settings hold the numbers of 11 December. The user approved this on 26 December 2026.
+- **A gap in `possible_keys` alone does not block.** Any way for the user's own key to be sent in
+  request text, shown or saved does.

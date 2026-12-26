@@ -782,6 +782,7 @@ def test_spaces_do_not_count_towards_the_argument_limit(extra: int) -> None:
         (Finish.TRUNCATED, ErrorKind.TRUNCATED),
         (Finish.REFUSED, ErrorKind.REFUSED),
         (Finish.MALFORMED, ErrorKind.INVALID_REPLY),
+        (Finish.INVALID_REQUEST, ErrorKind.INVALID_REQUEST),
     ],
 )
 def test_an_unfinished_reply_is_never_used(finish: Finish, kind: ErrorKind) -> None:

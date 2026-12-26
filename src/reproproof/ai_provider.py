@@ -10,10 +10,12 @@ import math
 import re
 from base64 import b64encode
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import accumulate, pairwise
 from typing import ClassVar, Literal, Never, Protocol
+from urllib.parse import unquote
 
 from reproproof.credential_patterns import (
     SIGNATURES,
@@ -37,6 +39,14 @@ MAX_REQUESTS = 8
 MAX_TOKENS = 30_000
 MAX_TOOL_CALLS = 10
 HIDDEN_TEXT = "[redacted]"
+# The search for the user's own keys looks only at letters and digits, so that quotes,
+# line breaks or commas inside a key do not hide it. It finds every piece of a key with at
+# least KEY_WINDOW + KEY_STEP letters and digits.
+MIN_KEY_LETTERS = 20
+MIN_KEY_VARIETY = 8
+KEY_WINDOW = 12
+KEY_STEP = 4
+NOT_KEY_LETTERS = re.compile(r"[^A-Za-z0-9]+")
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 CALL_ID = re.compile(r"[\x21-\x7e]{1,256}")
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
@@ -167,6 +177,8 @@ class ErrorKind(StrEnum):
     TRUNCATED = "truncated"
     INVALID_REPLY = "invalid_reply"
     MODEL_MISMATCH = "model_mismatch"
+    # One of the user's own keys was in the request or in the reply.
+    OWN_KEY = "own_key"
     UNKNOWN = "unknown"
 
 
@@ -330,6 +342,83 @@ def _starts_split(texts: list[str], patterns: tuple[re.Pattern[str], ...]) -> bo
             return False
         text, starts = _decode(text, starts)
     return False
+
+
+class OwnKeyFound(ValueError):
+    """One of the user's own keys is in a request, so nothing was sent."""
+
+    def __init__(self, places: Iterable[str]) -> None:
+        self.places = tuple(places)
+        super().__init__(
+            f"One of your own keys is in the request: {', '.join(self.places)}. "
+            "Nothing was sent."
+        )
+
+
+class KeyRing(_Hidden):
+    """The loaded keys, by provider. It finds them in any text and never shows them."""
+
+    __slots__ = ("_pieces",)
+    _pieces: frozenset[str]
+
+    def __init__(self, keys: Mapping[str, ApiKey]) -> None:
+        pieces: set[str] = set()
+        for key in keys.values():
+            if type(key) is not ApiKey:
+                raise ValueError("Expected provider keys")
+            letters = _key_letters(key.reveal())
+            if len(letters) < MIN_KEY_LETTERS or len(set(letters)) < MIN_KEY_VARIETY:
+                # It would match ordinary text.
+                raise ValueError("A key is too short or too simple")
+            pieces |= _windows(letters, KEY_STEP)
+            for shift in range(3):
+                # The same key in base64, wherever it starts. The ends depend on what
+                # stands next to it.
+                encoded = b64encode(b" " * shift + key.reveal().encode()).decode()
+                pieces |= _windows(_key_letters(encoded[4:-4]), KEY_WINDOW)
+        object.__setattr__(self, "_value", dict(keys))
+        object.__setattr__(self, "_pieces", frozenset(pieces))
+
+    def key(self, provider: str) -> ApiKey:
+        assert isinstance(self._value, dict)
+        key = self._value.get(provider)
+        if type(key) is not ApiKey:
+            raise ValueError("No key is loaded for this provider")
+        return key
+
+    def found_in(self, *texts: str | bytes) -> bool:
+        """Look in all the texts together, also behind JSON or percent escapes."""
+        joined = "".join(
+            text if isinstance(text, str) else text.decode("latin-1") for text in texts
+        )
+        for start in {joined, unquote(joined)}:
+            for form in _forms(start):
+                for text in {form, unquote(form)}:
+                    letters = _key_letters(text)
+                    if any(piece in letters for piece in self._pieces):
+                        return True
+        return False
+
+
+def _key_letters(text: str) -> str:
+    return NOT_KEY_LETTERS.sub("", text)
+
+
+def _windows(letters: str, step: int) -> set[str]:
+    starts = range(0, len(letters) - KEY_WINDOW + 1, step)
+    return {letters[i : i + KEY_WINDOW] for i in starts}
+
+
+class LiveProvider:
+    """The base of every adapter that sends real requests.
+
+    `complete` uses the keys to search each request and reply, and refuses a request
+    that is larger than the provider accepts in one minute.
+    """
+
+    name: str
+    own_keys: KeyRing
+    tokens_per_minute: int
 
 
 def _hide(text: str) -> str:
@@ -724,6 +813,8 @@ class Finish(StrEnum):
     TRUNCATED = "truncated"
     REFUSED = "refused"
     MALFORMED = "malformed"
+    # The provider says that our request was wrong, so it would fail again.
+    INVALID_REQUEST = "invalid_request"
 
 
 @dataclass(frozen=True, repr=False)
@@ -765,6 +856,8 @@ class Limit(StrEnum):
     REQUESTS = "max_requests"
     TOKENS = "max_tokens"
     TOOL_CALLS = "max_tool_calls"
+    # A limit of the provider, not of the job. Waiting does not help.
+    MINUTE_TOKENS = "provider_tokens_per_minute"
 
 
 class LimitReached(Exception):
@@ -1048,6 +1141,81 @@ def _prepare(request: Request) -> tuple[Request, list[str]]:
     return replace(request, system=system, messages=tuple(messages)), places
 
 
+def _own_key_places(
+    keys: KeyRing, texts: Iterable[tuple[str, str | bytes]]
+) -> list[str]:
+    known = list(texts)
+    places = [place for place, text in known if keys.found_in(text)]
+    if not places and keys.found_in(*(text for _, text in known)):
+        return ["several texts together"]
+    return list(dict.fromkeys(places))
+
+
+def _request_texts(request: Request) -> Iterator[tuple[str, str | bytes]]:
+    """Every text of a request, with the texts that can hold a split key together."""
+    names: list[tuple[str, str | bytes]] = [("model name", request.model.name)]
+    data: list[tuple[str, str | bytes]] = []
+    arguments: list[tuple[str, str | bytes]] = []
+    yield "system", request.system
+    for number, message in enumerate(request.messages, 1):
+        place = f"message {number}"
+        if isinstance(message, UserMessage):
+            yield place, message.text
+        elif isinstance(message, ToolResults):
+            for result in message.results:
+                yield f"{place} result", result.content
+                names += [(f"{place} result", result.call_id), (place, result.name)]
+        else:
+            if message.opaque is not None:
+                data.append((f"{place} provider data", message.opaque.data))
+            for part in message.parts:
+                if part.opaque is not None:
+                    data.append((f"{place} provider data", part.opaque.data))
+                if isinstance(part, TextPart):
+                    yield f"{place} text", part.text
+                    continue
+                names += [(f"{place} call", part.id), (f"{place} call", part.name)]
+                names.append((f"{place} call", part.arguments_json))
+                arguments += [
+                    (f"{place} call", text) for text in _values(part.arguments)
+                ]
+    yield from arguments
+    for tool in request.tools:
+        yield "tools", tool.name
+        yield "tools", tool.description
+        for text in _strings(tool.schema()):
+            yield "tools", text
+    yield from names
+    yield from data
+
+
+def _reply_texts(raw: RawReply) -> Iterator[tuple[str, str | bytes]]:
+    values = [raw.read("model"), raw.read("opaque")]
+    arguments: list[object] = []
+    for part in raw.parts if type(raw.parts) is tuple else ():
+        if type(part) is RawText:
+            values += [part.read("text"), part.read("opaque")]
+        elif type(part) is RawCall:
+            values += [part.read(name) for name in ("name", "id", "opaque")]
+            found = part.read("arguments")
+            values.append(found)
+            if isinstance(found, str):
+                with suppress(InvalidJson):
+                    found = read_json(found)
+            arguments.append(found)
+    # The arguments also without field names, which can stand between pieces of a key.
+    for value, read in (
+        *((value, _strings) for value in values),
+        *((value, _values) for value in arguments),
+    ):
+        try:
+            texts = [value] if isinstance(value, bytes) else list(read(value))
+        except RecursionError:
+            continue
+        for text in texts:
+            yield "reply", text
+
+
 def _strings(value: object) -> Iterator[str]:
     if isinstance(value, str):
         yield value
@@ -1264,19 +1432,28 @@ def complete(
 ) -> Reply:
     """Send one request under all the rules, and return a checked reply.
 
-    ValueError means that nothing was sent. So does LimitReached for requests or tokens.
+    ValueError means that nothing was sent. So does LimitReached for requests or tokens,
+    also when the request is larger than the provider accepts in one minute.
     LimitReached for tool calls comes after a counted request whose reply is not used.
-    ProviderError also means that a request was sent and counted.
+    ProviderError means that a request was counted, and nearly always also sent.
     """
-    # First, so that no error below can show a credential from the request.
+    # First, and before anything is hidden: an own key here means that there is a bug.
+    if isinstance(provider, LiveProvider):
+        own = _own_key_places(provider.own_keys, _request_texts(request))
+        if own:
+            # A traceback can print local values, so this frame must not hold the text.
+            del request
+            raise OwnKeyFound(own)
+    # Then this, so that no error below can show a credential from the request.
     request, places = _prepare(request)
     if request.model not in allowed:
         raise ValueError("This model is not on the list of free models")
     if provider.name != request.model.provider:
         raise ValueError("This model belongs to another provider")
-    index = usage.reserve(
-        request.model, estimate_input_tokens(request) + request.max_output_tokens
-    )
+    tokens = estimate_input_tokens(request) + request.max_output_tokens
+    if isinstance(provider, LiveProvider) and tokens > provider.tokens_per_minute:
+        raise LimitReached(Limit.MINUTE_TOKENS)
+    index = usage.reserve(request.model, tokens)
     usage.note_possible_keys(index, places)
     try:
         return _exchange(provider, request, usage, index)
@@ -1288,6 +1465,14 @@ def _exchange(
     provider: Provider, request: Request, usage: AiUsage, index: int
 ) -> Reply:
     raw, error = _send(provider.send, request)
+    if (
+        raw is not None
+        and isinstance(provider, LiveProvider)
+        and _own_key_places(provider.own_keys, _reply_texts(raw))
+    ):
+        # Nothing of this reply is kept, not even the model name.
+        usage.note_possible_keys(index, ["reply"])
+        raw, error = None, ProviderError(ErrorKind.OWN_KEY)
     if raw is not None:
         # Usage counts even when the reply is refused below.
         usage.report(index, raw.read("model"), raw.usage)
@@ -1355,10 +1540,8 @@ def _judge(
     if type(raw.finish) is not Finish or raw.finish is Finish.MALFORMED:
         return None, ProviderError(ErrorKind.INVALID_REPLY)
     if raw.finish is not Finish.COMPLETE:
-        truncated = raw.finish is Finish.TRUNCATED
-        return None, ProviderError(
-            ErrorKind.TRUNCATED if truncated else ErrorKind.REFUSED
-        )
+        # The other endings have the same name as their error.
+        return None, ProviderError(ErrorKind(raw.finish.value))
     try:
         return _read_message(raw, request, used), None
     except (ValueError, RecursionError):
