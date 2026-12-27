@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from reproproof.acquisition import AcquisitionError, acquire_local, exclusion_category
 from reproproof.adapters.python import READ_LIMIT, ManifestParseError, PythonAdapter
+from reproproof.ai_provider import KeyRing
 from reproproof.case_input import case_settings
 from reproproof.classifier import sanitized_log
 from reproproof.contracts import (
@@ -55,6 +56,12 @@ from reproproof.job_output import (
     publish_report,
     rename_new,
     tool_digest,
+)
+from reproproof.key_guard import (
+    copy_safely,
+    packed_note,
+    refuse_api_keys,
+    without_key,
 )
 from reproproof.output_safety import credential_content
 from reproproof.python_index import IndexClient, PyPIClient
@@ -212,8 +219,11 @@ class JobService:
         executor: CommandExecutor | None = None,
         index: IndexClient | None = None,
         clock: Callable[[], float] = monotonic,
+        own_keys: KeyRing | None = None,
     ) -> None:
         self._executor = executor
+        # Loaded AI keys. A project that holds one of them is refused.
+        self._own_keys = own_keys
         self._index = index
         self._clock = clock
         self._lock = Lock()
@@ -536,6 +546,7 @@ class JobService:
         spec = None
         engine = None
         exclusions: dict[str, int] = {}
+        packed: tuple[str, ...] = ()
         attempts: list[Attempt] = []
         check_mode: Literal[
             "install-only", "declared-tests", "supplied-oracle", "not-run"
@@ -552,6 +563,7 @@ class JobService:
             reason: str,
             result: RepairResult | None = None,
         ) -> JobReportDraft:
+            reason = without_key(reason, self._own_keys)
             if result is None and spec is not None:
                 result = RepairResult(
                     job=spec,
@@ -565,11 +577,12 @@ class JobService:
                         logs=reason,
                     ),
                 )
+            note = packed_note(packed)
             return JobReportDraft(
                 job_id=job.id,
                 state=state,
                 outcome=outcome,
-                reason=reason,
+                reason=f"{reason.removesuffix('.')}. {note}" if note else reason,
                 result=result,
                 attempts=tuple(attempts),
                 install_policy=request.install_policy,
@@ -612,6 +625,7 @@ class JobService:
                 value,
                 repaired=repaired,
                 checkpoint=package_checkpoint if repaired is not None else None,
+                own_keys=self._own_keys,
                 commit=lambda staged, output, written: self._commit(
                     job, staged, output, written
                 ),
@@ -620,7 +634,12 @@ class JobService:
         try:
             checkpoint()
             with TemporaryDirectory(prefix="reproproof-job-") as temporary:
-                acquired = acquire_local(job.project, workspace_parent=Path(temporary))
+                acquired = copy_safely(
+                    lambda: acquire_local(
+                        job.project, workspace_parent=Path(temporary)
+                    ),
+                    self._own_keys,
+                )
                 try:
                     for path in acquired.skipped:
                         category = exclusion_category(path.rsplit("/", 1)[-1])
@@ -642,6 +661,9 @@ class JobService:
                         requested_execution="any",
                     )
                     checkpoint()
+                    packed = refuse_api_keys(
+                        acquired.workspace, self._own_keys, checkpoint
+                    )
                     adapter = PythonAdapter()
                     _check_manifest(acquired.workspace, adapter, checkpoint)
                     plan = adapter.commands(acquired.workspace, job.target)
@@ -671,6 +693,8 @@ class JobService:
                         analyse_only=request.mode == "analyse",
                         job_id=job.id,
                         expected_profile=job.profile,
+                        own_keys=self._own_keys,
+                        searched=(acquired.source_tree_sha256, self._own_keys),
                         on_attempt=attempts.append,
                         search=DEFAULT_LIMITS,
                     )
@@ -701,10 +725,10 @@ class JobService:
             job.cancelled.set()
             return publish(report("cancelled", JobState.CANCELLED, "Job cancelled"))
         except (AcquisitionError, ManifestParseError, ProfileMismatch) as error:
+            message = without_key(str(error), self._own_keys)
             raise JobInputError(
-                sanitized_log(clean_text(str(error)).encode())
-                or "Invalid project input"
-            ) from error
+                sanitized_log(clean_text(message).encode()) or "Invalid project input"
+            ) from (error if message == str(error) else None)
         except PackageError as error:
             if job.cancelled.is_set():
                 return publish(report("cancelled", JobState.CANCELLED, "Job cancelled"))

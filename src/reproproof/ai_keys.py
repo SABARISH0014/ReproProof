@@ -52,14 +52,21 @@ class KeyFile:
     unread: tuple[int, ...]
 
 
-def load_keys(path: Path, needed: Collection[str] = ()) -> KeyRing:
+def load_keys(
+    path: Path, needed: Collection[str] = (), *, project: Path | None = None
+) -> KeyRing:
     """Read every known key, so that all of them can be searched for."""
-    return read_key_file(path, needed).keys
+    return read_key_file(path, needed, project=project).keys
 
 
-def read_key_file(path: Path, needed: Collection[str] = ()) -> KeyFile:
-    """Read lines such as GROQ_API_KEY=... and refuse if a needed key is missing."""
-    data, problem = _read(path)
+def read_key_file(
+    path: Path, needed: Collection[str] = (), *, project: Path | None = None
+) -> KeyFile:
+    """Read lines such as GROQ_API_KEY=... and refuse if a needed key is missing.
+
+    `project` is the folder that will be repaired. Its files go into a container.
+    """
+    data, problem = _read(path, project)
     if problem is None:
         keys, unread, problem = _parse(data, needed)
         if problem is None:
@@ -69,12 +76,19 @@ def read_key_file(path: Path, needed: Collection[str] = ()) -> KeyFile:
     raise KeyFileError(problem)
 
 
-def _read(path: Path) -> tuple[bytes, str | None]:
+def _read(path: Path, project: Path | None) -> tuple[bytes, str | None]:
     try:
         # As written, but without `..`, and also behind links.
         places = (Path(os.path.abspath(path)), path.resolve())
         if any(_is_repository(parent) for p in places for parent in p.parents):
             return b"", "The key file is inside a repository. Move it out first"
+        if project is not None:
+            if not project.is_dir():
+                return b"", "The project folder does not exist, or is not a folder"
+            if any(
+                _same_folder(parent, project) for p in places for parent in p.parents
+            ):
+                return b"", "The key file is inside the project. Move it out first"
         if not path.is_file():
             return b"", "The key file does not exist, or is not a file"
         with path.open("rb") as file:
@@ -84,6 +98,14 @@ def _read(path: Path) -> tuple[bytes, str | None]:
     if len(data) > MAX_KEY_FILE:
         return b"", "The key file is too large"
     return data, None
+
+
+def _same_folder(first: Path, second: Path) -> bool:
+    """Ask the system, because one folder can be written in many ways on Windows."""
+    try:
+        return first.samefile(second)
+    except FileNotFoundError:
+        return False
 
 
 def _is_repository(folder: Path) -> bool:

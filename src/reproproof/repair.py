@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from reproproof.acquisition import AcquiredProject, acquire_local
 from reproproof.adapters.python import READ_LIMIT, PythonAdapter
+from reproproof.ai_provider import KeyRing
 from reproproof.cases import resolve_oracle_command
 from reproproof.classifier import (
     MAX_EXCERPT,
@@ -58,6 +59,11 @@ from reproproof.execution import (
 )
 from reproproof.failure_targets import RepairTargets
 from reproproof.interfaces import Argv, CommandPlan
+from reproproof.key_guard import (
+    copy_safely,
+    refuse_api_keys,
+    refuse_keys_in_validation,
+)
 from reproproof.python_candidates import CandidateRefused, propose_candidates
 from reproproof.python_index import INDEX_TIMEOUT, IndexClient, IndexErrorResponse
 from reproproof.search_candidates import CandidateBatch, generate_candidates
@@ -179,8 +185,8 @@ class ProfileMismatch(ValueError):
 
 
 @contextmanager
-def _copy(source: Path) -> Iterator[AcquiredProject]:
-    workspace = acquire_local(source)
+def _copy(source: Path, own_keys: KeyRing | None = None) -> Iterator[AcquiredProject]:
+    workspace = copy_safely(lambda: acquire_local(source), own_keys)
     try:
         yield workspace
     finally:
@@ -561,12 +567,17 @@ def repair_project(
     deadline: float | None = None,
     started_at: float | None = None,
     search: SearchLimits | None = None,
+    own_keys: KeyRing | None = None,
+    searched: tuple[str, KeyRing | None] | None = None,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation.
 
     `search` turns on the bounded search with these limits. The single-pass
     method is then used only for the cases `find_fallback` names. The time limit
-    is `wall_seconds`, or `deadline` if that is earlier.
+    is `wall_seconds`, or `deadline` if that is earlier. `own_keys` holds the loaded
+    AI keys, if there are any. A project with an API key is refused at the start.
+    `searched` is the hash of a source tree that `refuse_api_keys` has already searched,
+    and the keys that it searched for. With other keys, everything is searched again.
     """
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
@@ -618,7 +629,19 @@ def repair_project(
             step_subprocess_executor if executor is subprocess_executor else executor
         )
     run_command = bounded(step_executor)
-    with _copy(project) as source:
+    with _copy(project, own_keys) as source:
+        # The hash does not cover the names of empty folders.
+        refuse_api_keys(
+            source.workspace,
+            own_keys,
+            names_only=searched is not None
+            and searched[0] == source.source_tree_sha256
+            and searched[1] is own_keys,
+        )
+        if supplied_validation:
+            refuse_keys_in_validation(
+                supplied_validation.files, supplied_validation.commands, own_keys
+            )
         job = JobSpec(
             job_id=job_id or f"repair-{uuid4().hex}",
             ecosystem="python",
