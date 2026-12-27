@@ -12,6 +12,7 @@ from reproproof.case_input import case_settings as load_case
 from reproproof.classifier import sanitized_log
 from reproproof.contracts import TargetSpec
 from reproproof.environment import CommandExecutor, subprocess_executor
+from reproproof.key_guard import KeyInProject, hide_keys, without_key
 from reproproof.python_index import IndexClient, PyPIClient
 from reproproof.repair import (
     MAX_STEP_SECONDS,
@@ -121,9 +122,10 @@ def main(
             wall_seconds=args.total_timeout,
             supplied_validation=validation,
         )
-    except (CaseInputError, ManifestParseError) as error:
+    except (CaseInputError, ManifestParseError, KeyInProject) as error:
         reason = (
-            sanitized_log(str(error).encode()) or "Could not read the Python manifest"
+            sanitized_log(without_key(str(error)).encode())
+            or "Could not read the Python manifest"
         )
         print(json.dumps({"outcome": "unavailable", "reason": reason}))
         return 2
@@ -139,13 +141,15 @@ def main(
         return 2
     print(
         json.dumps(
-            {
-                "outcome": report.outcome,
-                "reason": report.reason,
-                "install_policy": report.install_policy,
-                "result": report.result.model_dump(mode="json"),
-                "attempts": [asdict(attempt) for attempt in report.attempts],
-            },
+            hide_keys(
+                {
+                    "outcome": report.outcome,
+                    "reason": report.reason,
+                    "install_policy": report.install_policy,
+                    "result": report.result.model_dump(mode="json"),
+                    "attempts": [asdict(attempt) for attempt in report.attempts],
+                }
+            ),
             separators=(",", ":"),
         )
     )

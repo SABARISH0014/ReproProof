@@ -1619,3 +1619,47 @@ run.
   existing rules is slow. A first draft of the rule for `sk-` needed 84 seconds and was replaced.
 - **Only tests named `test_known_limit_...` were changed,** where the credential is now caught: letters after a key, and
   `api_key=`, `dbpassword=`, `passwords=` and `--password x`. New rows show the gaps that remain.
+
+## Day 23: API keys in project files
+
+- **Until now, an API key inside a project file could reach a container.** The project copy is mounted in every
+  container, and only names such as `.env` were left out. A key in `keys.txt` or `config/settings.py` was
+  there during all runs, and an install has internet access. Only the check at the end refused the project, when the ZIP was made.
+  Environment variables, command lines, build settings and other folders were safe before, and a test shows it now.
+- **The project copy is searched before the first container starts** (approved). `key_guard.py` searches every copied file for
+  the known key formats, and for a value that looks real next to a name such as `GROQ_API_KEY`. The job then ends with exit code 2.
+  No container starts and no output is written. The message names the file, never the key. `repair_project` searches too,
+  unless the hash shows that the same tree was already searched, so that a direct call is also safe. The check at the end stays and uses the same search too.
+- **The formats come from `ai_hiding.py`.** Its other rules stay only for AI text. They would refuse harmless code.
+- **Placeholders are allowed.** Filler words, repeated signs and rows such as `123456` are taken out. Something that
+  is still 12 letters long looks real. The check at the end still refuses more of them, as before.
+- **Loaded AI keys are searched for exactly,** also wrapped over lines and in base64, if `JobService` gets `own_keys`. A key file inside
+  the project folder is refused if `load_keys` gets `project`. Nothing in the repair command loads AI keys yet, so Day 24 must
+  pass both. The system compares the folders, which covers links, letter case and other spellings of a Windows path.
+- **A key is also found directly after a letter,** as in colored logs and database rows. The independent review found that the
+  first version missed this. The rules for AI text still need a separator there. Short starts such as `sk-` need more after a letter,
+  digit or `_`, because of names such as `flask-ant-design`. A plain `sk-` key of only hex signs is missed there.
+- **OpenAI service and admin keys have their own rule here.** The rule for AI text misses about 40% of them, because a `-` can stand
+  near their start. The third independent review found this. The rule for AI text is not changed yet.
+- **The first Codex check had nine findings, and all were fixed.** (1, 2, 8) After a letter, a key must look like chance instead of having one
+  long part. (3) Text that only looks like a key no longer hides one behind it. (4) Loaded keys are found in wrapped UTF-16 JSON.
+  (5) The files and commands of a supplied validation are searched too. (6) The check at the end also searches names and loaded keys.
+  (7) An error during copying no longer shows a key in a file name. (9) A tree is searched once, and slow inputs are about 15 times faster.
+- **An AWS key directly after a capital letter needs a digit in its number.** Tables of words in capitals hold `AKIA` too. About 4% are missed there.
+- **Other small limits.** Fewer than 1% of random `sk-` keys look too much like words and are missed. `sk-svcacct-` and `sk-admin-` keys
+  without capital letters are missed. Rare names in capitals such as `EURASIA2026REGIONALSALESREPORT` are refused by mistake.
+  A file made on purpose can take about 5 seconds for each 8 MB.
+- **An error while copying is also searched in its cause.** The system's own error for a locked file holds the path of the file.
+- **The second and last Codex check had four findings, and all were fixed.** (1) A start such as `AKIAKIA...` no longer hides the key in
+  it. (2) The second search is skipped only for the same tree and the same loaded keys, and names are always searched. (3) A program can
+  print a key that is not in the project as a whole. `hide_keys` hides such lines in `report.json`, `logs.txt`, `report.html` and the output
+  of `scripts/repair_python.py`. It knows the formats of this check and the loaded keys, but not passwords. (4) Names and messages are
+  also searched without color codes and invisible characters.
+- **`repair_project` returns its logs unchanged.** Whoever calls it directly has to use `hide_keys` before printing or saving them.
+- **`.git` is not copied,** at any depth. A bare copy of a repository with another name is copied. Its old commits are packed.
+- **Packed files are not opened** (ZIP, wheel, Office, Python zipapps, gzip, PDF, Git objects). They do not stop a job, because many
+  harmless projects have them, but the reason in the result names them. A file above 8 MiB stops the job, as before.
+- **What can still get in:** secrets of a kind that the rules do not know, a known key inside a packed file or a picture, a key that is
+  split or written in another way (unless it is a loaded key that is only wrapped or in base64), and passwords,
+  `Bearer` values, private keys and web addresses with a password outside the requirements files. The check at the end refuses these last ones,
+  but only after the runs. Existing tests expect that, so changing it needs the user's OK.

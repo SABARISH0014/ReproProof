@@ -19,9 +19,11 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from reproproof import __version__
 from reproproof.acquisition import _safe_name, exclusion_category
-from reproproof.classifier import ANSI, redact, sanitized_log
+from reproproof.ai_provider import KeyRing
+from reproproof.classifier import redact, sanitized_log
 from reproproof.contracts import SHA256, JobId, JobState, RepairResult
 from reproproof.execution import InstallPolicy
+from reproproof.key_guard import KEY_IN_NAME, hide_keys, holds_key, visible
 from reproproof.output_safety import credential_content, sensitive_path
 from reproproof.repair import Attempt, RepairMethod, RepairValidation
 from reproproof.search_fallback import FallbackReason, LineKind
@@ -311,10 +313,7 @@ class JobReport(JobReportDraft):
 
 
 def clean_text(text: str) -> str:
-    plain = ANSI.sub("", text)
-    return redact(
-        "".join(char for char in plain if char in "\n\r\t" or char.isprintable())
-    )
+    return redact(visible(text))
 
 
 def _sanitize(value: object) -> object:
@@ -387,6 +386,7 @@ def write_source_zip(
     limit: int = MAX_ARCHIVE_BYTES,
     checkpoint: Callable[[], None] | None = None,
     exclusions: dict[str, int] | None = None,
+    own_keys: KeyRing | None = None,
 ) -> str:
     """Write identical ZIP bytes for identical included paths and file contents."""
     if source.name:
@@ -415,12 +415,14 @@ def write_source_zip(
                 if size > remaining:
                     raise PackageError("Repaired source exceeds the ZIP size limit")
                 path = file.relative_to(source).as_posix()
+                if holds_key(path.encode(errors="replace"), own_keys):
+                    raise PackageError(KEY_IN_NAME)
                 if sensitive_path(path):
                     raise PackageError(
                         f"Credential-shaped source file: {clean_text(path)}"
                     )
                 data = read_regular_file(file, size)
-                if credential_content(data):
+                if credential_content(data) or holds_key(data, own_keys):
                     raise PackageError(
                         f"Credential-shaped source file: {clean_text(path)}"
                     )
@@ -447,6 +449,7 @@ def publish_report(
     repaired: Path | None = None,
     commit: Callable[[Path, Path, JobReport], None],
     checkpoint: Callable[[], None] | None = None,
+    own_keys: KeyRing | None = None,
 ) -> JobReport:
     """Build output privately and publish the output directory in one rename."""
     with TemporaryDirectory(
@@ -460,8 +463,13 @@ def publish_report(
                 raise PackageError("Only a verified repair may be packaged")
             diff = result.execution.diff
             exclusions = dict(report.exclusions)
+            loaded: dict[str, Any] = {} if own_keys is None else {"own_keys": own_keys}
             digest = write_source_zip(
-                repaired, staged / ARCHIVE, checkpoint=checkpoint, exclusions=exclusions
+                repaired,
+                staged / ARCHIVE,
+                checkpoint=checkpoint,
+                exclusions=exclusions,
+                **loaded,
             )
             report = report.model_copy(
                 update={"archive_sha256": digest, "exclusions": exclusions}
@@ -500,7 +508,7 @@ def publish_report(
             )
             _write(staged / "RUN.txt", clean_text(instructions))
         report = JobReport.model_validate_json(
-            json.dumps(_sanitize(report.model_dump(mode="json")))
+            json.dumps(hide_keys(_sanitize(report.model_dump(mode="json")), own_keys))
         )
         document = report.model_dump_json(indent=2) + "\n"
         _write(staged / "report.json", document)
