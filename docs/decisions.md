@@ -1573,3 +1573,49 @@ run.
   reservation is kept.
 - **The live run of 26 December 2026 (UTC) passed** on the final product code: two rounds, four real requests. The user
   checked before it that none of the three accounts can be charged. Results: `docs/ai-provider-contract.md`.
+
+## Day 23, part 1: hiding rules for AI text
+
+- **New rules hide more kinds of passwords and keys, only in text to and from an AI provider** (approved). They are in
+  `ai_hiding.py`. The frozen file, the shared rules, logs, reports and repairs are unchanged.
+- **`api_key=...` in our own reports and logs is a known gap** (the user's decision of 27 December 2026).
+- **A version stays visible only if the whole value is one, and after a space only seven placeholder words do** (approved).
+- **The user's list of known key formats was extended** (approved): plain `sk-`, more GitHub and AWS formats, PyPI, npm, Hugging
+  Face, GitLab, PGP blocks and other `Authorization` forms.
+- **A long key is hidden to its last letter** (the user's condition). The frozen patterns missed a key with more letters
+  after it, or left its end visible. The AI rules therefore repeat the nine older key shapes with an open end.
+- **A tool call that holds the marker `[redacted]` is refused** (approved). Tool calls are refused or accepted, but never altered.
+- **The one retry after an invalid reply adds one of three fixed sentences to the system text** (the user's condition). It
+  counts as input tokens. If it does not fit into the limits, the same request goes out again without it.
+- **The independent review found two defects, and both were fixed.** The new rules ran before the older ones and could
+  cut a text such as `api_key: Bearer ...`, so that the rest became visible. Now all rules search the original text.
+  The longer retry could also cost a job its retry when tokens were short. Now the retry then goes out without the reason.
+- **The first Codex check had five findings, and all were fixed.** A version, placeholder or Cargo object stays visible
+  only if nothing else belongs to the value. Nested lists and objects are hidden as a whole, which a small scanner does.
+  A call ID with the marker refuses the reply. The reason for the retry is added after hiding. The search over very
+  many short pieces is fast again (for 32,768 pieces of one sign 0.6 seconds, 0.3 before Day 23; for
+  distinct words 2.9 seconds, 1.7 before).
+- **The second Codex check had six findings, and all were fixed.** A quote inside a list is matched by its backslashes, so a
+  bracket inside a quoted JSON or Python text never ends the list. The exceptions are exact patterns now: the same quote on both
+  sides, a comma between features, and only the listed placeholders. The old pattern for features could take
+  minutes for a short text. The retry goes out without its reason if the fixed words equal an own key.
+  Call IDs of five signs such as `pwd=x` are checked. A request accepts only the three fixed reasons.
+- **The third Codex check had five findings: two were fixed and three are known limits (the user's decisions).**
+  Codex did not review the two fixes. (1) Before the retry with a reason, the text is searched for own keys again
+  after hiding. The last check before sending is unchanged. (2) All lists of a text are found in one reading, so that long
+  runs of backslashes are no longer slow (7 seconds before, now 0.06). Known limits: one quote too many after an
+  allowed word or version, a Cargo field that is named twice, and error lines that are hidden after `Unexpected token: (`.
+- **An exception for `Unexpected token:` was tried and removed.** It should have kept the error lines after such a message visible. The
+  independent review found that it showed the values of `Unexpected token: api_key=[` on the next lines, and that it was
+  slow for many closed lists in one line. The user approved one repair, and a rule: remove the exception if it shows
+  another value. A comparison before the final checks found one (`token:{`, then `Unexpected token:(} value`). So it is gone.
+- **A comparison after the third Codex check found a password that `main` hid and this branch showed.** The shared rules
+  run one after another, so that hiding `token:Authorization:Bearer` brings a second `Authorization:Bearer` to light. The new
+  search looked only at the original text. The user approved the fix: everything that the shared rules hide step by step
+  is matched back to its place in the original text and hidden too, only in addition. Codex did not review it.
+  560,000 random texts, also split ones and tool arguments, then showed nothing that `main` hides. 223 real logs and
+  package descriptions did not change. The cleaning takes about 10 to 20% longer.
+- **Every rule for AI text was timed on hostile texts of the largest size** (the user's condition). None of the
+  existing rules is slow. A first draft of the rule for `sk-` needed 84 seconds and was replaced.
+- **Only tests named `test_known_limit_...` were changed,** where the credential is now caught: letters after a key, and
+  `api_key=`, `dbpassword=`, `passwords=` and `--password x`. New rows show the gaps that remain.

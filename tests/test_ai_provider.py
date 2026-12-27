@@ -1189,34 +1189,28 @@ def test_known_limit_a_word_character_before_a_key(key: str, before: str) -> Non
 
 @pytest.mark.parametrize("key", ALL_SHAPES)
 @pytest.mark.parametrize("after", ["_log", "suffix", "7", "\u00e9", "\u4e2d"])
-def test_known_limit_a_word_character_after_a_key(key: str, after: str) -> None:
-    aws, openrouter = key.startswith("AK"), key.startswith("sk-or")
-    if after == "_log":
-        missed = aws or key.startswith(("gsk", "gh" + "p", "xo"))
-    elif after.isascii():
-        missed = aws
-    else:
-        missed = not openrouter
+def test_letters_after_a_key_are_hidden_with_it(key: str, after: str) -> None:
     text = f"Key {key}{after}"
-    if missed:
-        assert_missed(text)
-    else:
-        assert key not in contents(prepare(results_request("ok ", text)))[1]
+    assert contents(prepare(results_request("ok ", text))) == ["ok ", "Key [redacted]"]
+    error = refused(raw(RawCall("look_up", {"name": text})))
+    assert error.kind is ErrorKind.INVALID_REPLY
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        # The two inputs from the review.
-        "Key sample " + KEY_SHAPE + "_log",
-        "Key sample " + ("AK" + "IA" + "ABCDEFGH12345678") + "suffix",
-        # Passwords in forms that the patterns do not know.
-        f"api_key={SECRET}",
-        f"dbpassword={SECRET}",
-        f"passwords={SECRET}",
         f"password_file={SECRET}",
-        f"--password {SECRET}",
+        f"jwttoken={SECRET}",
         f"/token={SECRET}",
+        f"-p {SECRET}",
+        f"password is {SECRET}",
+        f"https://user:a/{SECRET}@host.invalid",
+        f"Cookie: session={SECRET}",
+        f"PuTTY-User-Key-File-3: ssh-ed25519\nPrivate-Lines: 1\n{SECRET}",
+        f"----BEGIN SSH2 PRIVATE KEY----\n{SECRET}",
+        # These could be versions.
+        "api_key=1.2.3",
+        "dbpassword=123",
     ],
 )
 def test_known_limit_other_forms(text: str) -> None:

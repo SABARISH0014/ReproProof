@@ -9,14 +9,26 @@ import json
 import math
 import re
 from base64 import b64encode
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from itertools import accumulate, pairwise
+from itertools import accumulate, batched, pairwise
 from typing import ClassVar, Literal, Never, Protocol
 from urllib.parse import unquote
 
+from reproproof.ai_hiding import (
+    ALL_RULES,
+    HIDDEN_TEXT,
+    KEY_FORMATS,
+    credential_spans,
+    finds_more,
+    has_key_format,
+    has_marker,
+    hide_spans,
+    merge_spans,
+    stepwise_spans,
+)
 from reproproof.credential_patterns import (
     SIGNATURES,
     contains_credentials,
@@ -38,7 +50,6 @@ MAX_REPORTED_TOKENS = 10_000_000
 MAX_REQUESTS = 8
 MAX_TOKENS = 30_000
 MAX_TOOL_CALLS = 10
-HIDDEN_TEXT = "[redacted]"
 # The search for the user's own keys looks only at letters and digits, so that quotes,
 # line breaks or commas inside a key do not hide it. It finds every piece of a key with at
 # least KEY_WINDOW + KEY_STEP letters and digits.
@@ -54,7 +65,7 @@ LIGHT = re.compile(rb"[A-Za-z ]")
 ESCAPE = re.compile(r'\\(?:u([0-9A-Fa-f]{4})|(["\\/bfnrt]))')
 DECODING_ROUNDS = 3
 # "a://b@" is the shortest text that any pattern matches.
-SHORTEST_CREDENTIAL = 6
+SHORTEST_CREDENTIAL = len("pwd=x")
 # How far a split credential is followed, in characters.
 SPLIT_WINDOW = 4_096
 ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
@@ -183,6 +194,14 @@ class ErrorKind(StrEnum):
     UNKNOWN = "unknown"
 
 
+class Refusal(StrEnum):
+    """Why a reply was refused. These fixed words are all that the model is told."""
+
+    CREDENTIAL = "It held something that looks like a password or key."
+    HIDDEN = "It held the mark of hidden text, which must not be in a tool call."
+    FORM = "It did not have the expected form, or its tool call was wrong."
+
+
 RETRY_ONCE = frozenset(
     {
         ErrorKind.RATE_LIMITED,
@@ -204,8 +223,11 @@ class ProviderError(Exception):
         retry_after: float | None = None,
         reply: "RawReply | None" = None,
         place: str | None = None,
+        refusal: Refusal | None = None,
     ) -> None:
         self.kind = ErrorKind(kind)
+        # Why a reply was refused, for one more try.
+        self.refusal = refusal
         # Where one of the user's own keys was found, such as "request headers".
         self.place = place
         # What an adapter could still read, so that reported tokens are counted. `complete`
@@ -284,6 +306,10 @@ class PossibleKey(ValueError):
         super().__init__(message)
 
 
+class HiddenMark(ValueError):
+    """A tool call holds the mark that stands for hidden text, so it is not usable."""
+
+
 def _unescape(match: re.Match[str]) -> str:
     if match[1]:
         return chr(int(match[1], 16))
@@ -304,6 +330,10 @@ def _secret(text: str) -> bool:
 
 
 def _found(text: str) -> bool:
+    return finds_more(text) or _shared_found(text)
+
+
+def _shared_found(text: str) -> bool:
     try:
         return credential_content(text.encode(errors="replace"))
     except RecursionError:
@@ -448,8 +478,52 @@ class LiveProvider:
         raise NotImplementedError
 
 
-def _hide(text: str) -> str:
+def _within(inner: list[tuple[int, int]], outer: Sequence[tuple[int, ...]]) -> bool:
+    """Whether every inner span lies in an outer one. Both are in order."""
+    waiting = iter(outer)
+    around = next(waiting, None)
+    for start, end in inner:
+        while around is not None and around[1] < end:
+            around = next(waiting, None)
+        if around is None or start < around[0]:
+            return False
+    return True
+
+
+def _shared_hide(text: str) -> str:
+    """Hide what the shared rules find, or all if they find more behind the escapes."""
+    if len(text) < SHORTEST_CREDENTIAL:
+        return text
     hidden = redact_credentials(text)
+    return HIDDEN_TEXT if any(map(_shared_found, _forms(hidden))) else hidden
+
+
+def _hide(text: str) -> str:
+    if len(text) < SHORTEST_CREDENTIAL:
+        return text
+    if _shared_hide(text) == HIDDEN_TEXT:
+        return HIDDEN_TEXT
+    spans = credential_spans(text)
+    hidden = _hide_places(text, spans)
+    steps = stepwise_spans(text)
+    if hidden == HIDDEN_TEXT or _within(steps, spans):
+        return hidden
+    # Only added to the places above, so that this never shows more than they do.
+    return _hide_places(text, merge_spans(spans + steps))
+
+
+def _hide_places(text: str, spans: list[tuple[int, int]]) -> str:
+    """Hide these places, or the whole text if a credential is still in it."""
+    hidden = hide_spans(text, spans)
+    # Behind escapes a credential can be longer than the part that was found.
+    form, edges = text, [edge for span in spans for edge in span]
+    for _ in range(DECODING_ROUNDS):
+        if "\\" not in form:
+            break
+        form, edges = _decode(form, edges)
+        covered = list(batched(edges, 2))
+        if not _within(credential_spans(form), covered):
+            return HIDDEN_TEXT
     return HIDDEN_TEXT if _secret(hidden) else hidden
 
 
@@ -461,10 +535,12 @@ def _clean(text: str) -> str:
 
 def _clean_parts(texts: list[str]) -> list[str]:
     """Clean the texts of one message. A credential can also be split over them."""
-    # If the whole text needs other changes than its parts do, something is split.
-    if _hide("".join(texts)) != "".join(_hide(text) for text in texts) or _starts_split(
-        texts, (*SECRETS, *SIGNATURES)
-    ):
+    # If the whole text needs other changes than its parts do, something is split. The
+    # shared rules are asked by themselves too, because the others can hide this from them.
+    if any(
+        hide("".join(texts)) != "".join(map(hide, texts))
+        for hide in (_shared_hide, _hide)
+    ) or _starts_split(texts, ALL_RULES):
         return [HIDDEN_TEXT if text else "" for text in texts]
     return [_clean(text) for text in texts]
 
@@ -579,6 +655,8 @@ def _require_call_id(call_id: object) -> None:
         raise ValueError("Expected a printable tool call ID")
     if _secret(call_id):
         raise PossibleKey("A tool call ID contains a credential", "ID")
+    if any(map(has_marker, _forms(call_id))):
+        raise HiddenMark("A tool call ID contains the mark of hidden text")
 
 
 def _require_description(text: str) -> None:
@@ -720,6 +798,8 @@ class Request:
     # Called directly before the HTTP request. It returns the longest timeout that is still
     # allowed, or raises HeldBack.
     guard: "Callable[[], float] | None" = field(default=None, repr=False, compare=False)
+    # Why the last reply was refused. `prepare` adds it to the system text.
+    refusal: Refusal | None = None
 
     def __post_init__(self) -> None:
         _require_text(self.system)
@@ -734,6 +814,8 @@ class Request:
             raise ValueError("Duplicate tool")
         if self.tool_choice not in ("auto", "required", "none"):
             raise ValueError("Unknown tool choice")
+        if self.refusal is not None and type(self.refusal) is not Refusal:
+            raise ValueError("Expected one of the fixed reasons")
         if self.tool_choice == "required" and not self.tools:
             raise ValueError("A required tool call needs a tool")
         _require_history(self.messages)
@@ -1136,6 +1218,10 @@ def tokens_needed(provider: "LiveProvider", request: Request) -> int:
     return _reservation(provider, prepare(request))
 
 
+def has_own_key(provider: "LiveProvider", request: Request) -> bool:
+    return bool(_own_key_places(provider.own_keys, _request_texts(request)))
+
+
 def _reservation(provider: object, request: Request) -> int:
     tokens = estimate_input_tokens(request) + request.max_output_tokens
     if isinstance(provider, LiveProvider):
@@ -1163,6 +1249,10 @@ def _prepare(request: Request) -> tuple[Request, list[str]]:
     provider = request.model.provider
     system = _clean(request.system)
     places = ["system"] if system != request.system else []
+    if request.refusal is not None:
+        # Only now, so that hiding cannot take the reason away.
+        explained = _explain(system, request.refusal)
+        system = explained if len(explained) <= MAX_TEXT else system
 
     def own(opaque: Opaque | None) -> Opaque | None:
         return opaque if opaque is not None and opaque.provider == provider else None
@@ -1202,7 +1292,8 @@ def _prepare(request: Request) -> tuple[Request, list[str]]:
                 if kept.text or kept.opaque is not None:
                     parts.append(kept)
             messages.append(AssistantMessage(tuple(parts), own(message.opaque)))
-    return replace(request, system=system, messages=tuple(messages)), places
+    done = replace(request, system=system, messages=tuple(messages), refusal=None)
+    return done, places
 
 
 def _own_key_places(
@@ -1215,12 +1306,18 @@ def _own_key_places(
     return list(dict.fromkeys(places))
 
 
+def _explain(system: str, refusal: Refusal) -> str:
+    return f"{system}\n\nYour last reply was refused. {refusal.value}"
+
+
 def _request_texts(request: Request) -> Iterator[tuple[str, str | bytes]]:
     """Every text of a request, with the texts that can hold a split key together."""
     names: list[tuple[str, str | bytes]] = [("model name", request.model.name)]
     data: list[tuple[str, str | bytes]] = []
     arguments: list[tuple[str, str | bytes]] = []
     yield "system", request.system
+    if request.refusal is not None:
+        yield "system", _explain(request.system, request.refusal)
     for number, message in enumerate(request.messages, 1):
         place = f"message {number}"
         if isinstance(message, UserMessage):
@@ -1320,9 +1417,10 @@ def _split_arguments(calls: list[dict[str, object]]) -> bool:
     Only key shapes: the other patterns would match harmless neighbours here.
     """
     for pieces in (list(_values(calls)), list(_names(calls)), list(_strings(calls))):
-        if any(map(contains_credentials, _forms("".join(pieces)))):
+        forms = _forms("".join(pieces))
+        if any(contains_credentials(form) or has_key_format(form) for form in forms):
             return True
-        if _starts_split(pieces, SIGNATURES):
+        if _starts_split(pieces, (*SIGNATURES, *KEY_FORMATS)):
             return True
     return False
 
@@ -1334,6 +1432,8 @@ def _check_arguments(arguments: Mapping[str, object]) -> None:
         json.dumps(arguments, ensure_ascii=False)
     ):
         raise PossibleKey("An argument contains a credential", "arguments")
+    if any(has_marker(form) for text in _strings(arguments) for form in _forms(text)):
+        raise HiddenMark("An argument contains the mark of hidden text")
 
 
 # Replies
@@ -1628,8 +1728,13 @@ def _judge(
         return None, ProviderError(ErrorKind(raw.finish.value))
     try:
         return _read_message(raw, request, used), None
+    except PossibleKey:
+        why = Refusal.CREDENTIAL
+    except HiddenMark:
+        why = Refusal.HIDDEN
     except (ValueError, RecursionError):
-        return None, ProviderError(ErrorKind.INVALID_REPLY)
+        why = Refusal.FORM
+    return None, ProviderError(ErrorKind.INVALID_REPLY, refusal=why)
 
 
 def _reply_places(raw: RawReply) -> list[str]:

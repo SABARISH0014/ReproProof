@@ -28,9 +28,12 @@ from reproproof.ai_provider import (
     LiveProvider,
     OwnKeyFound,
     ProviderError,
+    Refusal,
     Reply,
     Request,
     complete,
+    has_own_key,
+    prepare,
     tokens_needed,
 )
 from reproproof.ai_settings import GEMINI, GROQ, OPENROUTER, PROVIDERS
@@ -193,8 +196,30 @@ class _Failure:
     kind: ErrorKind
     # What the provider suggested.
     wait: float | None
+    # Why the reply was refused.
+    refusal: Refusal | None
     # Whether the provider sent an HTTP answer. If not, the job's own time can be the cause.
     answered: bool
+
+
+def _explained(ready: _Ready, failure: _Failure) -> _Ready:
+    """Tell the model why its reply was refused, in fixed words and never with its text.
+
+    Only one more try to the same provider gets this. The conversation stays unchanged.
+    """
+    if failure.kind is not ErrorKind.INVALID_REPLY:
+        return ready
+    request = replace(ready.request, refusal=failure.refusal or Refusal.FORM)
+    try:
+        tokens = tokens_needed(ready.provider, request)
+    except (LimitReached, OwnKeyFound):
+        # The longer request does not fit, or the fixed words look like one of the user's
+        # own keys. Then the same request goes out again.
+        return ready
+    if has_own_key(ready.provider, prepare(request)):
+        # Hiding can also bring other text next to the fixed words.
+        return ready
+    return replace(ready, request=request, tokens=tokens)
 
 
 def _call(guard: Callable[[], float]) -> float | None:
@@ -332,9 +357,14 @@ class AiJob:
             if demand is not None:
                 step.action = "stop"
                 return demand
-            wait = self._retry(step, ready, result, request, retried)
+            again = _explained(ready, result)
+            wait = self._retry(step, again, result, request, retried)
+            if wait is None and again is not ready:
+                # The reason must not cost the job its retry.
+                again, step.why = ready, None
+                wait = self._retry(step, again, result, request, retried)
             if wait is not None:
-                retried = True
+                retried, ready = True, again
                 if wait:
                     self._sleep(wait)
                 if self._closed(ready.provider.name):
@@ -477,7 +507,9 @@ class AiJob:
             self._reasons[step.provider] = error.kind.value
             wait = DEFAULT_WAIT if error.retry_after is None else error.retry_after
             self._breaker.note(step.provider, error.kind, wait)
-            return _Failure(error.kind, error.retry_after, error.status is not None)
+            return _Failure(
+                error.kind, error.retry_after, error.refusal, error.status is not None
+            )
         step.input_tokens = self.usage.records[-1].input_tokens
         # The reply came, but the job has no right to it any more. Its usage stays counted.
         over = None

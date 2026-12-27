@@ -1,4 +1,4 @@
-# AI provider contract (Days 19 to 22)
+# AI provider contract (Days 19 to 23)
 
 `src/reproproof/ai_provider.py` is the one format for every AI provider. An adapter only
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
@@ -20,7 +20,8 @@ OpenRouter adapter since Day 21. They are not connected to the CLI.
    includes failed, timed-out and interrupted requests.
 6. Refuses a reply that reports a cost, and a reply from any model other than the one requested.
 7. Refuses unfinished replies, unknown tools, and wrong or missing arguments. One wrong
-   call refuses the whole reply. Nothing is guessed or corrected.
+   call refuses the whole reply, and so does the marker of hidden text in its arguments. Nothing is
+   guessed or corrected.
 
 Tool definitions, tool names, call IDs and arguments with a credential are refused when they
 are built. The values in an unchecked reply are hidden when it is printed, copied to a dict or
@@ -43,27 +44,87 @@ This finds split keys only partly. Known limits:
 A complete key in one text is found as a whole word, also behind up to three rounds of JSON
 escapes.
 
-**Known limit.** Credentials are found only in the forms that the frozen patterns know. A key is found only as a
-whole word: a letter, digit or underscore directly before or after it can hide it. Passwords
-written in other forms, such as `api_key=` or `--password`, are missed. The Day 20 exact-value
-search closes this only for the user's own configured keys.
+### The rules only for AI text (Day 23)
 
-This limit is older than this contract. It comes from the shared rules, which logs and reports
-use too.
+`src/reproproof/ai_hiding.py` adds rules for text to and from an AI provider, and only for that. The frozen
+patterns and the shared rules in `output_safety.py` are unchanged, because they also decide which
+projects and reports are refused: the new rules would match 7 of 57 package descriptions (all code examples).
 
-| What gets through | For which credentials | Example |
-| --- | --- | --- |
-| a letter, digit or underscore directly before a key | all nine key shapes | `my` + `gsk_...`, or directly after a color code |
-| an underscore directly after a key | Groq, GitHub `ghp_`, AWS, Slack | `gsk_...` + `_log` |
-| a letter or digit directly after a key | AWS | `AKIA...` + `suffix` |
-| an accented or non-Latin letter directly after a key | all but OpenRouter | `gsk_...` + `é` |
-| a password in another form | passwords and tokens | `api_key=`, `dbpassword=`, `passwords=`, `password_file=`, `--password `, `/token=` |
+| Found only by the new rules | Examples |
+| --- | --- |
+| keys and passwords with a name in front | `api_key=`, `OPENAI_API_KEY=`, `"apiKey": "…"`, `passphrase=`, `MYSQL_PWD=`, `dbpassword=`, `accessToken:` |
+| options with a space or in a printed list | `--password x`, `--api-key x`, `"--token", "x"` |
+| other `Authorization` forms, also with an unknown scheme | `Authorization: token …`, `Authorization: ApiKey …`, `Authorization=Basic …` |
+| PGP private key blocks | also without the END line, then to the end of the text |
+| more key formats | plain `sk-`, `sk-svcacct-`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `ASIA`, PyPI, npm, Hugging Face, GitLab |
+| the end of a long key or value | `gsk_…` + `_log`, `AKIA…` + `suffix`, `Bearer abc%def`, `password="a\"b"` |
 
-Tests named `test_known_limit_...` hold every row. A later improvement changes them on purpose.
+- **What stays visible on purpose:** a value that is a version as a whole (`7.3`, not `7.3xK9bQ`), a number of
+  at most three digits, Cargo's `{ version = "7" }` (also with simple
+  `features`, `optional` and `default-features`, but no other field), and after a space the words `PASSWORD`, `PASSWD`, `PASSPHRASE`, `TOKEN`,
+  `SECRET`, `KEY` and `API_KEY` in capitals.
+- **Tool calls are never altered.** A credential in the arguments refuses the whole reply, also something harmless such
+  as `api_key=api_key`. So does the marker `[redacted]`, which stands for hidden text, also in a call ID. A suggested fix can
+  therefore never be one that was changed by hiding.
+- **The retry gives a reason.** After an invalid reply, the one retry to the same provider adds one fixed sentence to the
+  system text: the reply held something like a password or key, held the marker, or had a wrong form.
+  It is added after hiding, so that hiding cannot remove it, and left out if it does not fit
+  the limits or the text then holds one of the user's own keys. The refused value is never repeated. The next provider and the next question do not get the sentence.
+- **Trial:** 0 wrong matches in 13 recorded logs and 12 CI logs. Of 378 lines with risky package
+  names, 6 are hidden wrongly, such as `rpassword = "*"` and `rpassword: not found`. The shared rules already hide 22. A
+  version range such as `rpassword = ">=7, <8"` and a path such as `PWD=/app` are hidden too.
+- **A list, an object or a call is hidden as a whole,** also with others inside and over several lines. One that never
+  closes is hidden to the end of its line. If a text has several hundred
+  of those, fewer if it has many brackets, everything after them can be hidden.
+- **All rules search the original text,** and everything that any of them finds is hidden. A new rule can therefore
+  never cut a text so that an older rule misses the rest. The shared rules run one after another, and hiding one part can
+  bring another credential to light. So everything that they hide step by step is hidden as well. A text
+  split over several pieces is hidden as a whole if the shared rules by themselves would do that.
+- **Speed:** every rule, also the older shared and frozen ones, needs less than 0.1 seconds for the longest allowed text.
+  No existing rule was slow. The whole cleaning needs about one second for a hostile text of that length.
+  Twice the text takes about twice the time. **Lists that never close are slower:** below 16,000 characters the time
+  grows up to 3.5 times when the text doubles. Then the limit on the work stops this (0.2 seconds for
+  16,000 characters, 0.45 for 256,000).
+
+### Known limits
+
+A credential is found only in a form that the rules know.
+
+| What still gets through to an AI provider | Example |
+| --- | --- |
+| a letter, digit or underscore directly before one of the nine older key shapes | `my` + `gsk_...`, or directly after a color code |
+| a letter or digit directly before one of the newer key shapes | `my` + `gho_...` |
+| other password forms | `password_file=`, `jwttoken=`, `/token=`, `-p x`, "password is x", `Cookie: session=` |
+| a password with `/` in a web address | `https://user:a/b@host` |
+| a value that could be a version, or has at most three digits | `api_key=1.2.3`, `dbpassword=123` |
+| a real password that is one of the seven words above | `--password SECRET` |
+| the part of an unquoted value after a space, `,`, `;` or `}` | `api_key=ab,cd` leaves `,cd` |
+| a short word without a digit after an unknown `Authorization` scheme | `Authorization: Custom hunt` leaves `hunt` |
+| a value on another line than the first one, unless it is a closed list or object | `api_key = """a`, or `api_key=[` that never closes, and the rest on the next lines. A list also counts as not closed if a bracket inside it never closes: `api_key=[ x (` |
+| a value that starts with `-` after an option, a name with something after it, or `==` | `--password -x`, `password2=`, `API_KEY_1=`, `config["password"] =`, `api.key=`, `api_key==x` |
+| a list of more than 20,000 letters, a list after `Authorization`, or one directly after a quoted value | `"Authorization": ["token x"]`, `api_key="x"["a", "b"]` |
+| an allowed word or version with one quote too many | `--password SECRET"`, `api_key=7.3"` |
+| a Cargo object that names a field twice; only versions, `true`, `false` and simple feature names can show | `api_key={version="7",optional=true,optional=false}` |
+| a list with a closing bracket in a comment | `api_key=[ # note ]` and the value on the next line |
+| a list in TOML or YAML where a text ends with a backslash before a single quote, and a later text holds a bracket | `api_key=['C:\', 'a]b', 'x']` |
+| SSH2 and PuTTY private key files | `---- BEGIN SSH2 ...`, `PuTTY-User-Key-File-3` |
+| the rest of a key block whose BEGIN line is in another message | two separate messages |
+| a password that is split over several tool arguments; only keys are searched for there | `api_key=` in one, the value in the next |
+
+**Too much is hidden here.** Parsers write `SyntaxError: Unexpected token: (`. To the rules this looks like the start of a
+list. If a closing bracket of the same kind follows later, all lines up to it are hidden, also a line such as
+`ERROR: build failed`. An exception for these words was built and removed again, because it showed values and was
+slow. The 13 recorded logs and 12 CI logs keep all their error lines.
+
+**Known gap in our own logs, reports and projects.** They use only the shared rules and the frozen patterns. So
+`api_key=...` and every other form in the first table above can appear in a report or a log,
+and does not stop a project from being accepted. The user decided on 27 December 2026 to leave this as it is.
+
+Tests named `test_known_limit_...` hold most rows. A later improvement changes them on purpose.
 A search inside words was tried and dropped, because it refused real package names.
 
-**Rule for Days 20 to 22:** until the user has decided about the other password forms, send only
-made-up text or our own approved test cases to a real AI provider.
+**Rule, also after Day 23:** until the user decides otherwise, send only made-up text or our own approved
+test cases to a real AI provider.
 
 Something harmless can still be taken for a credential. `possible_keys` in the record of each
 request therefore lists the places, in this order and each once. A place has only fixed words
@@ -301,7 +362,7 @@ ending is final for the job. It is not connected to the CLI.
 | Problem | What happens |
 | --- | --- |
 | rate limited, unavailable, timeout | wait, one retry, then the next provider |
-| invalid reply | one retry without a wait, then the next provider |
+| invalid reply | one retry without a wait, with a short reason (Day 23), then the next provider |
 | daily quota exhausted, authentication, model unavailable | the next provider at once |
 | request too large for one minute at this provider | the next provider; nothing was sent |
 | payment required | the job stops, and no job of this run sends another request to any provider |
