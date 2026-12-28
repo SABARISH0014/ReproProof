@@ -627,10 +627,10 @@ def test_known_limit_what_the_rules_do_not_know_stays_visible() -> None:
     assert len(signs(hidden_in_both(second))) == 6
 
 
-def test_known_limit_an_at_sign_in_a_password() -> None:
+def test_an_at_sign_in_a_password() -> None:
     log = f"https://user:p@{VALUE}@host"
-    assert VALUE in _hide(log)
-    assert VALUE in extract(log)
+    assert VALUE not in _hide(log)
+    assert VALUE not in extract(log)
     assert VALUE not in extract(log.replace("p@", "p%40"))
 
 
@@ -850,6 +850,30 @@ def test_the_search_for_links_reads_a_long_line_once(part: str) -> None:
     # The laptop needs less than 0.2 seconds, and a second search from every backslash
     # would need minutes.
     assert time.process_time() - before < 5
+
+
+def test_normal_addresses_stay_in_the_log() -> None:
+    log = (
+        "ERROR: git+https://host/project.git@v1.0 failed\n"
+        "ERROR: package @ https://host/file.whl failed\n"
+        "ERROR: git+ssh://git@github.com/org/repo.git@v1.0 failed\n"
+    )
+    shown = extract(log)
+    assert "git+https://host/project.git@v1.0 failed" in shown
+    assert "package @ https://host/file.whl failed" in shown
+    # The shared rules hide the start up to `git@`.
+    assert "github.com/org/repo.git@v1.0 failed" in shown
+
+
+@pytest.mark.parametrize("code", ["", "\x1b[31m", "\\x1b[31m", "\\u001b[0m"])
+def test_a_password_with_an_at_sign_in_an_address_is_hidden(code: str) -> None:
+    for login in (f"user:a@{code}{VALUE}", f"me@mail.invalid:{code}{VALUE}"):
+        shown = extract(f"ERROR: https://{login}@host.invalid/simple failed\nend\n")
+        assert VALUE not in shown
+        # A code in JSON form before the rest of the password hides the whole log.
+        assert "host.invalid/simple failed" in shown or (
+            code == "\\u001b[0m" and HIDDEN_TEXT in shown
+        )
 
 
 def test_the_end_of_one_search_text_and_the_start_of_the_next_are_no_key() -> None:
