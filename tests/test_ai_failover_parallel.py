@@ -273,6 +273,35 @@ def test_the_thread_of_a_late_demand_ends_too() -> None:
         assert not thread.is_alive()
 
 
+def test_a_demand_that_nobody_waits_for_does_not_hold_the_thread() -> None:
+    """As above, but the reply is certainly being read when our time is over."""
+    reading, come = threading.Event(), threading.Event()
+
+    class Late(Wire):
+        def readinto(self, buffer: object) -> int:
+            reading.set()
+            come.wait(10)
+            return super().readinto(buffer)
+
+    before = set(threading.enumerate())
+    target = Target("api.example.invalid", "/x", "Authorization", "Bearer ")
+    with pytest.raises(ProviderError):
+        https_post(
+            target,
+            ApiKey(GROQ_KEY),
+            b"{}",
+            2,
+            lambda host, timeout: Memory(Late(BODY, None)),
+        )
+    assert reading.is_set()
+    left = set(threading.enumerate()) - before
+    come.set()
+    assert left
+    for thread in left:
+        thread.join(5)
+        assert not thread.is_alive()
+
+
 def test_an_interim_answer_is_no_demand() -> None:
     reply = b"HTTP/1.1 100 Continue\r\n\r\n" + BODY
     world, network = World(), Network(reply, TimeoutError())

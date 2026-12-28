@@ -1663,3 +1663,108 @@ run.
   split or written in another way (unless it is a loaded key that is only wrapped or in base64), and passwords,
   `Bearer` values, private keys and web addresses with a password outside the requirements files. The check at the end refuses these last ones,
   but only after the runs. Existing tests expect that, so changing it needs the user's OK.
+
+## Day 23, part 2: tools for the AI
+
+- **Five tools** (approved): read the failure, read the target, list dependencies, list versions, suggest a fix. They are in
+  `ai_tools.py`. The agent loop, the CLI and real AI calls are not part of this day.
+- **`suggest_fix` uses the version selector and the requirement check of the rule-based search**, so there is no second set of rules.
+  A test compares both on 300 random package indexes.
+- **The AI may change every plain pin that is allowed, not only the packages that the failure names.** `list_dependencies` marks
+  the named ones. The rule-based search changes only those.
+  The user decided on 27 Dec 2026 to keep this wider choice. Day 24 saves for each suggestion whether the failure named the package,
+  and whether the rule-based search could have tried that version. Day 31 gives both searches the same number of tries and reports
+  separately the fixes that only the wider choice made possible.
+- **Order for the log** (the user's condition): remove color codes, hide secrets, shorten.
+- **The whole log is hidden before the tool cuts it** (the user's decision on 27 Dec 2026). The tool first kept the last 256 KiB and hid only
+  those. A key block whose BEGIN line was in the part before then showed its values. It now accepts 524,289 bytes, two full
+  captured outputs and a newline, and refuses more.
+- **The log is searched with and without its color codes** (approved on 27 Dec 2026), and what either search finds is hidden. After
+  `password=<color>`, the search without codes took the name on the next line for the value and showed the real one.
+- **After a color code, the rule for web addresses runs once for each address,** not at every code. It finds the same, and the slowest
+  log then needs about 8 seconds instead of more than 12.
+- **The tools search the original log for the user's own keys** (approved on 27 Dec 2026) and refuse to work without the loaded keys. In a key that is
+  wrapped over two lines, hiding can leave up to 15 letters and digits, too few for the search before sending.
+- **Known limit: an own key in short pieces** (the user's decision on 27 Dec 2026). If a key is broken into pieces of 12 or fewer
+  characters with other letters or digits between them, both searches can miss it: the one of the tools and the one before sending. An
+  example with a made-up key, broken by a table:
+
+      | gsk_MadeUp | text number 0 |
+      | 7Qw2Er9Ty4 | text number 1 |
+      | Ui6Op1As8D | text number 2 |
+
+  The same happens with a time, a line number or a prefix such as `app-1 |` on each line. A key that is whole or only wrapped is found.
+  Measured, not added: a search for two pieces of 8 characters of one key. It would miss only pieces of 1 to 7 characters. It refused
+  none of 441 full-size logs of hashes and none of the recorded logs by mistake, and needed 0.06 seconds more. It can be added later.
+- **Keeping keys out of the containers is the main protection. The searches of the log are a second one.** A log can hold a key only if the
+  key was in a container, or if a program there made it up. `test_no_key_of_the_user_reaches_a_container` checks
+  variables, mounted folders, copied files and command lines with made-up keys. Projects with a key are refused before (see above).
+- **An error while hiding gives one fixed sentence.** Only the type of the error is kept.
+- **`ToolResult` in `ai_provider.py` no longer prints its text.** This is the only change outside the tools and the version search.
+  One existing test counted hidden places in the printed request. The user approved one changed line on 28 Dec 2026: it now reads the real contents.
+- **Six fixes after the first Codex review** (28 Dec 2026, approved by the user):
+  - An own key was missed if a log was colored, wrapped over short lines and written as JSON. So was a password with such codes around its
+    name. Codes that are written as text are now left out in one more search. All searches together decide what is hidden. In 13,702
+    made-up logs nothing that was hidden before became visible. The five recorded logs give the same result.
+  - The independent check added the form of Rust, `\u{1b}[`, and found that one new test could not fail. Both are fixed.
+  - A value after more than 4,096 blank signs was missed if its name followed a color code.
+  - A refused log (too long, or no keys loaded) is no longer in the local values of the error.
+  - A key that could become a suggested version is refused when it is loaded: only digits, or digits with `post`. Then an index can never
+    bring a key into a container as a version. A key like another version, such as one with `rc1`, still loads, but the tools never suggest
+    such a version. The tools still do not keep the keys. The keys of the three providers have other letters.
+  - `read_failure` returns nothing if the time is over after hiding.
+- **Three fixes after the second Codex review** (28 Dec 2026, approved by the user):
+  - The search without written color codes knew only codes of up to 40 characters. Rich writes longer ones. A second search (`ANY_WRITTEN_CODE`)
+    has no such limit and also leaves out titles of windows and links. The first one stays: with the second one alone, some made-up
+    secrets became visible. A written code without an end, such as `\e[1;31secret=...`, is found by `WRITTEN_START`.
+  - `_search` returns the hidden text and its places from one search. Before, the same text was searched twice. A test compares both.
+  - The time is checked again after the last hiding of every result. If it is over, no tool returns any text.
+  - The independent check found that a password after `\e[1;31--password` was still shown, that a late and bad answer of the index stayed linked to
+    the error for the time, and that no test needed the first search. All three are fixed.
+  - In about 21,000 made-up logs no secret that was hidden before became visible. The recorded logs give the same result, and in fresh
+    output of pip nothing more is hidden, also with long colors and written as text.
+- **Four fixes after the third Codex review** (28 Dec 2026, approved by the user, who also allowed one more narrow Codex check):
+  - Rich writes links to Windows paths. Written as text, their backslashes stopped the search for titles and links. A third search
+    (`WRITTEN_LINK`) knows them. It tells a path from a code by the number of backslashes: a path has twice as many. The number
+    in front of a code is found exactly, because a first version that tried every backslash needed minutes for some logs. The independent
+    check showed that this is needed for a folder such as `C:\examples`, because `\e` can also start a code. The first two stay, because without them some made-up secrets became visible.
+  - The search for the user's own keys joined two texts. The end of one and the start of the other could look like a key, and an ordinary
+    log was refused. Every text is searched by itself now.
+  - After the time was over, the error still held the shortened log in local values. The text is deleted before.
+  - A made-up log needed 20 seconds. More tuning would not end this, so hiding stops at a limit (`MAX_HIDING`), and nothing of the log is shown.
+  - In about 16,000 made-up logs no secret that was hidden before became visible. Recorded logs and fresh output of pip give the same result.
+- **Four tests were added for Day 19's deliberate bugs** (28 Dec 2026), without a change of the code. After the new rules of Day 23, four of the
+  107 bugs were no longer caught: a credential that is left after hiding, one behind very deep nesting, a split key that starts inside an
+  escape, and a key split over argument names.
+- **Known limit: a key directly after a letter in AI text, cut inside the escape of its first letters,** such as `ok\u00` and then
+  `67sk_...`. Without a letter before it, it is found. The user's own keys are found in every case.
+- **The gap with `@` in a password is a separate task.** The shared rule is also used for logs and reports, and normal addresses such as
+  `git+https://host/project.git@v1.0` must stay visible.
+- **Open for Day 24: text that is lost before the tool sees it.** (1) The capture (`step_subprocess_executor`) keeps only the last 256 KiB of each
+  output. (2) `_InstallLog` in `repair.py` joins both outputs and cuts them to 256 KiB together. In both cases the start of a
+  secret can be missing. Day 24 must at least give the tool the outputs from before cut 2. To decide: does the tool get both outputs
+  separately, each with a note whether its start is missing, and what happens with an output whose start is missing.
+- **The first two lines of a log that was cut before are dropped, after hiding.** The cut can fall inside a secret or its name. The
+  independent review found that dropping the first line before hiding showed a value whose name stood on that line.
+- **An index failure is told to the AI and kept in `index_failed`**, so that the search cannot take it for "no version found".
+- **`Proposer` in the search loop does not pass the log or the packages that were already edited.** Day 24 must bring both to the tools.
+
+## Full and lighter process (28 December 2026)
+
+Approved by the user, to save time without dropping checks where a mistake could show a key, run unsafe code or make a result wrong.
+
+- **The rules are in AGENTS.md,** "Full and lighter process". They say which work needs the full process, what the lighter one still includes, and when
+  the complete set of tests and deliberate bugs runs.
+- **Why:** on Day 23 every fix of the log tool was followed by the complete set of deliberate bugs (about 45 minutes), and reviews found
+  problems while these runs were still going. Now the reviews come first, and the complete set runs once on the final code.
+- **What does not change:** the full suite before every commit of code, checks on all three systems, Codex for security code, and the user merges.
+- **The log tool of Day 23 finishes under the older rules.**
+- **For the Day 24 plan:** propose sending the AI a short list of facts instead of raw log text. Show on the recorded failures which facts it
+  would get, and whether they are enough to choose the right repair. The rule, AI and hybrid search must still be compared fairly.
+
+## Time limit of the checks on GitHub (28 December 2026)
+
+- **The limit for each system is 30 minutes instead of 15,** approved by the user. The Windows check needed 14 minutes before the log tool and was
+  stopped at 15 with it, after 93% of the tests and without a failed one. All tests still run. The repository is public, so the standard
+  machines cost nothing.
+- **Possible later:** split the Windows tests into two parallel jobs. The tests for AI text need about 10 of the 15 minutes.

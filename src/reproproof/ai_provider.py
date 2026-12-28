@@ -413,7 +413,12 @@ class KeyRing(_Hidden):
             if type(key) is not ApiKey:
                 raise ValueError("Expected provider keys")
             letters = _key_letters(key.reveal())
-            if len(letters) < MIN_KEY_LETTERS or len(set(letters)) < MIN_KEY_VARIETY:
+            if (
+                len(letters) < MIN_KEY_LETTERS
+                or len(set(letters)) < MIN_KEY_VARIETY
+                # The version of a package could be such a key, as in 1.2.post3.
+                or letters.lower().replace("post", "").isdigit()
+            ):
                 # It would match ordinary text.
                 raise ValueError("A key is too short or too simple")
             pieces |= _windows(letters, KEY_STEP)
@@ -760,6 +765,10 @@ class ToolResult:
     name: str
     content: str
     is_error: bool = False
+
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows a log."""
+        return f"{type(self).__name__}(<{len(self.content)} characters>)"
 
     def __post_init__(self) -> None:
         _require_call_id(self.call_id)
