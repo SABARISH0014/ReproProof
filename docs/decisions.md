@@ -1761,3 +1761,10 @@ Approved by the user, to save time without dropping checks where a mistake could
 - **The log tool of Day 23 finishes under the older rules.**
 - **For the Day 24 plan:** propose sending the AI a short list of facts instead of raw log text. Show on the recorded failures which facts it
   would get, and whether they are enough to choose the right repair. The rule, AI and hybrid search must still be compared fairly.
+
+## Time limit of the checks on GitHub (28 December 2026)
+
+- **The limit for each system is 30 minutes instead of 15,** approved by the user. The Windows check needed 14 minutes before the log tool and was
+  stopped at 15 with it, after 93% of the tests and without a failed one. All tests still run. The repository is public, so the standard
+  machines cost nothing.
+- **Possible later:** split the Windows tests into two parallel jobs. The tests for AI text need about 10 of the 15 minutes.
