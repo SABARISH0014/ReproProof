@@ -86,16 +86,93 @@ projects and reports are refused: the new rules would match 7 of 57 package desc
   grows up to 3.5 times when the text doubles. Then the limit on the work stops this (0.2 seconds for
   16,000 characters, 0.45 for 256,000).
 
+### The tools for the AI (Day 23, part 2)
+
+`src/reproproof/ai_tools.py` holds five tools for one failed install. They are not connected to the CLI, and the loop that
+asks the AI again comes on Day 24.
+
+| Tool | Result |
+| --- | --- |
+| `read_failure` | the last lines of the failed install log and its first errors, at most 3,500 characters |
+| `read_target` | system, CPU and Python version from the probe |
+| `list_dependencies` | the lines with a plain `==` pin that may be changed; those that the failure names come first |
+| `list_versions` | other versions of one of these packages that install on the target, nearest first |
+| `suggest_fix` | takes a package and a version, and collects a checked candidate |
+
+- **No tool runs a command, opens an address, reads a file or changes the project.** Only the package index is asked, only for
+  a package from the list, once for each package (again after a failure), and within one time limit.
+- **A suggested fix is checked by the code of the rule-based search:** the same files, Python versions, withdrawn and
+  pre-release versions, and requirements of other packages. The search loop still has to test it. One difference: the AI
+  may choose any version that passes, and any pinned line. The rule-based search takes the three nearest versions
+  of the packages that the failure names.
+- **First the original log is searched for the user's own keys,** with and without its color codes. The tools cannot be made without the
+  loaded keys, and do not keep them. If a key is found, `OwnKeyFound` names only the place `log`, and the job must stop. The search
+  before sending stays as a second check. This first search is needed because hiding and shortening can leave a piece of a key that is
+  too short to find.
+- **Then the log is handled in this order:** credentials are searched in the whole log, with its color codes and without them, and
+  everything that either search finds is hidden. Color codes, control and invisible characters are removed. Then the log is cut to its last
+  262,144 characters and shortened. A credential directly after a color code is found too.
+  The tool accepts at most 524,289 bytes: two captured outputs of 262,144 bytes and the newline between them.
+- **Color codes that stand in the log as text** (`\u001b[32m`, `\u{1b}[`, `\x1b[`, `\033[`, `\e[`, `^[[`, also with more backslashes) stay in the text. Three
+  more searches run without them, and they can only hide more. The second one also leaves out long codes, titles of windows and links. The
+  third one also knows titles and links that hold a backslash or `^`, such as a link to `C:\build`.
+  A name or a key directly after a written code that has no end is found too.
+- **If hiding fails,** the model gets only "The log could not be read safely." `hiding_error` holds the type of the error, not its message.
+- **A printed tool result shows only its type and length.** A printed `Request` leaves out these results too, but still shows its other texts.
+- **Where a log was cut, two more lines are dropped,** because the cut can fall inside a secret or its name. This happens after hiding, also
+  if the start was already missing when the log reached the tool. A log that starts inside a key block is dropped up to its END line.
+- **Every result passes the hiding rules,** also errors and what comes from the package index, and has at most 4,000 characters.
+  `complete()` searches it again. Errors are fixed sentences. From the index only version numbers are shown.
+- **A call that holds a credential or the marker of hidden text is refused again here,** although `complete()` already refuses it.
+- **Size:** by our estimate the definitions need about 700 tokens, a full log extract 2,000, a full list of packages 2,700.
+
+Known limits:
+
+- **Text that was missing before the log reached the tool cannot help to find a secret.** The capture of a command keeps the last
+  262,144 bytes of standard output and of standard error, each by itself. So the BEGIN line of a key, `api_key=[` or `password=` can be
+  gone, and later values can stay visible. If the start of the second output is missing, that place is in the middle of the
+  log, where no line is dropped. If the BEGIN line is in the log, everything after it is hidden, up to its END line or to the end.
+- **The search joins both outputs and cuts them to 262,144 bytes before it reads them** (`_InstallLog` in `repair.py`). The tool must
+  not get that shorter log. This is an open decision for Day 24.
+- **A list that never closes** is hidden only to the end of its line, as in every other text.
+- **A log that never held one of the user's own keys as a whole,** such as `gsk_abc***xyz` or a log whose start is missing: up to 15 letters and
+  digits of the key can go through. From 16 on, the piece is found.
+- **An own key in pieces of 12 or fewer characters, with other letters or digits between them,** such as a key that a table breaks over
+  several rows. Both searches can miss it. The example and the measurements are in docs/decisions.md (Day 23, part 2).
+- **Some rare invisible signs and color codes are not removed from a log,** such as U+FE0F, U+061C, `ESC # 8`, `#033[0m` or `\x9b0m`. A word such as
+  `password` with one inside is not recognized, and its value stays visible.
+- **A link to a Windows path from a program that writes the color code as text but leaves the backslashes of the path single.** `repr` and
+  JSON double them. No real program that does this is known.
+- **A link to a path or address that holds `^[` or `^G`,** such as a folder named `^[0m`, written as text. A key or a password that such
+  links split can stay visible.
+- **A key directly after a letter that is cut inside the escape of its first letters,** such as `ok\u00` and then `67sk_...`. Without a letter
+  before it, it is found. The user's own keys are found in every case.
+- **What the rules do not know in either form of the log stays visible,** for example in a broken web address, or after a name that
+  follows another letter. Two made-up logs of this kind are tests.
+- **Two credentials with only a color code between them:** a value with a space after an unquoted value, or a list directly after a quoted
+  value, stays visible, as in every other text.
+- **Time:** hiding a log stops after 10 seconds of processor time (`MAX_HIDING`). Then the model gets only the sentence for a failed hiding and nothing
+  of the log, and `hiding_error` is `HidingTooSlow`. The step that is running ends first, so the slowest log found so far needed 12.9 seconds
+  on the laptop, with other programs running. Ordinary pip logs of the full size needed 1.3 to 5.3 seconds. On a computer of half the speed
+  such a log can be refused. Hiding happens at most once for each failed install, and the time limit is checked only before and after that. It is checked again after the last hiding
+  of every result. If the time is over then, no tool returns any text, and an error report
+  with local values holds nothing of the log.
+
+The log is text from other programs and can hold instructions for the AI. The tool's description says
+that it is only data, but that does not stop every model. Such text can at most lead to a wrong suggestion,
+which is still checked and tested.
+
 ### Known limits
 
 A credential is found only in a form that the rules know.
 
 | What still gets through to an AI provider | Example |
 | --- | --- |
-| a letter, digit or underscore directly before one of the nine older key shapes | `my` + `gsk_...`, or directly after a color code |
+| a letter, digit or underscore directly before one of the nine older key shapes | `my` + `gsk_...`, or directly after a color code (not in the log extract, see above) |
 | a letter or digit directly before one of the newer key shapes | `my` + `gho_...` |
 | other password forms | `password_file=`, `jwttoken=`, `/token=`, `-p x`, "password is x", `Cookie: session=` |
 | a password with `/` in a web address | `https://user:a/b@host` |
+| the part of a password after an `@` in a web address; `%40` is fine | `https://user:a@b@host` leaves `b@host`. The shared rule has this gap, so our own logs and reports have it too |
 | a value that could be a version, or has at most three digits | `api_key=1.2.3`, `dbpassword=123` |
 | a real password that is one of the seven words above | `--password SECRET` |
 | the part of an unquoted value after a space, `,`, `;` or `}` | `api_key=ab,cd` leaves `,cd` |
@@ -156,7 +233,7 @@ A request that a limit or the model list refuses is not sent and has no record. 
 32 parts of a reply, and the allowed length of each field, are searched for places. A longer
 reply is refused anyway.
 
-The main protection is that our tools never handle keys. The search for the exact values of
+The main protection is that our tools never keep or show keys. `AiTools` receives the loaded keys only to search the log. The search for the exact values of
 the loaded keys is described below.
 
 Known limit: if our own code builds a tool or a message with a credential in it, a traceback
@@ -206,7 +283,7 @@ only the place: `request headers` or `request body`.
   first key, except by a very unlikely chance.
 - **Known limits of this search:** pieces shorter than 16 letters and digits with other text
   between them; a key written in another way, such as hexadecimal, reversed or in other
-  letter case. Our tools never handle keys, so none of these can arise by themselves.
+  letter case. Our tools never write a key, so none of these can arise by themselves.
 
 The model and the address of an adapter are fixed when it is made. An adapter also refuses another
 model or a request above the limit of a minute by itself, for a caller that skips `complete()`.

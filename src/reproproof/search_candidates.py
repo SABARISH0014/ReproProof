@@ -21,7 +21,12 @@ from reproproof.search_control import (
     Exhaustion,
     require_positive_count,
 )
-from reproproof.search_profile import apply_facts, target_facts
+from reproproof.search_profile import (
+    ApplicableGraph,
+    TargetFacts,
+    apply_facts,
+    target_facts,
+)
 from reproproof.search_state import ConstraintEdit, SearchState
 from reproproof.search_structures import Candidate, WheelStatus
 from reproproof.search_trace import Action, Reason, SearchTrace
@@ -99,6 +104,21 @@ def _allowed_releases(
         if all(item.contains(version, prereleases=True) for item in known):
             allowed.append(release)
     return tuple(allowed)
+
+
+def unknown_data(
+    applicable: ApplicableGraph, facts: TargetFacts
+) -> tuple[UnknownData, ...]:
+    """Say what candidates for this graph and target are not checked against."""
+    unchecked = {
+        UnknownData.OTHER_REQUIREMENTS: not applicable.graph.complete,
+        UnknownData.CANDIDATE_DEPENDENCIES: True,
+        UnknownData.TARGET_ONLY_PACKAGES: True,
+        UnknownData.TARGET_PROFILE: not facts.verified,
+        UnknownData.TARGET_FILES: not facts.files_decidable,
+        UnknownData.MARKERS: applicable.undecided > 0,
+    }
+    return tuple(item for item, applies in unchecked.items() if applies)
 
 
 def _time_left(deadline: float, now: Callable[[], float]) -> float:
@@ -209,15 +229,7 @@ def generate_candidates(
             )
     # merge_candidates sorts by state key and would lose the nearest-first order.
     ranked.sort(key=lambda item: item[:2])
-    unchecked = {
-        UnknownData.OTHER_REQUIREMENTS: not graph.complete,
-        UnknownData.CANDIDATE_DEPENDENCIES: True,
-        UnknownData.TARGET_ONLY_PACKAGES: True,
-        UnknownData.TARGET_PROFILE: not facts.verified,
-        UnknownData.TARGET_FILES: not facts.files_decidable,
-        UnknownData.MARKERS: applicable.undecided > 0,
-    }
     return CandidateBatch(
         tuple(candidate for _, _, candidate in ranked),
-        tuple(item for item, applies in unchecked.items() if applies),
+        unknown_data(applicable, facts),
     )

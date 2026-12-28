@@ -17,3 +17,20 @@
 - Ensure paths and commands work on Windows.
 - Keep known fixes and negative-control patches outside the repository and out of agents' discovery context. Only the independent verifier may read them, using its explicit directory setting and the repository's SHA-256 manifest.
 - Repair agents and candidate generation receive a copy of the selected case's `project/` and its failure output. The `--case` benchmark runner reads the in-repo case metadata and its hash-checked oracle files for validation. Candidate search receives no oracle data.
+
+## Full and lighter process
+
+Approved by the user on 28 Dec 2026. The log tool of Day 23 (branch p51-d23-ai-tools) still finishes under the older rules.
+
+- The full process stays for anything that touches:
+  - API keys, passwords or text sent to an AI provider;
+  - containers, project copies, uploads, ZIP files, URLs or downloads;
+  - sign-in, access rules or the public API;
+  - the search, the validation, the oracle, or what counts as a verified repair;
+  - evidence, benchmark results, gates or frozen contracts.
+- The lighter process is for the rest, such as page layout, report wording, command help and documents: one independent check, one Codex review, the full suite once before the commit, and green checks on all three systems. For changes to documents only, the document checkers are enough.
+- A new language adapter uses the full process if it changes how containers run or what is downloaded. Otherwise it uses the lighter one, plus a real repair and a negative control for each language.
+- Every plan says which process it uses and why, and lists what blocks and what is a known limit. If the work turns out to touch something of the first list, switch to the full process and tell the user.
+- If the one Codex review of the lighter process finds a blocking problem, fix it. One more review of only that fix is allowed.
+- While fixing, run only the tests and deliberate bugs for the changed code. Run the complete set once on the final code, after the reviews and before the commit. If the code changes after that, repeat the parts it affects and the full suite.
+- Run the reviews before the long runs. Keep the laptop plugged in and awake during long runs.

@@ -66,6 +66,7 @@ from reproproof.ai_provider import (
     Opaque,
     Parameter,
     ParameterType,
+    PossibleKey,
     Provider,
     ProviderError,
     RawCall,
@@ -925,7 +926,7 @@ def test_credentials_are_hidden_before_sending() -> None:
     )
     provider = FakeProvider(MODEL.provider, [raw()])
     complete(provider, request, AiUsage(), allowed=ALLOWED)
-    sent = str(provider.requests[0])
+    sent = str(asdict(provider.requests[0]))
     assert SECRET not in sent
     assert KEY_SHAPE not in sent
     assert sent.count("[redacted]") == 4
@@ -1000,7 +1001,7 @@ def test_a_split_or_escaped_credential_is_hidden(texts: tuple[str, ...]) -> None
     sent = provider.requests[0]
     assert isinstance(sent.messages[1], AssistantMessage)
     assert not shown(sent.messages[1].text)
-    assert not shown(str(sent))
+    assert not shown(str(asdict(sent)))
 
 
 @pytest.mark.parametrize("cut", [3, 15, 30])
@@ -1316,6 +1317,7 @@ def test_the_record_says_where_a_possible_key_was_but_not_what() -> None:
         "reply call 2 arguments",
     )
     shown = json.dumps(usage.record()) + repr(record) + everything_shown(error)
+    shown += str(asdict(prepare(request)))
     assert '"message 3 result 2"' in shown
     assert SECRET not in shown
     assert KEY_SHAPE not in shown
@@ -1504,6 +1506,41 @@ def test_long_results_are_not_hidden_because_of_their_sum() -> None:
     results = ToolResults((replace(ONE, content=long), replace(TWO, content=long)))
     request = ask(MODEL, QUESTION, CALLS, results)
     assert prepare(request) == request
+
+
+def test_a_credential_that_is_left_after_hiding_hides_the_whole_text() -> None:
+    text = f"--password --password basic {SECRET}"
+    assert contents(prepare(results_request(text))) == ["[redacted]"]
+
+
+def test_a_split_key_that_starts_inside_an_escape_is_found() -> None:
+    # The letter before the key belongs to the same piece as the start of the escape.
+    pieces = ["ok\\u00", "67" + KEY_SHAPE[1:15], KEY_SHAPE[15:]]
+    assert contents(prepare(results_request(*pieces))) == ["[redacted]"] * 3
+    request = replace(ask(MODEL), tools=(PICK,))
+    reply = raw(RawCall("pick", {"names": pieces}))
+    assert refused(reply, request=request).kind is ErrorKind.INVALID_REPLY
+
+
+def test_a_key_split_over_argument_names_is_refused() -> None:
+    names = {KEY_SHAPE[:15]: "!", KEY_SHAPE[15:]: "!"}
+    with pytest.raises(PossibleKey) as caught:
+        AssistantMessage((ToolCall("1", "look_up", json.dumps(names)),))
+    assert caught.value.place == "arguments of all calls together"
+
+
+@pytest.mark.parametrize("depth", [0, 5_000, 100_000])
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"https://user:{SECRET}@example.invalid",
+        f"-----BEGIN RSA PRIVATE KEY-----\n{SECRET}",
+    ],
+)
+def test_a_credential_behind_deep_nesting_is_refused(text: str, depth: int) -> None:
+    """The shared search stops at the nesting, so the text is searched as it is."""
+    with pytest.raises(PossibleKey):
+        Tool("look_up", "[" * depth + text)
 
 
 @pytest.mark.parametrize("depth", [500, 1100, 5000, 100_000])

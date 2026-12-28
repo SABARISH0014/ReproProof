@@ -49,6 +49,7 @@ from reproproof.ai_provider import (
     complete,
 )
 from reproproof.ai_settings import GEMINI, GROQ
+from reproproof.ai_settings import PROVIDERS as SETTINGS
 
 PROVIDERS = ("gemini", "groq")
 
@@ -539,3 +540,46 @@ def test_a_request_without_a_key_passes() -> None:
     assert reply.message.text == "Done."
     assert service.keys == [GROQ_KEY]
     assert not KEYS.found_in(json.dumps(service.bodies))
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "31208479.53768124.20594638",
+        "31208479.53768124.20594638.post71",
+        "9!31208479.53768124.2059463",
+        "3120847953768124205946",
+    ],
+)
+def test_a_key_that_could_be_a_version_is_refused(tmp_path: Path, number: str) -> None:
+    with pytest.raises(ValueError, match="too short or too simple") as caught:
+        KeyRing({"gemini": ApiKey(number)})
+    assert number not in str(caught.value)
+    path = tmp_path / "keys.txt"
+    path.write_text(f"GOOGLE_API_KEY={number}\nGROQ_API_KEY={GROQ_KEY}\n")
+    with pytest.raises(KeyFileError, match="^GOOGLE_API_KEY is empty, too") as failed:
+        load_keys(path)
+    assert number not in str(failed.value)
+
+
+def test_keys_in_the_real_formats_still_load(tmp_path: Path) -> None:
+    source_ = random.Random(28)
+    letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789"
+
+    def made(start: str, size: int, signs: str = letters) -> str:
+        return start + "".join(source_.choice(signs) for _ in range(size))
+
+    path = tmp_path / "keys.txt"
+    for _ in range(200):
+        keys = {
+            "gemini": source_.choice(
+                [made("AI" + "za", 35, letters + "_-"), made("AQ" + ".", 50)]
+            ),
+            "groq": made("gs" + "k_", 52),
+            "openrouter": made("sk-" + "or-v1-", 64, "0123456789abcdef"),
+        }
+        path.write_text(
+            "".join(f"{SETTINGS[name].key_name}={key}\n" for name, key in keys.items())
+        )
+        ring = load_keys(path, tuple(keys))
+        assert all(ring.key(name).reveal() == key for name, key in keys.items())
