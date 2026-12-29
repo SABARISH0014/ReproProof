@@ -7,7 +7,7 @@ left out, and only the name of its field is recorded.
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import get_args
 
@@ -21,8 +21,9 @@ from reproproof.classifier import (
 from reproproof.contracts import EnvironmentProfile, TargetSpec
 from reproproof.environment import CPU, OS, _decode_probe
 from reproproof.failure_targets import Precision, RepairTargets
+from reproproof.python_candidates import _version
 from reproproof.search_candidates import MAX_PACKAGES, UnverifiedTarget, _pin
-from reproproof.search_loop import LogEvidence
+from reproproof.search_loop import LogEvidence, RunRecord
 from reproproof.search_profile import target_facts
 
 UNKNOWN = "unknown"
@@ -43,6 +44,8 @@ PRECISIONS = frozenset(get_args(Precision))
 SYSTEMS = frozenset(OS.values())
 CPUS = frozenset(CPU.values())
 LIBCS = frozenset({"glibc", "musl"})
+# Never the oracle. Its result ends the search, so no strategy may learn from it.
+STEPS = frozenset({"install", "build", "test"})
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,49 @@ def _missing(value: object) -> bool:
     return value is None or value in ("", UNKNOWN)
 
 
+def _failed_attempt(
+    run: RunRecord, project: Collection[str], left_out: list[str]
+) -> dict[str, object] | None:
+    """Describe one tested change that failed. What does not fit is left out."""
+    changes = []
+    for edit in run.edits:
+        old, new = (
+            text.removeprefix("==")
+            for text in (edit.from_constraint, edit.to_constraint)
+        )
+        if (
+            not is_package_name(edit.package)
+            or _version(old) is None
+            or _version(new) is None
+        ):
+            left_out.append("failed_attempt")
+            return None
+        changes.append({"name": edit.package, "from": old, "to": new})
+    if run.step not in STEPS:
+        left_out.append("failed_attempt")
+        return None
+    attempt: dict[str, object] = {"changes": changes, "failed_step": run.step}
+    if run.log is not None:
+        failure = run.log.failure
+        for field, value, known in (
+            ("kind", failure.category, KINDS),
+            ("rule", run.log.rule_id, RULE_IDS),
+        ):
+            if value in known:
+                attempt[field] = value
+            else:
+                left_out.append(field)
+        # A name that is no line of the project came only from the log. It is never sent.
+        named = [
+            name
+            for name in failure.packages
+            if name in project and is_package_name(name)
+        ]
+        left_out += ["package"] * (len(failure.packages) - len(named))
+        attempt["packages"] = named
+    return attempt
+
+
 def failure_facts(
     log: LogEvidence,
     targets: RepairTargets,
@@ -91,8 +137,14 @@ def failure_facts(
     target: TargetSpec,
     *,
     wheel_only: bool,
+    tried: Sequence[RunRecord] = (),
+    project: Collection[str] = (),
+    changed: bool = False,
 ) -> FailureFacts:
     """Build the facts from the checked evidence and the probed profile of the target.
+
+    `tried` holds the failed attempts, oldest first, and `project` the pinned packages of
+    the project. `changed` says that the last attempt stays, and this is its failure.
 
     What was not probed is "unknown". Nothing is ever read from this computer.
     """
@@ -168,6 +220,15 @@ def failure_facts(
             lambda text: LIBC.fullmatch(text) is not None,
         )
     facts["target"] = machine
+    attempts = [
+        (run, found)
+        for run in tried
+        if (found := _failed_attempt(run, project, left_out)) is not None
+    ]
+    for run, found in attempts:
+        found["still_applied"] = changed and run is tried[-1]
+    if attempts:
+        facts["failed_attempts"] = [found for _, found in attempts]
     return FailureFacts(
         facts, tuple(str(item["name"]) for item in packages), tuple(left_out)
     )

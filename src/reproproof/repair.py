@@ -15,7 +15,10 @@ from uuid import uuid4
 
 from reproproof.acquisition import AcquiredProject, acquire_local
 from reproproof.adapters.python import READ_LIMIT, PythonAdapter
-from reproproof.ai_provider import KeyRing
+from reproproof.ai_agent import IN_LOG, AiAgent
+from reproproof.ai_failover import AiJob
+from reproproof.ai_provider import MAX_REQUESTS, MAX_TOKENS, KeyRing, OwnKeyFound
+from reproproof.ai_tools import _holds_own_key
 from reproproof.cases import resolve_oracle_command
 from reproproof.classifier import (
     MAX_EXCERPT,
@@ -95,6 +98,9 @@ Outcome = Literal["compatible", "repaired", "not_repaired", "unavailable"]
 RepairMethod = Literal["search", "single-pass"]
 # "full" means that a supplied oracle passed in both clean runs.
 RepairValidation = Literal["full", "limited"]
+# Starts the AI requests of one job. It gets the seconds that the job has left.
+StartAi = Callable[[float], AiJob]
+NOT_SHOWN = "Not shown, because one of your own API keys was found"
 # Receives the captured output of a failed project step while it is in memory.
 LogReader = Callable[[Step, CommandResult, FailureClassification], None]
 
@@ -128,6 +134,9 @@ class RepairReport:
     method: RepairMethod | None = None
     # Why the single-pass method took over from the search.
     fallback: Fallback | None = None
+    # What the AI did, and who suggested the candidate. Set only if the AI search began.
+    ai: dict[str, object] | None = None
+    ai_chosen: tuple[dict[str, object], ...] = ()
 
     @property
     def repair_validation(self) -> RepairValidation | None:
@@ -238,6 +247,7 @@ def _attempt(
     supplied_validation: SuppliedValidation | None,
     read_output: LogReader | None = None,
     keep_late: bool = False,
+    check_install: Callable[[CommandResult], None] | None = None,
 ) -> Attempt:
     if remaining() < timeout:
         return _budget_expired(label, "install")
@@ -265,6 +275,7 @@ def _attempt(
                 supplied_validation,
                 read_output,
                 keep_late,
+                check_install,
             )
         if container.cleanup_note:
             limit = MAX_EXCERPT - len(container.cleanup_note)
@@ -302,6 +313,7 @@ def _run_steps(
     supplied_validation: SuppliedValidation | None,
     read_output: LogReader | None = None,
     keep_late: bool = False,
+    check_install: Callable[[CommandResult], None] | None = None,
 ) -> Attempt:
     steps: tuple[tuple[Step, tuple[Argv, ...]], ...] = (
         ("install", plan.install),
@@ -335,6 +347,9 @@ def _run_steps(
                 timeout=min(timeout, available),
                 install_policy=install_policy,
             )
+            if step == "install" and check_install is not None:
+                # Before anything else, so that no result of the install skips it.
+                check_install(result)
             if remaining() <= 0 and not (keep_late and result.exit_code is not None):
                 return _budget_expired(label, step)
             if step == "oracle" and supplied_validation:
@@ -443,10 +458,28 @@ def _tail(stream: bytes, size: int) -> bytes:
     return kept.partition(b"\n")[2]
 
 
+class _FullLogs:
+    """Hold the output of failed installs from before `_InstallLog` cuts it.
+
+    It is only searched for the user's own keys. An error report does not show it.
+    """
+
+    def __init__(self) -> None:
+        self._kept: list[tuple[LogEvidence, bytes]] = []
+
+    def keep(self, evidence: LogEvidence, result: CommandResult) -> None:
+        self._kept.append((evidence, result.stdout + b"\n" + result.stderr))
+
+    def read(self, evidence: LogEvidence) -> bytes:
+        # Two logs can give equal evidence, so the object itself decides.
+        return next(log for known, log in self._kept if known is evidence)
+
+
 class _InstallLog:
     """Hold what the latest failed install said, for the bounded search."""
 
-    def __init__(self) -> None:
+    def __init__(self, full: _FullLogs | None = None) -> None:
+        self._full = full
         self.evidence: LogEvidence | None = None
         self.unreachable = False
 
@@ -463,6 +496,8 @@ class _InstallLog:
             failure, output + b"\n" + errors, capped=size >= STEP_OUTPUT_LIMIT
         )
         self.unreachable = index_unreachable(errors, output)
+        if self._full is not None:
+            self._full.keep(self.evidence, result)
 
     def correct(self, attempt: Attempt) -> Attempt:
         """Record a lost index as unavailable, not as a failure of the project."""
@@ -569,6 +604,7 @@ def repair_project(
     search: SearchLimits | None = None,
     own_keys: KeyRing | None = None,
     searched: tuple[str, KeyRing | None] | None = None,
+    ai: StartAi | None = None,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation.
 
@@ -578,6 +614,8 @@ def repair_project(
     AI keys, if there are any. A project with an API key is refused at the start.
     `searched` is the hash of a source tree that `refuse_api_keys` has already searched,
     and the keys that it searched for. With other keys, everything is searched again.
+    With `ai`, the AI chooses the candidates of the bounded search. The rule-based
+    methods are then never used, whatever happens to the AI.
     """
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
@@ -585,8 +623,13 @@ def repair_project(
         raise ValueError("Invalid total timeout")
     if install_policy not in ("wheel-only", "allow-source"):
         raise ValueError("Invalid install policy")
+    if ai is not None and (search is None or own_keys is None):
+        raise ValueError("The AI search needs search limits and the loaded keys")
     budget = JobBudget(
-        timeout_seconds=wall_seconds, memory_mb=2048, max_provider_calls=0, max_tokens=0
+        timeout_seconds=wall_seconds,
+        memory_mb=2048,
+        max_provider_calls=0 if ai is None else MAX_REQUESTS,
+        max_tokens=0 if ai is None else MAX_TOKENS,
     )
     started = clock() if started_at is None else started_at
     adapter = PythonAdapter()
@@ -595,6 +638,8 @@ def repair_project(
     method: RepairMethod | None = None
     found: SearchOutcome | None = None
     fallback: Fallback | None = None
+    agent: AiAgent | None = None
+    full_logs = _FullLogs() if ai is not None else None
     validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
         "supplied-oracle" if supplied_validation else "install-only"
     )
@@ -736,6 +781,12 @@ def repair_project(
                 found,
                 method,
                 fallback,
+                agent.record() if agent is not None else None,
+                tuple(agent.chosen(found.candidate))
+                if agent is not None
+                and found is not None
+                and found.candidate is not None
+                else (),
             )
 
         if step_timeout is not None and step_timeout > wall_seconds:
@@ -781,30 +832,63 @@ def repair_project(
         if plan.test and not supplied_validation:
             validation_mode = "declared-tests"
 
-        install_log = _InstallLog()
+        install_log = _InstallLog(full_logs)
+
+        def check_install(result: CommandResult) -> None:
+            assert own_keys is not None
+            if agent is not None:
+                agent.check_output(result.stdout + b"\n" + result.stderr)
+            elif _holds_own_key(result.stdout + b"\n" + result.stderr, own_keys):
+                # The baseline runs before the AI starts.
+                raise OwnKeyFound((IN_LOG,))
+
+        def stopped_for_own_key(error: OwnKeyFound) -> RepairReport:
+            # Nothing that the project printed is shown any more.
+            attempts[:] = [
+                replace(item, logs=NOT_SHOWN, classification=None) for item in attempts
+            ]
+            return report(
+                "unavailable",
+                "The job was stopped, because one of your own API keys was found in: "
+                f"{', '.join(error.places)}",
+            )
 
         def run(label: str, candidate: RepairCandidate | None = None) -> Attempt:
             nonlocal install_log
-            install_log = _InstallLog()
+            install_log = _InstallLog(full_logs)
             started = clock()
-            attempt = _attempt(
-                label,
-                adapter,
-                source.workspace,
-                job,
-                image,
-                plan,
-                run_command,
-                timeout,
-                remaining,
-                candidate,
-                install_policy=install_policy,
-                supplied_validation=supplied_validation,
-                read_output=install_log.read if search is not None else None,
-                # The search needs the result of a finished run even if cleaning up
-                # took too long. It never verifies anything after the limit.
-                keep_late=method == "search" and candidate is not None,
-            )
+            stopped: OwnKeyFound | None = None
+            try:
+                attempt = _attempt(
+                    label,
+                    adapter,
+                    source.workspace,
+                    job,
+                    image,
+                    plan,
+                    run_command,
+                    timeout,
+                    remaining,
+                    candidate,
+                    install_policy=install_policy,
+                    supplied_validation=supplied_validation,
+                    read_output=install_log.read if search is not None else None,
+                    # The search needs the result of a finished run even if cleaning up
+                    # took too long. It never verifies anything after the limit.
+                    keep_late=method == "search" and candidate is not None,
+                    check_install=check_install if ai is not None else None,
+                )
+            except OwnKeyFound as error:
+                # The run is still listed, without anything that it printed.
+                stopped = error
+                attempt = Attempt(
+                    label,
+                    JobState.UNAVAILABLE,
+                    "install",
+                    None,
+                    NOT_SHOWN,
+                    interruption="execution.interrupted",
+                )
             attempt = install_log.correct(attempt)
             attempt = replace(
                 attempt, duration_seconds=round(max(0.0, clock() - started), 6)
@@ -812,6 +896,8 @@ def repair_project(
             attempts.append(attempt)
             if on_attempt is not None:
                 on_attempt(attempt)
+            if stopped is not None:
+                raise stopped
             return attempt
 
         def oracle_rejection(
@@ -849,7 +935,10 @@ def repair_project(
                 ),
             )
 
-        baseline = run("baseline")
+        try:
+            baseline = run("baseline")
+        except OwnKeyFound as error:
+            return stopped_for_own_key(error)
         if baseline.state == JobState.SUCCESS:
             if supplied_validation:
                 return report(
@@ -922,26 +1011,45 @@ def repair_project(
                 # Text that is not UTF-8 is left empty and reported as unsupported.
                 with suppress(UnicodeDecodeError):
                     text = data.decode("utf-8")
-            found = search_repair(
-                text,
-                baseline_log,
-                target=target,
-                profile=profile,
-                allowed_edits=job.allowed_edits if text else (),
-                run=run_candidate,
-                propose=propose,
-                has_oracle=supplied_validation is not None,
-                # The job's own deadline can come before its time limit.
-                limits=replace(
-                    search,
-                    wall_seconds=wall_seconds
-                    if deadline is None
-                    else min(wall_seconds, deadline - started),
-                ),
-                run_seconds=timeout,
-                now=clock,
-                started=started,
-            )
+            if ai is not None:
+                assert own_keys is not None and full_logs is not None
+                left = remaining()
+                if left <= 0:
+                    return report("unavailable", "Insufficient wall-clock budget")
+                agent = AiAgent(
+                    # A later end than that of the search could wait for nothing.
+                    ai(left),
+                    index,
+                    target,
+                    read_log=full_logs.read,
+                    own_keys=own_keys,
+                    profile=profile,
+                    wheel_only=install_policy == "wheel-only",
+                    now=clock,
+                )
+            try:
+                found = search_repair(
+                    text,
+                    baseline_log,
+                    target=target,
+                    profile=profile,
+                    allowed_edits=job.allowed_edits if text else (),
+                    run=run_candidate,
+                    propose=agent or propose,
+                    has_oracle=supplied_validation is not None,
+                    # The job's own deadline can come before its time limit.
+                    limits=replace(
+                        search,
+                        wall_seconds=wall_seconds
+                        if deadline is None
+                        else min(wall_seconds, deadline - started),
+                    ),
+                    run_seconds=timeout,
+                    now=clock,
+                    started=started,
+                )
+            except OwnKeyFound as error:
+                return stopped_for_own_key(error)
             status = found.result.status
             chosen = (
                 found.candidate.state.to_candidate(text, candidate_id="search")
@@ -959,10 +1067,18 @@ def repair_project(
                         "unavailable", "Budget exhausted before publishing", chosen
                     )
                 return report("repaired", reason, chosen, two_clean_runs(), diff)
-            fallback = find_fallback(
-                source.workspace, text, baseline_log, found, lambda: remaining() <= 0
-            )
-            if fallback is None:
+            if agent is None:
+                fallback = find_fallback(
+                    source.workspace,
+                    text,
+                    baseline_log,
+                    found,
+                    lambda: remaining() <= 0,
+                )
+            elif not agent.asked:
+                reason = f"The AI was not asked. {reason}"
+            # The older method uses rules, so it never follows an AI search.
+            if agent is not None or fallback is None:
                 return report(
                     "unavailable"
                     if status is Termination.INFRASTRUCTURE_UNAVAILABLE

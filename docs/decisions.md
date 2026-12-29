@@ -1984,3 +1984,67 @@ repair. The list is in `docs/reports/harder-cases-proposal.md`. No search has ru
 - **The first verifying run stopped with `CleanupFailed`** from the fourth case on. Docker no longer removed containers within 5 seconds, also in the simplest cases, and every answer
   before that was right. After a restart of Docker all ten passed. No file was changed between the two runs. Both results are kept.
 - **For the comparison:** a stuck Docker can end jobs of any search. Check for leftover containers between the jobs, and decide in the Day 29 plan how such a job is repeated.
+
+## Day 25: the AI repair command (29 December 2026)
+
+Approved by the user on 29 December 2026: parts 1 to 3 of the plan. Part 4, conflicts as facts, is a later task (below). Full process, because it touches keys,
+text for AI providers and the search.
+
+- **`repair --strategy ai --key-file <path>`** uses the bounded search with the AI agent of Day 24, in the switching mode: 8 requests, 30,000 tokens and 10 tool
+  calls for one job. The AI starts after the first install has failed and gets only the time that the job has left. The CLI loads the keys and asks the question. All other
+  work is in the job service.
+- **The privacy notice is shown before every run, and nothing runs without a "y".** The answer is not saved. Only a person at a terminal can answer, so a pipe
+  cannot say yes. There is no flag for scripts until Day 31. It names only the providers with a loaded key.
+- **What it says about Groq and OpenRouter** was read on 29 December 2026 at console.groq.com/docs/your-data and in OpenRouter's privacy policy (updated on 2 December 2026).
+  The Groq page has no date, and does not say whether Groq trains on the data.
+- **Own projects are allowed since the live run.** Until then the AI search worked only with `--case`. The lock was removed on 29 December 2026, after the live run had passed. The notice is
+  asked before every run, also for own projects. `--project` also accepts a folder of `benchmarks/harder-cases`: nobody may do that before the comparison.
+- **The live run of 29 December 2026 passed at the first try** (run by the user, case `py-psutil-arm64-repair`). Gemini (`gemini-3.5-flash-lite`) suggested psutil 6.1.1 for 5.9.7. The first run, the
+  second check and the oracle passed. It used 3 requests and 1,689 tokens, without a switch, and no input was above our estimate. Groq and OpenRouter were not needed. The
+  report is outside the repository, in `E:\rp-logs\d25-live-1`. A short record without texts is `docs/evidence/ai-live/repair-20261229T113727Z.json`. Its `tool_sha256` names the code before the lock on own projects
+  was removed.
+- **First task of Day 26, decided by the user:** if one message of the AI repeats a known version and also asks something new, the conversation still ends (`ai_agent.py`), and a repair can be
+  missed. The independent review found it. It must be fixed before any comparison run, because it makes the AI search look weaker.
+- **Learning from failed attempts.** A question lists the failed runs: package, old and new version, step, kind of failure, our own rule name, and which packages of the
+  project the failure named. No log text. A name that only the log has is left out. A failed oracle ends the search and is never told.
+- **One more question about the original failure** follows when no candidate waits and a run has failed since the last such question. Versions that are known already are
+  refused with a fixed sentence. If the AI only repeats them, the conversation ends. The search always ends, because every new question needs a new failed run.
+- **A failed AI never becomes a rule-based repair.** The older single-pass method is not used after an AI search. If the AI is not available, the job ends as `unavailable`. If it has
+  no idea or reached a limit, it ends as `not_repaired`. The reason is in the report.
+- **An own key in the output of an install** ends the job as `unavailable`. The report names only the place. The output of all attempts is replaced by a fixed sentence.
+  The whole captured output is searched, from before our second cut. Since the Codex review the output of every install is searched directly after it, also if it passed, was
+  interrupted or came too late. Before, only failed installs were searched, so a repair could go on. If the first install holds the key, the report has no `ai` part, because the AI
+  never started.
+- **New optional report fields: `strategy` and `ai`.** `ai` has who suggested the chosen change (provider and model), the requests, tokens and tool calls, and whether a switch
+  happened. The report version stays 1, as for the fields of v0.2.0. The frozen contracts did not change.
+- **AI repairs are labelled `agentic`** in the repair contract, which already allowed this word. Before, every candidate was labelled `rule`. The label follows the origin of the edits.
+
+**Known limits:**
+
+- A token count without numbers from the provider is the reserved amount. `tokens_estimated` says so.
+- A job that was cancelled keeps the counts of its requests, but not the questions and suggestions.
+- After a failure that names only packages that were already changed, the AI is asked about the original failure, not about the last one.
+- The terminals of Git Bash can look like a pipe to a Windows program. Then the command stops. PowerShell works.
+- As before, the output of an import, a test or the oracle is not searched for own keys.
+- **From the independent review (nothing blocked):**
+  - If a limit left out a candidate and the AI then becomes unavailable, the job ends as `not_repaired`, not as `unavailable`. `ai.ending` has the cause, so Day 31 must also read it.
+  - Ctrl-C during a wait between two requests works on Windows only when the wait is over, after at most 60 seconds. Nothing more is sent.
+  - The reason for an unavailable AI starts with "Execution environment unavailable", and "The AI was not asked" can appear twice.
+  - `ai.chosen` and the line of the command name the suggestion also if the oracle rejected it. It does not mean "repaired".
+  - No test covers: a known version that is part of another combination, a second question after the AI stopped, and the real wait.
+- **From the recheck of the own-key fix (nothing blocked):**
+  - If an install ends after the time limit, no `docker kill` is sent, as before. The container ends by its own time limit.
+  - If the cleanup fails while a key stops the job, the report does not say so.
+  - A key that was printed before the last 256 KB of a stream is not found, because that text is not kept. A key cut exactly at that edge could leave a short piece.
+  - If the user cancels while such an install ends, the job is `cancelled`, without the message about the key.
+
+**Later task: dependency conflicts as facts.** Build it only when there is a real recorded log of a conflict. Until then no package name that is only in the log is sent, and no name is
+checked on the public index. The design, together with the rule for names above ("Decisions for the Day 25 and Day 29 plans"):
+
+- Read only two kinds of lines from pip: "X depends on Y" and "The user requested Y". Each becomes an entry such as
+  `{"package": "a", "version": "1.0", "needs": "b", "range": "<2"}`. At most 16 entries. pip joins ranges with " and ".
+- Lines with markers, extras or links are left out, and this is recorded. "Cannot install -r requirements.txt (line N) and ..." has no usable names.
+- Two proposals that are not approved yet: any option or include line in `requirements.txt` counts as a possible own index, so no name is checked. A hidden package also loses its
+  version, and an entry whose needed package is hidden is left out.
+- Only the AI gets these facts. The results of the rule search must stay the same.
+- The privacy notice must then say what is new.

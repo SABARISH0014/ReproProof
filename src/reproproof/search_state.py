@@ -7,7 +7,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field, replace
 from itertools import islice
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
@@ -22,6 +22,8 @@ from reproproof.classifier import redact
 from reproproof.contracts import ManifestEdit, RepairCandidate
 
 StateKey = tuple[tuple[str, str], ...]
+# The origin of every edit that an AI model suggested.
+AI_RULE = "ai.suggested-pin"
 RULE_ID = re.compile(r"[a-z][a-z0-9._-]{0,63}")
 
 
@@ -110,6 +112,12 @@ class SearchState:
             self, "key", tuple((edit.package, edit.to_constraint) for edit in edits)
         )
 
+    @property
+    def _strategy(self) -> Literal["rule", "agentic"]:
+        """Follow the origin of the edits, so that no caller can give a wrong name."""
+        ai = any(edit.source_rule == AI_RULE for edit in self.edits)
+        return "agentic" if ai else "rule"
+
     def to_candidate(self, baseline: str, *, candidate_id: str) -> RepairCandidate:
         candidate = self._encode(baseline, candidate_id=candidate_id)
         if self.from_candidate(candidate, baseline).edits != self.edits:
@@ -150,7 +158,7 @@ class SearchState:
             raise ValueError("Candidate changed the parsed manifest rows")
         return RepairCandidate(
             candidate_id=candidate_id,
-            strategy="rule",
+            strategy=self._strategy,
             rationale=json.dumps(
                 {edit.package: edit.source_rule for edit in self.edits}, sort_keys=True
             ),
@@ -167,7 +175,7 @@ class SearchState:
     @classmethod
     def from_candidate(cls, candidate: RepairCandidate, baseline: str) -> Self:
         """Decode candidates emitted by this bridge and verify the baseline and edit."""
-        if candidate.strategy != "rule" or len(candidate.edits) != 1:
+        if candidate.strategy not in ("rule", "agentic") or len(candidate.edits) != 1:
             raise ValueError("Expected one rule-based manifest replacement")
         payload = candidate.edits[0]
         if (
@@ -196,6 +204,8 @@ class SearchState:
                 raise ValueError("Expected a constraint-only edit with rule provenance")
             edits.append(ConstraintEdit(package, old, new, rules[package]))
         state = cls(tuple(edits))
+        if candidate.strategy != state._strategy:
+            raise ValueError("Expected one rule-based manifest replacement")
         expected = state._encode(baseline, candidate_id=candidate.candidate_id)
         if expected.edits != candidate.edits or json.loads(expected.rationale) != rules:
             raise ValueError("Candidate does not match the baseline and typed edits")

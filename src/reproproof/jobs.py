@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from reproproof.acquisition import AcquisitionError, acquire_local, exclusion_category
 from reproproof.adapters.python import READ_LIMIT, ManifestParseError, PythonAdapter
-from reproproof.ai_provider import KeyRing
+from reproproof.ai_failover import AiJob, Breaker, Mode, providers_for
+from reproproof.ai_provider import MAX_REQUESTS, MAX_TOKENS, KeyRing
 from reproproof.case_input import case_settings
 from reproproof.classifier import sanitized_log
 from reproproof.contracts import (
@@ -46,12 +47,14 @@ from reproproof.environment import (
 from reproproof.execution import InstallPolicy, remaining_seconds
 from reproproof.job_output import (
     LIMITED_NOTE,
+    AiReport,
     FallbackReport,
     JobOutcome,
     JobReport,
     JobReportDraft,
     PackageError,
     SearchReport,
+    ai_report,
     clean_text,
     publish_report,
     rename_new,
@@ -87,6 +90,10 @@ from reproproof.targets import resolve_python_target
 
 CASE_ROOT = Path(__file__).resolve().parents[2] / "benchmarks/cases"
 PROFILE_AGE = timedelta(hours=24)
+# Starts the AI requests of one job: loaded keys, seconds left, clock and waiting.
+AiStarter = Callable[
+    [KeyRing, float, Callable[[], float], Callable[[float], None]], AiJob
+]
 
 
 class JobInputError(ValueError):
@@ -220,14 +227,41 @@ class JobService:
         index: IndexClient | None = None,
         clock: Callable[[], float] = monotonic,
         own_keys: KeyRing | None = None,
+        start_ai: AiStarter | None = None,
     ) -> None:
         self._executor = executor
         # Loaded AI keys. A project that holds one of them is refused.
         self._own_keys = own_keys
+        self._start_ai = start_ai or self._online_ai
+        # Shared by all jobs, so that a payment demand stops every later one.
+        self._breaker = Breaker()
         self._index = index
         self._clock = clock
         self._lock = Lock()
         self._job: _Job | None = None
+
+    def use_keys(self, own_keys: KeyRing) -> None:
+        """Take the loaded AI keys. They are also searched for in every project."""
+        with self._lock:
+            if self._job is not None and self._job.active:
+                raise JobInputError("A job is already running")
+            self._own_keys = own_keys
+
+    def _online_ai(
+        self,
+        keys: KeyRing,
+        seconds: float,
+        now: Callable[[], float],
+        wait: Callable[[float], None],
+    ) -> AiJob:
+        return AiJob(
+            providers_for(keys),
+            self._breaker,
+            mode=Mode.SWITCHING,
+            seconds=seconds,
+            now=now,
+            sleep=wait,
+        )
 
     def _command(self, event: Event, *, tail: bool) -> CommandExecutor:
         def run(
@@ -301,8 +335,13 @@ class JobService:
     def _resolve(self, request: JobRequest) -> _Job:
         if request.mode not in ("analyse", "repair"):
             raise JobInputError("Unknown job mode")
-        if request.strategy != "rule":
-            raise JobInputError("Only the rule strategy is available")
+        if request.strategy not in ("rule", "ai"):
+            raise JobInputError("Only the rule strategy and the ai strategy exist")
+        if request.strategy == "ai":
+            if request.mode != "repair":
+                raise JobInputError("The ai strategy is only for repairs")
+            if self._own_keys is None:
+                raise JobInputError("The ai strategy needs --key-file")
         if request.install_policy not in ("wheel-only", "allow-source"):
             raise JobInputError("Invalid install policy")
         if (
@@ -548,14 +587,36 @@ class JobService:
         exclusions: dict[str, int] = {}
         packed: tuple[str, ...] = ()
         attempts: list[Attempt] = []
+        ai_jobs: list[AiJob] = []
         check_mode: Literal[
             "install-only", "declared-tests", "supplied-oracle", "not-run"
         ] = "not-run"
         request = job.request
+        uses_ai = request.strategy == "ai"
 
         def checkpoint() -> None:
             if job.cancelled.is_set():
                 raise JobCancelled
+
+        def now() -> float:
+            # The AI asks for the time directly before it sends or waits.
+            checkpoint()
+            return self._clock()
+
+        def wait(seconds: float) -> None:
+            job.cancelled.wait(seconds)
+            checkpoint()
+
+        def start_ai(seconds: float) -> AiJob:
+            assert self._own_keys is not None
+            ai_jobs.append(self._start_ai(self._own_keys, seconds, now, wait))
+            return ai_jobs[-1]
+
+        def used_ai() -> AiReport | None:
+            if engine is not None and engine.ai is not None:
+                return ai_report(engine.ai, engine.ai_chosen)
+            # The job was cancelled or failed, but its requests still count.
+            return ai_report({"ai": ai_jobs[-1].record()}) if ai_jobs else None
 
         def report(
             outcome: JobOutcome,
@@ -607,6 +668,12 @@ class JobService:
                 fallback=FallbackReport.model_validate(engine.fallback.record())
                 if engine and engine.fallback
                 else None,
+                strategy=None
+                if request.mode == "analyse"
+                else "ai"
+                if request.strategy == "ai"
+                else "rule",
+                ai=used_ai(),
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -655,8 +722,8 @@ class JobService:
                         budget=JobBudget(
                             timeout_seconds=request.total_timeout,
                             memory_mb=2048,
-                            max_provider_calls=0,
-                            max_tokens=0,
+                            max_provider_calls=MAX_REQUESTS if uses_ai else 0,
+                            max_tokens=MAX_TOKENS if uses_ai else 0,
                         ),
                         requested_execution="any",
                     )
@@ -697,7 +764,10 @@ class JobService:
                         searched=(acquired.source_tree_sha256, self._own_keys),
                         on_attempt=attempts.append,
                         search=DEFAULT_LIMITS,
+                        ai=start_ai if uses_ai else None,
                     )
+                    # The same, unless an own key was found in some output.
+                    attempts[:] = engine.attempts
                     spec = engine.result.job
                 finally:
                     acquired.cleanup()

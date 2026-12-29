@@ -63,10 +63,9 @@ from reproproof.search_candidates import (
 )
 from reproproof.search_control import BudgetExceeded
 from reproproof.search_profile import apply_facts, target_facts
-from reproproof.search_state import ConstraintEdit, SearchState
+from reproproof.search_state import AI_RULE, ConstraintEdit, SearchState
 from reproproof.search_structures import Candidate, WheelStatus
 
-AI_RULE = "ai.suggested-pin"
 # Every result is at most this long, in characters.
 MAX_RESULT = 4_000
 MAX_EXTRACT = 3_500
@@ -193,6 +192,7 @@ NOT_INSTALLABLE = (
 LOG_UNSAFE = "The log could not be read safely."
 ANSWER_UNSAFE = "The answer could not be checked safely."
 REPEATED = "This fix was already suggested."
+ALREADY_TRIED = "This version was already tried, or is waiting to be tried."
 NOT_SHOWN = "list_versions has not shown this version to you."
 # Only for the record. The model is told by `Refusal`.
 REPLY_NOT_USED = "The reply with this fix was not used."
@@ -476,12 +476,14 @@ class AiTools:
         now: Callable[[], float] = monotonic,
         offered: tuple[Tool, ...] = TOOLS,
         only_shown: bool = False,
+        tried: Collection[tuple[str, str]] = (),
     ) -> None:
         """`edited` names packages that this repair already changed.
 
         Only the `offered` tools exist for the model. Without `read_failure` the log is
         searched for own keys and then dropped. With `only_shown`, a fix must name a
-        version that an earlier answer of `list_versions` showed.
+        version that an earlier answer of `list_versions` showed. `tried` holds packages
+        and versions that the search knows already. Suggesting them again is refused.
 
         `log` is the output of the failed install before any other cut. `log_capped`
         says that its start is missing. `own_keys` holds the user's loaded keys and is
@@ -536,6 +538,7 @@ class AiTools:
         self._versions: dict[str, _Versions] = {}
         self._suggested: list[Candidate] = []
         self._only_shown = only_shown
+        self._tried = {(package, _version(version)) for package, version in tried}
         # The package and versions in the answer of list_versions that is being built.
         self._listing: tuple[str, tuple[str, ...]] | None = None
         # The same for the whole message. The model has not seen them yet.
@@ -723,6 +726,8 @@ class AiTools:
         number = _version(version)
         if number is not None and number == _version(pin):
             raise ToolError(SAME_VERSION)
+        if number is not None and (package, number) in self._tried:
+            raise ToolError(ALREADY_TRIED)
         if self._only_shown and version not in self._shown.get(package, ()):
             raise ToolError(NOT_SHOWN)
         versions = self._find_versions(package)

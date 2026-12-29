@@ -14,13 +14,13 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 - **Day 24 is complete.** `p54-d24-ai-agent` was merged as `9c36db5`, tag `p54-d24-complete`. Latest version tag: v0.2.0. G1 and G2 passed.
 - **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
-- **Not built:** the AI parts are not connected to the CLI.
-- **Last full suite:** 7797 passed, 10 skipped (p56). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Day 25 is on branch `p57-d25-ai-command`:** `repair --strategy ai` with key file, privacy notice and learning from failed attempts. The live run passed.
+- **Last full suite:** 7857 passed, 10 skipped (p57). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G3 Day 26, G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**Commit and merge p56 (harder cases, frozen on 29 December 2026). Then write the Day 25 plan in a new session.**
+**Finish Day 25: commit, pull request and merge when the user says so. Then Day 26 in a new session.**
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
@@ -30,16 +30,14 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 4. Open tasks with deadlines
 
-**Day 25**
-- `--strategy ai`, loading the key file, learning from failed attempts, and the privacy notice. The user decides after reading it. It says:
-  - Google may use free-tier prompts and replies to improve its products, and people may read them.
-  - NVIDIA (the OpenRouter model) logs use, uses it to improve its products and asks for no confidential or personal data.
-  - Names and pins of the project's packages are sent, and which names from the log are sent (decisions.md, 29 December 2026).
-- Pass `own_keys` to `JobService` and `project` to `load_keys`. `read_log` must return the outputs from before the cut in `_InstallLog`.
-  The `AiJob` gets only the time that the search has left. The caller ends the job on `OwnKeyFound`.
-- Dependency conflicts as facts: the rule for package names is decided. The rest of the proposal (decisions.md, Day 24) needs the user's approval.
+**Day 25** (on branch `p57-d25-ai-command`)
+- The live run passed on 29 December 2026 (decisions.md, Day 25). Own projects are allowed after the notice is accepted.
+- Later task: dependency conflicts as facts. Only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
 
-**Day 26:** gate G3, a live repair led by the AI, with switching after a simulated failure.
+**Day 26**
+- **First task, before any comparison run:** the AI's conversation ends too early if one message repeats a known version and also asks something new (`ai_agent.py`, `nothing_new`). End it only
+  if every call of the message was a refused repeat. With a test.
+- Gate G3, a live repair led by the AI, with switching after a simulated failure.
 
 **Days 27-30 (hybrid):** if no AI provider is available, automatic mode uses the rule search. AI-only and hybrid research runs record "unavailable".
 
@@ -81,7 +79,7 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 - **Roles:** the user approves each plan before coding, runs Codex, live and privileged steps, says when to commit, merges and tags.
 - **Keys** are outside the repo. Agents never open, print or ask for them. Only the user runs live scripts (`run_ai_live.py`, `run_ai_failover_live.py`,
   `run_g2_acceptance.py`, `verify_case.py`).
-- **Real AI calls** get only made-up text or our approved test cases, until the user decides otherwise. If a live record shows `above_estimate` true, tell the user.
+- **Real AI calls** by our scripts get only made-up text or our approved test cases. The user may use own projects with `--strategy ai`. If a live record shows `above_estimate` true, tell the user.
 - **`OwnKeyFound` stops the whole job:** no retry, no switch. Record only the fixed place, never a part of the key or its line.
 - **Never print, log or save a tool result or a `Request`.** Tests read the real contents, such as `str(asdict(request))`, not the printed form.
 - **Zero cost:** nothing beyond free plans, no paid fallback. No local AI models.
@@ -98,13 +96,15 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 - The search tries only two candidates with several packages. Conflicts such as "X depends on Y" mostly end as `unsupported`.
 - An index that answers pip with HTTP 503 leaves no trace in pip's output.
 - The AI gets no log text. Without a named package it is not asked, and facts can miss details of a conflict.
-- During a search, only logs of failed installs are searched for own keys, not the output of a failed import or test.
+- During an AI search, the output of every install is searched for own keys, but not the output of an import, a test or the oracle.
 - Our own logs, reports and accepted projects can hold `api_key=...` and other forms that only `ai_hiding.py` knows (the user's decision).
 
 ## 7. Handover
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p56-harder-cases:** ten new Python cases are built, measured, verified by the user and frozen. No search was run on them. The private folder is blocked in `.claude/settings.json`.
-  Before the comparison the user repeats the measuring, to see whether the package index changed. Docker once stopped removing containers (`CleanupFailed`); a restart helped.
-- **Next session:** Day 25. Start with section 4 and write the plan first. It must not be the session that built or measured the harder cases.
+- **p57-d25-ai-command:** `repair --strategy ai --key-file` works, and one live run passed. The notice is asked before every run, only at a terminal. The AI learns from failed attempts, and
+  no rule repair ever follows it. The report has `strategy` and `ai`. The order that is left is in section 3. Module notes are in HISTORY.md, section 11.
+- **From p56** (merged as `8c63242`): before the comparison the user repeats the measuring of the harder cases, to see whether the package index changed. Docker once stopped removing
+  containers (`CleanupFailed`); a restart helped.
+- **Next session:** Day 26, gate G3. It must not be the session that built or measured the harder cases.

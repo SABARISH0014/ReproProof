@@ -46,8 +46,9 @@ from reproproof.ai_provider import (
     ToolCall,
     UserMessage,
 )
-from reproproof.ai_settings import GEMINI
+from reproproof.ai_settings import GEMINI, GROQ
 from reproproof.ai_tools import (
+    ALREADY_TRIED,
     NOT_SHOWN,
     REPEATED,
     REPLY_NOT_USED,
@@ -56,7 +57,7 @@ from reproproof.ai_tools import (
     AiTools,
 )
 from reproproof.classifier import classify
-from reproproof.failure_targets import repair_targets
+from reproproof.failure_targets import RequestedRequirement, repair_targets
 from reproproof.python_index import (
     Distribution,
     IndexErrorResponse,
@@ -71,6 +72,7 @@ from reproproof.search_loop import (
     FailureContext,
     LogEvidence,
     RunKind,
+    RunRecord,
     RunResult,
     RunStatus,
     SearchLimits,
@@ -198,6 +200,12 @@ class Case:
         last = found[-1]
         assert isinstance(last, dict)
         return last
+
+    @property
+    def first(self) -> dict[str, Any]:
+        """The first question. Another one follows when every candidate has failed."""
+        found: Any = self.agent.record()["failures"]
+        return dict(found[0])
 
     def results(self, position: int = -1) -> list[str]:
         """Return the tool results in one request."""
@@ -540,7 +548,7 @@ def test_the_order_of_the_ai_is_recorded_but_not_used() -> None:
         return failed("sample", pins["sample"])
 
     search(case, result)
-    failure = case.failure
+    failure = case.first
     assert [(item["order"], item["version"]) for item in failure["suggestions"]] == [
         (1, "3.0"),
         (4, "2.1"),
@@ -1068,8 +1076,8 @@ def test_a_failing_index_is_not_hidden_by_a_suggestion() -> None:
     assert outcome.used(RunKind.NORMAL) == 1
     assert outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
     assert "package index" in outcome.result.reason
-    assert case.failure["result"] == "suggested"
-    assert case.failure["index_failed"] is True
+    assert case.first["result"] == "suggested"
+    assert case.first["index_failed"] is True
     # A repair that passes counts as always.
     passed = Case(*script, index=index)
     result = search(passed, lambda pins: PASSED).result
@@ -1240,3 +1248,270 @@ def test_the_fixed_mode_never_switches() -> None:
         case.propose()
     assert job.comparison == "unavailable"
     assert case.agent.record()["ai"] == job.record()
+
+
+# Learning from failed attempts
+
+
+def questions(case: Case) -> list[dict[str, Any]]:
+    """Return the facts that start each conversation, in order."""
+    found = []
+    for body in case.service.bodies:
+        contents: Any = body["contents"]
+        if len(contents) == 1:
+            found.append(json.loads(contents[0]["parts"][0]["text"]))
+    return found
+
+
+def results_of(case: Case) -> list[str]:
+    failures: Any = case.agent.record()["failures"]
+    return [item["result"] for item in failures]
+
+
+def test_the_ai_is_asked_again_with_what_failed() -> None:
+    case = Case(
+        turn(listing()),
+        turn(fix("2.1")),
+        turn(listing()),
+        turn(fix("2.4")),
+    )
+    outcome = search(
+        case,
+        lambda pins: PASSED if pins == {"sample": "2.4"} else failed("sample", "2.1"),
+    )
+    assert outcome.result.status is Termination.VERIFIED
+    first, second = questions(case)
+    assert "failed_attempts" not in first
+    assert second.pop("failed_attempts") == [
+        {
+            "changes": [{"name": "sample", "from": "2.0", "to": "2.1"}],
+            "failed_step": "install",
+            "kind": "version",
+            "rule": first["rule"],
+            "packages": ["sample"],
+            "still_applied": False,
+        }
+    ]
+    # Otherwise it is the question about the original failure.
+    assert second == first
+    assert outcome.candidate is not None
+    assert case.agent.chosen(outcome.candidate) == [
+        {
+            "package": "sample",
+            "version": "2.4",
+            "provider": "gemini",
+            "model": GEMINI.model.name,
+        }
+    ]
+
+
+def test_an_ai_that_repeats_itself_is_stopped() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")))
+    ran: list[str] = []
+
+    def result(pins: dict[str, str]) -> RunResult:
+        ran.append(pins["sample"])
+        return failed("sample", pins["sample"])
+
+    outcome = search(case, result)
+    assert ran == ["2.1"]
+    assert results_of(case) == ["suggested", "nothing_new"]
+    assert case.failure["refused_suggestions"] == [
+        {"order": 1, "package": "sample", "version": "2.1", "reason": ALREADY_TRIED}
+    ]
+    # Two requests, and one more for the repeated suggestion.
+    assert len(case.world.order) == 3
+    assert outcome.result.status is Termination.EXHAUSTED
+    assert "the AI suggested nothing new" in outcome.result.reason
+
+
+@pytest.mark.parametrize("last", [GIVE_UP, turn(listing())])
+def test_an_ai_without_a_new_idea_ends_the_search(last: Step) -> None:
+    case = Case(turn(listing()), turn(fix("2.1")), last)
+    outcome = search(case, lambda pins: failed("sample", "2.1"))
+    assert outcome.used(RunKind.NORMAL) == 1
+    assert len(case.world.order) <= 2 + MAX_ROUNDS
+    if last is GIVE_UP:
+        assert outcome.result.status is Termination.EXHAUSTED
+    else:
+        assert outcome.result.status is Termination.RESOURCE_LIMIT
+        assert "The AI used all its questions" in outcome.result.reason
+
+
+def test_new_ideas_end_at_the_limits_of_the_job() -> None:
+    script = []
+    for version in ("2.1", "2.3", "2.4", "2.5", "3.0"):
+        script += [turn(listing()), turn(fix(version))]
+    case = Case(*script)
+    outcome = search(case, lambda pins: failed("sample", pins["sample"]))
+    assert len(case.world.order) == 8
+    assert outcome.used(RunKind.NORMAL) == 4
+    assert outcome.result.status is Termination.RESOURCE_LIMIT
+    assert "The AI reached a limit: max_requests" in outcome.result.reason
+
+
+def test_no_question_is_asked_without_a_run_left() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")))
+    limits = replace(DEFAULT_LIMITS, runs=1)
+    search(case, lambda pins: failed("sample", "2.1"), limits=limits)
+    assert len(case.world.order) == 2
+
+
+def test_an_interrupted_run_teaches_nothing() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")))
+    search(case, lambda pins: RunResult(RunStatus.INTERRUPTED, "install"))
+    assert len(case.world.order) == 2
+
+
+def test_an_ai_that_becomes_unavailable_says_so() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")), http("gemini", 401))
+    outcome = search(case, lambda pins: failed("sample", "2.1"))
+    assert outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
+    assert "The AI was not available" in outcome.result.reason
+    assert len(case.world.order) == 3
+
+
+def test_a_failed_test_run_is_told_without_its_output() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")), GIVE_UP)
+    search(case, lambda pins: RunResult(RunStatus.FAILED, "test"))
+    (attempt,) = questions(case)[1]["failed_attempts"]
+    assert attempt == {
+        "changes": [{"name": "sample", "from": "2.0", "to": "2.1"}],
+        "failed_step": "test",
+        "still_applied": False,
+    }
+
+
+def test_a_change_that_stays_is_marked_and_other_names_are_not_sent() -> None:
+    index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
+    script = [turn(listing()), turn(fix("2.1")), GIVE_UP]
+    case = Case(*script, index=index)
+    log = failed("other-kit", "1.0").log
+    assert log is not None
+    extra = replace(
+        log.failure,
+        requirements=(
+            *log.failure.requirements,
+            RequestedRequirement("only-in-the-log", "==1.0"),
+        ),
+    )
+    context = replace(
+        case.context(),
+        edited=frozenset({"sample"}),
+        edits=(ConstraintEdit("sample", "==2.0", "==2.1", "ai.suggested-pin"),),
+        failed=tuple(
+            RunRecord(
+                "search-1",
+                RunKind.NORMAL,
+                (ConstraintEdit("sample", "==2.0", version, "ai.suggested-pin"),),
+                RunStatus.FAILED,
+                "install",
+                1.0,
+                replace(log, failure=extra),
+            )
+            for version in ("==2.3", "==2.1")
+        ),
+    )
+    case.agent.propose(context)
+    (question,) = questions(case)[:1]
+    assert [item["still_applied"] for item in question["failed_attempts"]] == [
+        False,
+        True,
+    ]
+    assert {tuple(item["packages"]) for item in question["failed_attempts"]} == {
+        ("other-kit",)
+    }
+    assert "only-in-the-log" not in case.sent + repr(context)
+    assert "package" in case.failure["facts_left_out"]
+
+
+def test_the_oracle_is_never_told() -> None:
+    case = Case(GIVE_UP)
+    run = RunRecord(
+        "search-1",
+        RunKind.NORMAL,
+        (ConstraintEdit("sample", "==2.0", "==2.1", "ai.suggested-pin"),),
+        RunStatus.FAILED,
+        "oracle",
+        1.0,
+        None,
+    )
+    case.agent.propose(replace(case.context(), failed=(run,)))
+    assert "failed_attempts" not in questions(case)[0]
+    assert "oracle" not in case.sent
+    assert case.failure["facts_left_out"] == ["failed_attempt"]
+
+
+def test_another_spelling_of_a_tried_version_is_refused() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")))
+    context = replace(case.context(), known=frozenset({("sample", "2.1.0")}))
+    assert versions(case.agent.propose(context)) == []
+    assert case.failure["result"] == "nothing_new"
+
+
+def test_the_rule_based_search_is_not_asked_again() -> None:
+    asked = []
+
+    def propose(targets: Any, graph: Any, category: Any, **options: Any) -> Any:
+        asked.append(targets)
+        return generate_candidates(
+            targets,
+            graph,
+            FakeIndex({"sample": RELEASES}),
+            TARGET,
+            category=category,
+            timeout=60,
+            profile=PROFILE,
+        )
+
+    log = pip_log("sample")
+    outcome = search_repair(
+        MANIFEST,
+        read_log(classify(log, "python"), log),
+        target=TARGET,
+        profile=PROFILE,
+        allowed_edits=ALLOWED,
+        run=lambda candidate, label: failed("sample", "2.1"),
+        propose=propose,
+        has_oracle=True,
+    )
+    assert len(asked) == 1 and outcome.used(RunKind.NORMAL) == 3
+    assert "AI" not in outcome.result.reason
+
+
+def test_two_changes_name_the_model_of_each() -> None:
+    def groq_turn(name: str, arguments: dict[str, str]) -> Step:
+        function = {"name": name, "arguments": json.dumps(arguments)}
+        call = {"id": f"fc_{name}", "type": "function", "function": function}
+        return answer(200, groq_reply({"tool_calls": [call]}, "tool_calls"))
+
+    case = Case(
+        turn(listing()),
+        turn(fix("2.1")),
+        http("gemini", 401),
+        index={"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)},
+        providers=("gemini", "groq"),
+        scripts={
+            "groq": [
+                groq_turn("list_versions", {"package": "other-kit"}),
+                groq_turn("suggest_fix", {"package": "other-kit", "version": "1.1"}),
+            ]
+        },
+    )
+    case.agent._read_log = lambda evidence: b""
+    ran: list[dict[str, str]] = []
+
+    def result(pins: dict[str, str]) -> RunResult:
+        ran.append(pins)
+        return failed("other-kit", "1.0") if len(ran) == 1 else PASSED
+
+    outcome = search(case, result)
+    assert outcome.result.status is Termination.VERIFIED
+    assert outcome.candidate is not None and len(ran) == 3
+    assert [
+        (item["package"], item["version"], item["provider"], item["model"])
+        for item in case.agent.chosen(outcome.candidate)
+    ] == [
+        ("sample", "2.1", "gemini", GEMINI.model.name),
+        ("other-kit", "1.1", "groq", GROQ.model.name),
+    ]

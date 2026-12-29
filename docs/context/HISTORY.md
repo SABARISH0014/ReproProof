@@ -140,3 +140,14 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - Why the harder cases are needed: in all three repairable Python cases the nearest version is already right, so they cannot show an advantage of the AI.
 - **p56-harder-cases** (29 Dec 2026): `verify_case.py` knows `benchmarks/harder-cases/` (own hash list, product container, results outside the repository, a wrong fix also for cases
   without a repair). `verify_harder_cases.py` verifies all of them, `measure_harder_cases.py` measured them. One independent review, one Codex review, all blocking findings fixed.
+
+## 11. Module notes since Day 25
+
+- **`ai_notice.py`** (Day 25): the text of the privacy notice. It names only providers with a loaded key. Change it whenever a provider gets something new.
+- **`search_loop.py`:** `ask_again` asks a `ContextProposer` about the original failure when nothing waits. It does nothing for the rule search. `FailureContext` has `edits`, `failed` and `known`.
+- **`ai_facts.py`:** `_failed_attempt` builds one failed attempt from checked values. The step `oracle` is never described.
+- **`ai_agent.py`:** `chosen` says which provider and model suggested each change of a candidate.
+- **`repair.py`:** `_FullLogs` keeps the output of failed installs from before the second cut, only to search it for own keys. `ai=` starts the AI search and switches the single-pass method off.
+- **`jobs.py`:** `use_keys` takes the loaded keys. Tests give fake AI services with `start_ai=`.
+- **`search_state.py`:** `AI_RULE` marks edits of the AI, and decides between the labels `rule` and `agentic`.
+- **Tests:** `tests/test_ai_command.py` runs the whole command with fake services.

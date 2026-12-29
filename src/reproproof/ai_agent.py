@@ -22,6 +22,7 @@ from reproproof.ai_provider import (
 )
 from reproproof.ai_settings import GEMINI
 from reproproof.ai_tools import (
+    ALREADY_TRIED,
     LIST_DEPENDENCIES,
     LIST_VERSIONS,
     SUGGEST_FIX,
@@ -49,7 +50,8 @@ from reproproof.search_loop import (
     LogEvidence,
     StrategyStopped,
 )
-from reproproof.search_structures import Candidate, Termination
+from reproproof.search_state import SearchState, StateKey
+from reproproof.search_structures import Candidate, SearchNode, Termination
 
 # Questions for one failed install. The limits of the whole job also apply.
 MAX_ROUNDS = 5
@@ -65,6 +67,9 @@ SYSTEM = (
     "the target. Then call suggest_fix with versions exactly as list_versions showed "
     "them. Put all your suggestions into one message, the best one first, because the "
     "conversation ends after an accepted suggestion. Every suggestion is tested later. "
+    "failed_attempts, if it is there, lists the changes that were tested and failed, oldest "
+    "first. Learn from it and never suggest the same change again. If still_applied is "
+    "true, that change stays and your suggestion is added to it. "
     "If no version can help, answer with one short sentence and call no tool."
 )
 IN_LOG = "log"
@@ -165,6 +170,8 @@ class AiAgent(ContextProposer):
         self._rounds: list[Round] = []
         # Where an own key was found. One of two fixed words.
         self._own_key: str | None = None
+        # Which provider and model suggested each candidate. No candidate comes twice.
+        self._origins: dict[StateKey, tuple[str, str]] = {}
 
     def record(self) -> dict[str, object]:
         """Return what happened, without any fact, text, log or key."""
@@ -174,12 +181,44 @@ class AiAgent(ContextProposer):
             "ai": self._job.record(),
         }
 
+    @property
+    def asked(self) -> bool:
+        """Whether any request was sent to a provider."""
+        return self._job.usage.requests > 0
+
+    def chosen(self, candidate: SearchNode) -> list[dict[str, object]]:
+        """Say who suggested each change of a candidate, in the order of the changes."""
+        nodes, node = [], candidate
+        while node.parent is not None:
+            nodes.append(node)
+            node = node.parent
+        found: list[dict[str, object]] = []
+        for step in reversed(nodes):
+            provider, model = self._origins[step.state.key]
+            for edit in step.edits:
+                version = edit.to_constraint.removeprefix("==")
+                found.append(
+                    {
+                        "package": edit.package,
+                        "version": version,
+                        "provider": provider,
+                        "model": model,
+                    }
+                )
+        return found
+
     def check_log(self, log: LogEvidence) -> None:
         """Search every failed install, because the search asks only about some."""
         self._stop_for_own_key()
         # The log gets no name here: an error report can print local values.
-        if _holds_own_key(self._read_log(log), self._own_keys):
+        self.check_output(self._read_log(log))
+
+    def check_output(self, output: bytes) -> None:
+        """Stop the job if some output of an install holds one of the user's own keys."""
+        if _holds_own_key(output, self._own_keys):
             self._own_key = IN_LOG
+        # Error reports can print local values.
+        del output
         self._stop_for_own_key()
 
     def propose(self, context: FailureContext) -> CandidateBatch:
@@ -214,6 +253,11 @@ class AiAgent(ContextProposer):
             self._profile,
             self._target,
             wheel_only=self._wheel_only,
+            tried=context.failed,
+            project={
+                row.name for row in context.graph.manifest_rows if _pin(row) is not None
+            },
+            changed=bool(context.edits),
         )
         this.packages, this.left_out = len(facts.packages), facts.left_out
         if not facts.packages:
@@ -234,7 +278,15 @@ class AiAgent(ContextProposer):
                     this.result = "no_suggestion"
                     break
                 else:
+                    refused = len(box.refused)
                     messages += (answer.message, box.run(answer.message))
+                    if box.batch.candidates:
+                        origin = answer.requested.provider, answer.answered
+                        self._note_origin(context, box.batch, origin)
+                    elif {item[3] for item in box.refused[refused:]} == {ALREADY_TRIED}:
+                        # It only repeats itself, so another question would be wasted.
+                        this.result = "nothing_new"
+                        break
                 if box.batch.candidates:
                     break
             else:
@@ -267,6 +319,13 @@ class AiAgent(ContextProposer):
             )
         return batch
 
+    def _note_origin(
+        self, context: FailureContext, batch: CandidateBatch, origin: tuple[str, str]
+    ) -> None:
+        for item in batch.candidates:
+            key = SearchState(context.edits + item.state.edits).key
+            self._origins.setdefault(key, origin)
+
     def _tools(self, context: FailureContext, deadline: float) -> AiTools | None:
         """Return the tools, or None if one of the user's own keys is in the log."""
         try:
@@ -286,6 +345,7 @@ class AiAgent(ContextProposer):
                 now=self._now,
                 offered=OFFERED,
                 only_shown=True,
+                tried=context.known,
             )
         except OwnKeyFound:
             self._own_key = IN_LOG
