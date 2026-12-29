@@ -172,7 +172,7 @@ A credential is found only in a form that the rules know.
 | a letter or digit directly before one of the newer key shapes | `my` + `gho_...` |
 | other password forms | `password_file=`, `jwttoken=`, `/token=`, `-p x`, "password is x", `Cookie: session=` |
 | a password with `/` in a web address | `https://user:a/b@host` |
-| the part of a password after an `@` in a web address; `%40` is fine | `https://user:a@b@host` leaves `b@host`. The shared rule has this gap, so our own logs and reports have it too |
+| in a web address, the part of a password after an `@` if a backslash, or two signs such as `,;` or `,!`, follow later | `https://user:a@b,,c@host` leaves `b,,c@host` |
 | a value that could be a version, or has at most three digits | `api_key=1.2.3`, `dbpassword=123` |
 | a real password that is one of the seven words above | `--password SECRET` |
 | the part of an unquoted value after a space, `,`, `;` or `}` | `api_key=ab,cd` leaves `,cd` |
@@ -192,6 +192,17 @@ A credential is found only in a form that the rules know.
 list. If a closing bracket of the same kind follows later, all lines up to it are hidden, also a line such as
 `ERROR: build failed`. An exception for these words was built and removed again, because it showed values and was
 slow. The 13 recorded logs and 12 CI logs keep all their error lines.
+
+**Too much is hidden after a password in a web address too.** A password can hold an `@`, so everything up to the last `@` goes. These rare
+forms lose their host: `https://u:x@host?mail=me@mail.org`, `https://u:x@host#me@v1`, `ssh://git@host:repo.git@v1.0`,
+`docker://user@reg:5000@sha256:ab`, and also `https://u:x@host,me@mail.org` without a space after the comma, or with another sign such as `)` or `;` there. An address
+without a login stays as it is if no `@` comes before its first `/`, such as `git+https://host/project.git@v1.0`. Otherwise the shared rule already hides
+it up to the first `@`, and the rule for AI text up to the last one in a query, a fragment or a list with commas:
+`https://host?to=a@one&cc=b@two` leaves only `two`. No password is shown. A long name that starts with `sk-admin-` or `sk-svcacct-` and holds a capital letter
+and a digit is taken for an OpenAI key.
+
+**The same gap is open in our own logs and reports.** They use the shared rule, which leaves `b@host` of `https://user:a@b@host`. A task
+before Day 53 closes it (STATE.md).
 
 **Known gap in our own logs, reports and projects.** They use only the shared rules and the frozen patterns. So
 `api_key=...` and every other form in the first table above can appear in a report or a log,

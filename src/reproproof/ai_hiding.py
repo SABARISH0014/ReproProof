@@ -131,7 +131,23 @@ KEY_FORMATS = tuple(
         r"(?<![A-Za-z0-9])glpat-[\w-]{20}",
     )
 )
-ONLY_FOR_AI = (KEY_BLOCK, *ASSIGNMENTS, *KEY_FORMATS)
+# These keys can have a `-` near their start. The rule is not in KEY_FORMATS, because
+# `key_guard.py` takes that list to refuse projects and has its own rule for them. A name
+# such as `sk-admin-texts-for-the-page` has no capital letter and digit.
+OPENAI_KEY = re.compile(
+    r"(?<![A-Za-z0-9])sk-(?:svcacct|admin)-(?=[\w-]{0,80}[A-Z])(?=[\w-]{0,80}[0-9])"
+    r"[\w-]{40}[\w-]*+"
+)
+AI_KEY_FORMATS = (*KEY_FORMATS, OPENAI_KEY)
+# The shared rule stops at the first `@`, but a password can hold one, and a user name can
+# be a mail address. This one goes on to the last `@` before the host. After the first
+# one, a sign that can end an address belongs to it only before a letter, a digit, `_` or `@`.
+AI_URL_CREDENTIALS = re.compile(
+    URL_CREDENTIALS.pattern
+    + r"""(?:(?:[^@\s/"'<>,;()\[\]{}|\\`]|["'<>,;()\[\]{}|`](?=[\w@]))*+@)*+""",
+    re.IGNORECASE,
+)
+ONLY_FOR_AI = (KEY_BLOCK, *ASSIGNMENTS, *AI_KEY_FORMATS, AI_URL_CREDENTIALS)
 # Everything that text for an AI provider is searched for.
 ALL_RULES = (*SECRETS, *SIGNATURES, *ONLY_FOR_AI)
 
@@ -269,7 +285,7 @@ def credential_spans(text: str) -> list[tuple[int, int]]:
     opened = []
     for rule in ALL_RULES:
         # A scheme may stand behind other signs, which stay.
-        group = "prefix" if rule is URL_CREDENTIALS else 0
+        group = "prefix" if "prefix" in rule.groupindex else 0
         valued = "value" in rule.groupindex
         for match in rule.finditer(text):
             found.append((match.end(group) if group else match.start(), match.end()))
@@ -305,7 +321,7 @@ def finds_more(text: str) -> bool:
 
 
 def has_key_format(text: str) -> bool:
-    return any(rule.search(text) for rule in KEY_FORMATS)
+    return any(rule.search(text) for rule in AI_KEY_FORMATS)
 
 
 def has_marker(text: str) -> bool:

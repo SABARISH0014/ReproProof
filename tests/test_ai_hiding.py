@@ -25,8 +25,10 @@ from test_ai_provider import (
 from reproproof import ai_failover
 from reproproof.ai_failover import AiJob, Mode, providers_for
 from reproproof.ai_hiding import (
+    AI_URL_CREDENTIALS,
     ALL_RULES,
     HIDDEN_TEXT,
+    KEY_FORMATS,
     has_marker,
     stepwise_spans,
 )
@@ -538,6 +540,197 @@ def test_recorded_logs_stay_unchanged() -> None:
     for log in logs:
         text = log.read_text("utf-8")
         assert cleaned(text) == redact_credentials(text), log.name
+
+
+# Web addresses with an `@` in the password
+
+
+@pytest.mark.parametrize(
+    "login",
+    [
+        f"user:a@{VALUE}",
+        f"user:@{VALUE}@@",
+        f"user:a@b@c@{VALUE}",
+        # A mail address as the user name.
+        f"me@mail.invalid:{VALUE}",
+        f"user:a@b:?#{VALUE}",
+        *(f"user:a@b{sign}{VALUE}" for sign in ",;'\"()[]{}<>|`"),
+        *(f"user:a@{VALUE}{sign}" for sign in ",;'\"()[]{}<>|`"),
+        f"user:a,@{VALUE};@c",
+    ],
+)
+@pytest.mark.parametrize("end", ["", "/simple", ":8080/x", ", then", "'}"])
+def test_a_password_with_an_at_sign_is_hidden(login: str, end: str) -> None:
+    text = f"see https://{login}@host.invalid{end}"
+    assert cleaned(text) == f"see [redacted]host.invalid{end}"
+    assert reply_text(text) == f"see [redacted]host.invalid{end}"
+    # The shared rules stay as they are, so no other project or report is refused.
+    assert VALUE in redact_credentials(text)
+
+
+def test_random_passwords_with_single_signs_are_hidden() -> None:
+    chance = random.Random(54)
+    pieces = [*"aB3_@@", *(sign + "x" for sign in ",;'\"()[]{}<>|`"), ")@", ",@", "'@"]
+    for _ in range(2_000):
+        parts = ["".join(chance.choices(pieces, k=chance.randint(0, 6))) for _ in "ab"]
+        text = f"x https://u:{parts[0]}@{VALUE}{parts[1]}@host.invalid/y"
+        assert cleaned(text) == "x [redacted]host.invalid/y", text
+
+
+def test_random_passwords_with_at_signs_are_hidden() -> None:
+    chance = random.Random(53)
+    signs = "aB3-._~!$&*+=:%?#@@@"
+    for _ in range(2_000):
+        parts = ["".join(chance.choices(signs, k=chance.randint(0, 9))) for _ in "ab"]
+        text = f"x https://u:{parts[0]}@{VALUE}{parts[1]}@host.invalid/y"
+        assert cleaned(text) == "x [redacted]host.invalid/y", text
+
+
+@pytest.mark.parametrize("between", [",", ", ", " ", '"', "'", '", "', '","', "','"])
+@pytest.mark.parametrize("path", ["", "/simple"])
+@pytest.mark.parametrize("more", ["", "a@", "me@mail.invalid:", "a@b,", "a@b'"])
+def test_two_addresses_on_one_line_show_no_password(
+    between: str, path: str, more: str
+) -> None:
+    first, second = VALUE, VALUE[::-1]
+    text = (
+        f"see https://u:{more}{first}@one.invalid{path}{between}"
+        f"https://v:{more}{second}@two.invalid{path} end"
+    )
+    for shown in (cleaned(text), reply_text(text)):
+        assert first not in shown
+        assert second not in shown
+        assert shown.startswith("see [redacted]")
+        assert shown.endswith(f"two.invalid{path} end")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "git+https://host.invalid/project.git@v1.0",
+        "package @ https://host.invalid/file.whl",
+        "https://host.invalid/@scope/pkg@1.0 and me@mail.invalid",
+        "git@host.invalid:org/repo.git@v1.0",
+    ],
+)
+def test_addresses_without_a_password_stay(text: str) -> None:
+    assert cleaned(text) == text
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # The shared rules already hide the user name `git`.
+        ("git+ssh://git@h.invalid/org/repo.git@v1.0", "h.invalid/org/repo.git@v1.0"),
+        ("https://u:x@h.invalid/a@b", "h.invalid/a@b"),
+        ("https://u:x@h.invalid me@mail.invalid", "h.invalid me@mail.invalid"),
+        ("https://u:x@h.invalid, me@mail.invalid", "h.invalid, me@mail.invalid"),
+        ('https://u:x@h.invalid","mail":"me@m"', 'h.invalid","mail":"me@m"'),
+        ("https://u:x@h.invalid','me@mail.invalid'", "h.invalid','me@mail.invalid'"),
+        ("https://u:x@h.invalid\\nme@mail.invalid", "h.invalid\\nme@mail.invalid"),
+    ],
+)
+def test_what_follows_the_host_stays(before: str, after: str) -> None:
+    assert cleaned(before) == f"[redacted]{after}" == redact_credentials(before)
+
+
+@pytest.mark.parametrize(
+    ("text", "left"),
+    [
+        ("https://u:x@h.invalid?mail=me@mail.invalid", "mail.invalid"),
+        ("https://u:x@h.invalid#me@v1", "v1"),
+        ("ssh://git@h.invalid:repo.git@v1.0", "v1.0"),
+        ("docker://user@h.invalid:5000@sha256:ab", "sha256:ab"),
+        ("https://u:x@h.invalid,me@mail.invalid", "mail.invalid"),
+    ],
+)
+def test_known_limit_too_much_of_an_address_is_hidden(text: str, left: str) -> None:
+    assert cleaned(text) == f"[redacted]{left}"
+
+
+@pytest.mark.parametrize(
+    ("text", "shared", "left"),
+    [
+        (
+            "https://h.invalid?to=a@one.invalid&cc=b@two.invalid",
+            "one.invalid&cc=b@two.invalid",
+            "two.invalid",
+        ),
+        ("https://h.invalid#a@one&b@two", "one&b@two", "two"),
+        ("https://h.invalid,a@one,b@two", "one,b@two", "two"),
+        ("https://h.invalid:8080,a@one,b@two", "one,b@two", "two"),
+    ],
+)
+def test_known_limit_an_address_without_a_login_loses_more(
+    text: str, shared: str, left: str
+) -> None:
+    # The shared rule already hides up to the first `@`. No password is shown.
+    assert redact_credentials(text) == f"[redacted]{shared}"
+    assert cleaned(text) == f"[redacted]{left}"
+
+
+@pytest.mark.parametrize("login", [f"u,x:a@{VALUE}", f"user:2024?b=c@{VALUE}"])
+def test_logins_that_look_like_an_address_without_one_are_hidden(login: str) -> None:
+    """An exception for addresses without a login would show these passwords."""
+    text = f"see https://{login}@host.invalid/simple"
+    assert cleaned(text) == "see [redacted]host.invalid/simple"
+    assert reply_text(text) == "see [redacted]host.invalid/simple"
+
+
+@pytest.mark.parametrize("rest", ["b/c", "b\\c", "b,,c", "b,!c", "b c"])
+def test_known_limit_signs_that_end_an_address(rest: str) -> None:
+    assert rest in cleaned(f"https://user:a@{rest}@host.invalid")
+
+
+@pytest.mark.parametrize("part", ["a://u:p@", "a://", "@", "x@", "a,", ",", "u@x'"])
+def test_long_addresses_are_searched_quickly(part: str) -> None:
+    text = "https://u:p@" + part * (500_000 // len(part))
+    before = time.process_time()
+    list(AI_URL_CREDENTIALS.finditer(text))
+    # Normally under 0.1 seconds. Quadratic: minutes.
+    assert time.process_time() - before < 5
+
+
+# OpenAI keys with a `-` near their start
+
+OPENAI_KEYS = [
+    "sk-" + kind + "-" + "aB3d-E5gH7_jK9mN1p-Q3sT5vW7yZ9bC2dF4gH6" + LONG
+    for kind in ("svcacct", "admin")
+]
+
+
+@pytest.mark.parametrize("key", OPENAI_KEYS)
+def test_openai_keys_with_a_hyphen_are_hidden(key: str) -> None:
+    for long in (key, key + "aB3-" * 2_000):
+        assert cleaned(f"use {long}, then") == "use [redacted], then"
+        assert reply_text(f"use {long}, then") == "use [redacted], then"
+    assert refused(raw(RawCall("look_up", {"name": key}))).refusal is Refusal.CREDENTIAL
+    half = len(key) // 2
+    for written in (key, f"use {key}", key.replace("-", "\\u002d", 1)):
+        pieces = (written[: half + 5], written[half + 5 :])
+        calls = [RawCall("look_up", {"name": text}) for text in pieces]
+        assert refused(raw(*calls)).refusal is Refusal.CREDENTIAL
+    # After a letter, only the search from the start of each piece finds it.
+    calls = [RawCall("look_up", {"name": x}) for x in ("abc", key[:half], key[half:])]
+    assert refused(raw(*calls)).refusal is Refusal.CREDENTIAL
+    # `key_guard.py` has its own rule. This one must not change which projects it refuses.
+    assert not any(rule.search(key) for rule in KEY_FORMATS)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "task-admin-tools",
+        "sk-admin-tools",
+        "flask-admin-MultiTenant2-template-for-docker-2026-arm64",
+        "sk-admin-dashboard-texts-for-the-slovak-version-2026-05",
+        "sk-svcacct-names-of-the-accounts-for-the-shop-in-the-city",
+        "sk-admin-dashboard-texts-for-MyCompany-in-the-city-of-Pune",
+    ],
+)
+def test_names_that_look_like_openai_keys_stay(name: str) -> None:
+    assert cleaned(f"install {name}==1.0") == f"install {name}==1.0"
+    assert reply_text(name) == name
 
 
 # Long keys and key blocks

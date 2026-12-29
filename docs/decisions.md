@@ -1768,3 +1768,30 @@ Approved by the user, to save time without dropping checks where a mistake could
   stopped at 15 with it, after 93% of the tests and without a failed one. All tests still run. The repository is public, so the standard
   machines cost nothing.
 - **Possible later:** split the Windows tests into two parallel jobs. The tests for AI text need about 10 of the 15 minutes.
+
+## Day 23: passwords with `@` in web addresses, only for AI text (28 December 2026)
+
+Full process, because it changes text that is sent to an AI provider. The user approved the rules on 28 December 2026.
+
+- **Hidden up to the last `@` before the host.** The shared rule stops at the first one, so `https://user:a@b@host` left `b@host`, and
+  `https://me@corp.com:pw@host` left the password. The new rule is added to the shared one, so nothing that was hidden can become visible.
+- **Only for text to and from an AI provider.** The shared rules stay, because they also decide which projects are refused. The same gap in our own logs and
+  reports is a task before Day 53.
+- **A comma, a quote or another sign after the first `@`** belongs to the password only if a letter, digit, underscore or `@` follows. So JSON and lists
+  keep their other fields. Two signs in a row, or a backslash, still end the search (known limit). The independent check found that a sign at the
+  end of the password was missing at first.
+- **Too much is hidden in five rare forms, accepted by the user:** `https://u:x@host?mail=me@mail.org`, `https://u:x@host#me@v1`,
+  `ssh://git@host:repo.git@v1.0`, `docker://user@reg:5000@sha256:ab`, and `https://u:x@host,me@mail.org`, which comes from the rule for commas.
+  Other signs directly before a mail address do the same, as in `https://u:x@host)me@mail.org`.
+- **One existing test was turned around with the user's approval:** `test_known_limit_an_at_sign_in_a_password` expected this gap.
+- **Known limit, found by Codex and kept by the user: an address without a login can lose more than with the shared rule** if it has more than one `@` in its
+  query, fragment or comma list. `https://host?to=a@one&cc=b@two` leaves `two` instead of `one&cc=b@two`. No password is shown.
+- **A fix was tried on a copy and not used, because it left a password visible in two rare forms:** `https://u,x:a@secret@host` and
+  `https://user:2024?b=c@secret@host`. It added nothing to the shared rule if a sign such as `?`, `#` or `,` came before any `:`, or if a port and
+  then the name of a value followed, as in `:8080?to=`. The regular expression, directly after `://`:
+  ``(?!(?:\[[^\]@\s/]*+\]|[^@\s/:?#"'<>,;()\[\]{}|`\\]*+)(?:[?#"'<>,;()\[\]{}|`]|:[0-9]{1,5}+[?#][\w.%-]++=))``.
+  Results: Codex's address came out as with the shared rule, also with a port, `#`, `,` or `;`. `https://host:8080,a@one,b@two` still lost more.
+  Of 12,000 random addresses none showed more than with the shared rule, and 407 related tests passed.
+- **Tried on 280 files of the project, with the recorded logs:** only the two documents with this example changed.
+- **OpenAI service and admin keys with a `-` near their start** are found now. The rule is not in `KEY_FORMATS`, because `key_guard.py` takes that list
+  to refuse projects. A capital letter and a digit are required, so that names such as `task-admin-tools` stay.

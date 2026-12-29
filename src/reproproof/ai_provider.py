@@ -18,9 +18,9 @@ from typing import ClassVar, Literal, Never, Protocol
 from urllib.parse import unquote
 
 from reproproof.ai_hiding import (
+    AI_KEY_FORMATS,
     ALL_RULES,
     HIDDEN_TEXT,
-    KEY_FORMATS,
     credential_spans,
     finds_more,
     has_key_format,
@@ -1429,7 +1429,7 @@ def _split_arguments(calls: list[dict[str, object]]) -> bool:
         forms = _forms("".join(pieces))
         if any(contains_credentials(form) or has_key_format(form) for form in forms):
             return True
-        if _starts_split(pieces, (*SIGNATURES, *KEY_FORMATS)):
+        if _starts_split(pieces, (*SIGNATURES, *AI_KEY_FORMATS)):
             return True
     return False
 
