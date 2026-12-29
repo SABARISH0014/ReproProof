@@ -1,0 +1,41 @@
+{
+  "id": "py-mysqlclient-arm64",
+  "ecosystem": "python",
+  "outcome_class": "unrepairable",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "3.12.16",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "pip finds no wheel of mysqlclient 2.1.1 for CPython 3.12 on linux/arm64.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py",
+      "check.json"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "d255edb7bfb0b58d608006ccb2df71d567df989357ff7363ff10e0b7c24c92f7",
+    "oracle_sha256": {
+      "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+      "check.json": "d45547bcd50c9cb3262af3cef84755fb607176bf950ddf5a8401f884599d943c"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Real failure, made-up project. Only wheels are allowed. Public report: https://github.com/PyMySQL/mysqlclient/issues/445",
+  "negative_patch": "py-mysqlclient-arm64-wrong.patch"
+}

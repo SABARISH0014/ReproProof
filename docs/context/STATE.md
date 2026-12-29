@@ -15,17 +15,18 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 - **Day 24 is complete.** `p54-d24-ai-agent` was merged as `9c36db5`, tag `p54-d24-complete`. Latest version tag: v0.2.0. G1 and G2 passed.
 - **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
 - **Not built:** the AI parts are not connected to the CLI.
-- **Last full suite:** 7612 passed, 10 skipped (Day 24). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 7797 passed, 10 skipped (p56). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G3 Day 26, G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**Harder cases, only the selection rule and a list of candidates, for the user's approval before Day 27.** After that, write the Day 25 plan.
+**Commit and merge p56 (harder cases, frozen on 29 December 2026). Then write the Day 25 plan in a new session.**
 
-- Write the selection rule first: real failures, and how many cases where the nearest version works, where it fails, and where no repair exists.
-- Choose and freeze the cases before any search runs on them. Never drop or replace one because of its result.
-- Label made-up cases, and keep the known fix away from all three searches. Run no search on the candidates now.
-- Why: in all three repairable Python cases the nearest version is already right, so they cannot show an advantage of the AI.
+- The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
+  and decisions.md ("Harder Python cases").
+- One step may take 120 seconds for the new cases, 60 for the existing ones. pip 25.0.1 in our image has no `--uploaded-prior-to` (new in 26.0): decide on Day 29.
+- **Never open `E:\rp-backup\harder-cases-2026-12-29` in a session that works on the searches.** It holds the fixes, groups and measured results.
+  Nothing from it may reach the repo, a prompt or an AI request.
 
 ## 4. Open tasks with deadlines
 
@@ -42,19 +43,19 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 **Days 27-30 (hybrid):** if no AI provider is available, automatic mode uses the rule search. AI-only and hybrid research runs record "unavailable".
 
-**Before Day 29:** the harder cases are finished and frozen.
-
 **Day 29** (its plan must show options, with an example, for cutting the list at the limit)
 - One shared list for all three searches: only packages that the failure names, and the 8 nearest installable versions of each. The same allowed
   changes, runs, second checks and 600 seconds. Waiting for a provider counts and is also reported separately.
 - Order: AI uses its own; hybrid uses the rules first, then the shared ranking.
+- Fixing all versions for Day 31: one option is to save the 84 package files of the measuring run with their hashes, outside the repo. That takes about 487 MB (decisions.md).
 
 **Before Day 31**
 - Correct `verified` for repairs with limited validation (needs a new report format version). Until then, never count repairs by `verified`.
 - Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
 - Check the free limits again. Groq looks too small to be the fixed model for 144 jobs.
 
-**Day 31:** report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
+**Day 31:** report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
+Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
 
 **Day 44 and G6:** decide about hosting (AWS/EC2); Windows and macOS evidence.
 
@@ -104,6 +105,6 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p55-context-cleanup** (documents only): shortened this file, moved the old text to HISTORY.md, and added the review limits, the session and model
-  rules and three decisions. No product code changed.
-- **Next session:** start with section 3. Read "Harder cases" there; the search must not run on the candidates.
+- **p56-harder-cases:** ten new Python cases are built, measured, verified by the user and frozen. No search was run on them. The private folder is blocked in `.claude/settings.json`.
+  Before the comparison the user repeats the measuring, to see whether the package index changed. Docker once stopped removing containers (`CleanupFailed`); a restart helped.
+- **Next session:** Day 25. Start with section 4 and write the plan first. It must not be the session that built or measured the harder cases.

@@ -133,3 +133,10 @@ Known limits of the search: only two multi-package candidates are tried after th
 
 ## 9. Diary (project diary format in the Project PDF)
 Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Points are kept generalized, not technical-specific; two points per day. Entries given for 21-23 Dec; 19-20 Dec not written.
+
+## 10. Finished handovers moved from STATE.md
+
+- **p55-context-cleanup** (29 Dec 2026, documents only): shortened STATE.md, moved the old text to this file, and added the review limits, the session and model rules and three decisions. No product code changed.
+- Why the harder cases are needed: in all three repairable Python cases the nearest version is already right, so they cannot show an advantage of the AI.
+- **p56-harder-cases** (29 Dec 2026): `verify_case.py` knows `benchmarks/harder-cases/` (own hash list, product container, results outside the repository, a wrong fix also for cases
+  without a repair). `verify_harder_cases.py` verifies all of them, `measure_harder_cases.py` measured them. One independent review, one Codex review, all blocking findings fixed.

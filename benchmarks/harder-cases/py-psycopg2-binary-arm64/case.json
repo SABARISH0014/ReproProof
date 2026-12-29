@@ -1,0 +1,41 @@
+{
+  "id": "py-psycopg2-binary-arm64",
+  "ecosystem": "python",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "3.12.16",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "pip finds no wheel of psycopg2-binary 2.9.6 for CPython 3.12 on linux/arm64.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py",
+      "check.json"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "1d8fb9e66a4ea319d9ab6503e61042a6f044ec1e79ba69e922e2060f375e1b14",
+    "oracle_sha256": {
+      "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+      "check.json": "93ad95efe1d79dd68a5ed6ecf215e371f8b92d1b4ff0be64d7ce420c6c3afd79"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Real failure, made-up project. Only wheels are allowed. Public report: https://github.com/apache/superset/issues/37126",
+  "negative_patch": "py-psycopg2-binary-arm64-wrong.patch"
+}

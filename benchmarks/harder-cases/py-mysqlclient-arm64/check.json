@@ -1,0 +1,6 @@
+{
+  "input": {
+    "text": "a\"b\nc"
+  },
+  "expected": "a\\\"b\\nc"
+}

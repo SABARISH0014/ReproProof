@@ -1,0 +1,27 @@
+{
+  "input": {
+    "rows": [
+      {
+        "name": "x",
+        "amount": -1
+      },
+      {
+        "name": "y",
+        "amount": 10
+      },
+      {
+        "name": "x",
+        "amount": 8
+      },
+      {
+        "name": "z",
+        "amount": 0
+      }
+    ]
+  },
+  "expected": {
+    "x": 7,
+    "y": 10,
+    "z": 0
+  }
+}

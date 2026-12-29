@@ -1,0 +1,8 @@
+{
+  "input": {
+    "text": "b: 1\na: {c: [x, 2]}\n",
+    "key": "b",
+    "value": null
+  },
+  "expected": "a:\n  c:\n  - x\n  - 2\nb: null\n"
+}

@@ -1,4 +1,6 @@
 benchmarks/cases/** text eol=lf
+benchmarks/harder-cases/** text eol=lf
+benchmarks/harder-cases/**/*.onnx binary
 fixtures/toolchains/cpp/requirements-tools.txt text eol=lf
 docs/contracts/v1/** text eol=lf
 docs/evidence/g1/** text eol=lf

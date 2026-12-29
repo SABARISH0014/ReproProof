@@ -1,0 +1,141 @@
+{
+  "frozen": "2026-12-29",
+  "private_files_sha256": "1fe73b7bbca07ae5b598edaace3047158711360b00a96c345f8b39e2a29e85c8",
+  "index": {
+    "aiohttp": {
+      "saved_utc": "2026-12-29T08:08:21.509875+00:00",
+      "sha256": "12c763f6dcf81e4f025e1417afe92d39db60540685b47378cc2514235e89cd3e"
+    },
+    "dlib": {
+      "saved_utc": "2026-12-29T08:08:25.756437+00:00",
+      "sha256": "8c3c76ebed2dc98d0328e5fe66ccc1d12c6ccb7d9c83968860ebc97ceaf4d5c7"
+    },
+    "faiss-cpu": {
+      "saved_utc": "2026-12-29T08:08:09.751366+00:00",
+      "sha256": "5110b2f40dd15bd7baf4b6b2b7e9d0cdf40b3b88a9c66745e9099405857d43fe"
+    },
+    "mysqlclient": {
+      "saved_utc": "2026-12-29T08:08:18.389883+00:00",
+      "sha256": "d47035a82813d3cac7d45cc7eb701677e20d7e949d6f6f97903c6274a25af9bf"
+    },
+    "numexpr": {
+      "saved_utc": "2026-12-29T08:08:14.185398+00:00",
+      "sha256": "e904ba368ae0bc07e828328e1d62ad935e6d385314e553a588e2fd366a5336f8"
+    },
+    "onnxruntime": {
+      "saved_utc": "2026-12-29T08:08:15.283542+00:00",
+      "sha256": "ba4c6d5678b672d1e7a1ebdf49d4e6018d5620f5b1ec51e394dd73dd602eaa64"
+    },
+    "pandas": {
+      "saved_utc": "2026-12-29T08:08:10.900407+00:00",
+      "sha256": "d880222d711e4fdf2cfaa1602f9cacd115fc3273d432dc678ed43c2125bfb3d2"
+    },
+    "pillow": {
+      "saved_utc": "2026-12-29T08:08:17.049639+00:00",
+      "sha256": "e02f23afb930fd0986e3b6c56f59bf9d4a7727779fd3bf3d7d3f0533a6be60b7"
+    },
+    "psycopg2-binary": {
+      "saved_utc": "2026-12-29T08:08:07.887182+00:00",
+      "sha256": "8006840be5d673040c84734350df43ffe1d60833d4cc7b933ead1bcbc0e989c3"
+    },
+    "pyarrow": {
+      "saved_utc": "2026-12-29T08:08:24.083164+00:00",
+      "sha256": "20efa146a9f605b00e78c619f827f4ec0dbcf870e4ef518acfc7f4222184fc0a"
+    },
+    "pywin32": {
+      "saved_utc": "2026-12-29T08:08:17.755815+00:00",
+      "sha256": "1d76beb676230819cbf989e2c5c5ebb2022de9bb8dfcb7a3c0fa73277e92a40e"
+    },
+    "pyyaml": {
+      "saved_utc": "2026-12-29T08:08:08.736348+00:00",
+      "sha256": "5a8cfe415276c1153dd3535aa1496a4f339628c0ead4122ce9305f4ee10faa11"
+    },
+    "scikit-image": {
+      "saved_utc": "2026-12-29T08:08:25.273884+00:00",
+      "sha256": "51d0f77b01bc2edca5fad72b45ac0d46fcc934af1f119f71cf5851f9eb9f4508"
+    },
+    "scikit-learn": {
+      "saved_utc": "2026-12-29T08:08:22.831838+00:00",
+      "sha256": "11094c84a8305657e390efdb23f2a7a951a913ffcfd30eb4f21d5468f175dca7"
+    },
+    "statsmodels": {
+      "saved_utc": "2026-12-29T08:08:12.046745+00:00",
+      "sha256": "ed7075b8a41b5c3cfd56ab2abbdd056044b72ac59c45b1ab6035fdcbc7c826e9"
+    }
+  },
+  "files": {
+    "candidates.json": "9e58dce101af06a9e9f8563d18bc7cb30d98a09599e34a2989d7f74e3900c7ab",
+    "fixes-manifest.json": "6a14afe589ef4ee1c92df675322e910dffdf3eef750da27a5c406af928d36ed1",
+    "py-faiss-cpu-arm64/case.json": "7116c0a9587d96099c10f6cf18d6010e1ed019e8fde7b6e822d89487a8dfce48",
+    "py-faiss-cpu-arm64/check.json": "194a257649a90bc5fa5c16f19b5f0c14080e386a9b268c7532170a944958ef1b",
+    "py-faiss-cpu-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-faiss-cpu-arm64/project/app.py": "17b51d4bed77221503cf2d9d0ac41ad260a9f2054d5c442d2956144d841a10cc",
+    "py-faiss-cpu-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-faiss-cpu-arm64/project/requirements.txt": "eef7a3e5ebe21289646b7890beeec9a33d7e13d57b9704919f97255aab6ec76e",
+    "py-faiss-cpu-arm64/project/test_app.py": "c341ab53eeda8bdc54f21e5fd437c1e0d0886d4590c9e11b1f5d7ab4efd389f9",
+    "py-mysqlclient-arm64/case.json": "fef1ee704ff8f8cd710d5743487e442966c0d502663b0981c939109be294e3d4",
+    "py-mysqlclient-arm64/check.json": "d45547bcd50c9cb3262af3cef84755fb607176bf950ddf5a8401f884599d943c",
+    "py-mysqlclient-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-mysqlclient-arm64/project/app.py": "a36f70c134c40dd5636e8fde8829752ad6b02167fb9992c9d816c1b92f901950",
+    "py-mysqlclient-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-mysqlclient-arm64/project/requirements.txt": "4462e0fc77f5ac72e303256d42dee2580172e1580cf53bc860bff3c0a0b623a9",
+    "py-mysqlclient-arm64/project/test_app.py": "8609e900bc02f465ba0bca2413854b7dfbad1dd12b46ac82a53aeab7c4edf398",
+    "py-numexpr-arm64/case.json": "9626e0a900001477977610b18de6209ec75d8ec24c1b2229e5ec732e36ead020",
+    "py-numexpr-arm64/check.json": "af85f817fe0ce28f0de6b7738a41793b1880dc3439e6c36d68bf41d1bafa8bac",
+    "py-numexpr-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-numexpr-arm64/project/app.py": "19e309d208bd4b97fd95a8f3f378804155e18df224209b20975da32773921458",
+    "py-numexpr-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-numexpr-arm64/project/requirements.txt": "0539d96da18165ab6ba20537755cb44e5d86ccb8fc6b0d819b133518fb2374a3",
+    "py-numexpr-arm64/project/test_app.py": "49dff3523d29466d807886674e7b7a4b2d746642ad486e3ed0a3dd8435146b0a",
+    "py-onnxruntime-arm64/case.json": "f02f97276643ee638fcc27e6befcbab140cef98a4b8f97746f27f94e0fe20266",
+    "py-onnxruntime-arm64/check.json": "9b223d02aadf08a072f64e34c8e45af1be6a0e38f0c3000f19cb8a3af454ed16",
+    "py-onnxruntime-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-onnxruntime-arm64/project/app.py": "ffd451b63bbabeadf8e0e520ac13cfae36d6d8958c8e649c04f8a23456f9e4a7",
+    "py-onnxruntime-arm64/project/model.onnx": "2400feadba034f8b9cca4430a588f8e231aaa115de0575b5710a11ecce159092",
+    "py-onnxruntime-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-onnxruntime-arm64/project/requirements.txt": "d2c6ec0222606376a7b3d5852f8bff363e6eadd9cc846a3b72c0ca9e7a2b6503",
+    "py-onnxruntime-arm64/project/test_app.py": "1d2befb7d622215d65a1dbad1097b177f6f36158b7407b6afaba1f6a6fdaf568",
+    "py-pandas-arm64/case.json": "c323470fc59b33a44ce4098d4365e7c50e5d6389be1fbaa10cfc8d940fce812c",
+    "py-pandas-arm64/check.json": "7c225a6cf05759dea4966f25e97f4108a9328cac1db18b515f4f66370305167f",
+    "py-pandas-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-pandas-arm64/project/app.py": "e8438c0f0f79fc30989ac4470026a11d2b26c947e8455a91a5308eba82172018",
+    "py-pandas-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-pandas-arm64/project/requirements.txt": "dcd6e464989979ce76f76698a620f91b48b79e8125d7c19fcd73e0ba36579eb9",
+    "py-pandas-arm64/project/test_app.py": "2c5f8a6aabaa7c96350db71305613df3e4fcafa80fe62094258224f36f27ccd1",
+    "py-pillow-arm64/case.json": "61e3ba9e81d31812b4e2c680b5552f7db59408479a66999098b7107ee47ebaf9",
+    "py-pillow-arm64/check.json": "f77f451304afdcbdb5c088e74b099e35aadd92f7bfa1e19fbf6dda98866c9a4b",
+    "py-pillow-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-pillow-arm64/project/app.py": "39c5bd4b50a5e723314e17374502b2a0cecfaabf6740de8251ba5e5a722a6458",
+    "py-pillow-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-pillow-arm64/project/requirements.txt": "d511a579dde0b4813754f74504214865a116d86682eb8f76742b0985881ec580",
+    "py-pillow-arm64/project/test_app.py": "930e410c36955d89c5ece476ecf960d4dfc8f88470c6af5ef7e51c384883c69b",
+    "py-psycopg2-binary-arm64/case.json": "fbcae0be1c7e467f3e9a60585690d49b006417dfb25fa2d2c7e413aea48366e6",
+    "py-psycopg2-binary-arm64/check.json": "93ad95efe1d79dd68a5ed6ecf215e371f8b92d1b4ff0be64d7ce420c6c3afd79",
+    "py-psycopg2-binary-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-psycopg2-binary-arm64/project/app.py": "45db0e7e091ac6807c1d8fe0411983602138d492f8d778ed07b2c195c714abda",
+    "py-psycopg2-binary-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-psycopg2-binary-arm64/project/requirements.txt": "e90e9b6b145f09571c47d11487ade043c62364c877f79d94521ba8062f36e661",
+    "py-psycopg2-binary-arm64/project/test_app.py": "f09e67718fdef53bf8efc25c63d8db65669c38d947456722a6ae53aea4e300f4",
+    "py-pywin32-arm64/case.json": "9374185eb940c3f9ec1ce917a1971045d95acea68cd43af6f4297e8f62efd2e3",
+    "py-pywin32-arm64/check.json": "87afa1923c1d28770e15a57846c49c7f253d55121af0d7adb749aca4e5451f8c",
+    "py-pywin32-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-pywin32-arm64/project/app.py": "ec0966880419db1a8b90d46db9f6003ffb6561f2db78ced6de0f97e39a38c0bf",
+    "py-pywin32-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-pywin32-arm64/project/requirements.txt": "fdd7cdd78204b1f0cf8e866c97c7d20132abd892f546bce45e7dc0777097f3f8",
+    "py-pywin32-arm64/project/test_app.py": "2a701cb3f816ab911b49d202695c7ef7087f04d0d8f7b7c11616b181dd37ebd8",
+    "py-pyyaml-arm64/case.json": "81cd251770d4b818187c743ef082a6a5fa0bfcdd24a15e2b975718832c2edece",
+    "py-pyyaml-arm64/check.json": "cc1734b109d1e47be59e9ffb7a0c511c1b66a901eaf0d380584b6de982b59e59",
+    "py-pyyaml-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-pyyaml-arm64/project/app.py": "9e9a935b1b9d07cfcbffa582e304de5fdc2aa2526284f3a13252bcca116f7c25",
+    "py-pyyaml-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-pyyaml-arm64/project/requirements.txt": "ba875ea4155d06a85da2f70c661889c32e9ee8c1cf608b9bc2b211029a7549e2",
+    "py-pyyaml-arm64/project/test_app.py": "ec0ee24a762bd7e5717069986e15d77c626a95386663af1a9576f88e7e441f74",
+    "py-statsmodels-arm64/case.json": "a65011f3db057847d53caf847becdd8ddeed1753a0b5e82cf10db51f7549769e",
+    "py-statsmodels-arm64/check.json": "1df0b66f078a8d269f6eb1440371daddff4f83eb7b6d9eae6a205ae65571c6cd",
+    "py-statsmodels-arm64/oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+    "py-statsmodels-arm64/project/app.py": "c9121fd5a18240392abb63e866fe95115eb8ab5dbd944f529bcdf3e67add14b8",
+    "py-statsmodels-arm64/project/pytest.ini": "8f5726147c4b55f8144e9cb719f03e3c8723d466a17a1a68a1673dd0055d8007",
+    "py-statsmodels-arm64/project/requirements.txt": "55091cbf74d5672f14f69f3a094df5642d201946c48fce0b2c748caa07980d4e",
+    "py-statsmodels-arm64/project/test_app.py": "5825cb17bb9e3bcb8c17ee2e6c2626f4e6eeafbd3548b924f18b23aeab8b60bd"
+  }
+}
