@@ -1,6 +1,6 @@
 # Project documents, rule-file copies and templates
 
-The repo files CLAUDE.md, AGENTS.md, .claude/settings.json and .claude/agents/reviewer.md are authoritative; the copies below are reference only.
+The repo files CLAUDE.md, AGENTS.md, .claude/settings.json and .claude/agents/reviewer.md are authoritative; the copies below are reference only. They are from 23 Dec 2026 and older than the review limits of 29 Dec 2026.
 
 ## C1. Problem statement (verbatim from the Project docx)
 
@@ -177,7 +177,7 @@ Report MUST FIX / SHOULD FIX / NOTES with file, line and a concrete failing inpu
 
 Fix prompt: "Fix round for branch <branch>. No new features. No frozen files. Existing tests may only be extended. No .env, no reproproof-golden, no Docker, no network. Do not commit. 1. <MUST FIX with the reviewer's failing input and the required behaviour + tests + mutation proof>. 2. <SHOULD FIX ...>. Update docs/decisions.md. Then run and report the full verification list." Narrow re-verify: same read-only reviewer rules, "Confirm ONLY these: <each fix with the failing input>; run the mutations again; frozen files untouched; no line-ending churn; report only over-matches, missed blocks, regressions, backtracking risks or inconsistencies with documented rules; if nothing like that exists say exactly 'Ready to commit'."
 
-Triage rule: accept real defects (wrong behaviour, weak tests, loosened checks, leaks, hostile-input failures). Decline style points and uncovered-message-shape chasing, with a reason. One fix prompt per round, maximum 3 rounds, then stop and ask the user.
+Triage rule: use "Review limits" in AGENTS.md. One independent review and one Codex review, then recheck only the fixes. Fix what is on the blocking list and record the rest as known limits, with a reason.
 
 ## C8. Commands the user runs after a branch is clean (PowerShell 5.1)
 
