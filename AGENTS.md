@@ -1,6 +1,7 @@
 # Agent rules
 
-- Work on one task at a time.
+- Work on one task at a time, in one session per task. End it with a short handover in `docs/context/STATE.md`, and start the next task in a new session.
+- Keep `docs/context/STATE.md` at about 8 KB. Move finished history to `docs/context/HISTORY.md` and delete nothing.
 - Never commit secrets.
 - Run tests and paste the actual output before claiming the task is done.
 - Run `python scripts/check_golden_cases.py` and ensure it passes before proposing any golden case change.
@@ -20,7 +21,7 @@
 
 ## Full and lighter process
 
-Approved by the user on 28 Dec 2026. The log tool of Day 23 (branch p51-d23-ai-tools) still finishes under the older rules.
+Approved by the user on 28 Dec 2026. The review limits below apply to both.
 
 - The full process stays for anything that touches:
   - API keys, passwords or text sent to an AI provider;
@@ -28,9 +29,28 @@ Approved by the user on 28 Dec 2026. The log tool of Day 23 (branch p51-d23-ai-t
   - sign-in, access rules or the public API;
   - the search, the validation, the oracle, or what counts as a verified repair;
   - evidence, benchmark results, gates or frozen contracts.
-- The lighter process is for the rest, such as page layout, report wording, command help and documents: one independent check, one Codex review, the full suite once before the commit, and green checks on all three systems. For changes to documents only, the document checkers are enough.
+- The lighter process is for the rest, such as page layout, report wording, command help and documents: the full suite once before the commit, and green checks on all three systems. For changes to documents only, the document checkers are enough.
 - A new language adapter uses the full process if it changes how containers run or what is downloaded. Otherwise it uses the lighter one, plus a real repair and a negative control for each language.
 - Every plan says which process it uses and why, and lists what blocks and what is a known limit. If the work turns out to touch something of the first list, switch to the full process and tell the user.
-- If the one Codex review of the lighter process finds a blocking problem, fix it. One more review of only that fix is allowed.
-- While fixing, run only the tests and deliberate bugs for the changed code. Run the complete set once on the final code, after the reviews and before the commit. If the code changes after that, repeat the parts it affects and the full suite.
+- While fixing, run only the tests and deliberate bugs for the changed code. Run the full suite and all deliberate bugs once on the final code, after the reviews and before the commit. If the code changes after that, repeat the parts it affects and the full suite.
 - Run the reviews before the long runs. Keep the laptop plugged in and awake during long runs.
+
+## Review limits
+
+Approved by the user on 29 Dec 2026.
+
+- One independent review and one Codex review for each task. After that, recheck only the fixes. Changes to documents only need no review (see above).
+- Changes to `AGENTS.md`, `CLAUDE.md`, the frozen contracts or the blocking list are always shown to the user before the commit, even if only documents changed.
+- A finding blocks only if it causes one of these:
+  - a wrong "verified" result
+  - a realistic leak of a key or password
+  - unsafe container use
+  - a broken main feature
+  - an unfair comparison or wrong research evidence
+- Everything else becomes a known limit. Record it in `docs/decisions.md`.
+- If a recheck still finds a blocking problem, stop and ask the user.
+
+## Choice of model
+
+- Use a simpler model for documents and page layout.
+- Use the strongest model for search, validation and security.

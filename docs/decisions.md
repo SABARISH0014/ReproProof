@@ -1874,3 +1874,31 @@ Known limits:
   user must approve that first.
 - Such failures mostly end as `unsupported` today, before a strategy is asked. So `repair_targets` has to return rows for them, for the AI only. The rule-based
   search must keep its results.
+
+## Review limits, sessions and models (29 December 2026)
+
+Decided by the user. The rules are in AGENTS.md and CLAUDE.md.
+
+- **One independent review and one Codex review for each task, then only the fixes are checked again.** This replaces "at most three Codex reviews" of the
+  full process and the limit of three fix rounds. A finding blocks only if it is on the list in AGENTS.md, "Review limits". The rest are known limits.
+- **While fixing, only the affected tests run.** The full suite and all deliberate bugs run once before the commit.
+- **One session for each task,** with a short handover in STATE.md. A simpler model does documents and page layout, the strongest one does search, validation
+  and security.
+- **STATE.md is about 8 KB now.** The old text is in `docs/context/HISTORY.md`, word for word.
+
+## Decisions for the Day 25 and Day 29 plans (29 December 2026)
+
+Decided by the user. Nothing of this is built yet.
+
+- **Package names that are only in the log (Day 25):** such a name goes to the AI only if its format is valid and the package exists on the public package
+  index. Otherwise the AI gets "another package". The privacy notice must say this. It decides the point about names in the Day 25 proposal above; the rest
+  of that proposal still needs approval.
+- **Order in the comparison (Day 29):** the AI search uses its own order. The hybrid search uses the rules first, then the shared ranking. This closes the
+  open point of Day 24, where the order of the AI was recorded but not used.
+- **Cutting the list at the limit (Day 29):** still open. The Day 29 plan must show the options.
+
+Two questions about these names, answered by the user on 29 December 2026:
+
+- **If the package index does not answer,** the AI gets "another package".
+- **Checking a name on the public index is acceptable,** although it shows the name to the index. It is not acceptable if the project sets its own or an extra
+  package index. Then the name is not checked, and the AI gets "another package".
