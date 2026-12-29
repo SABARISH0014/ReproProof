@@ -8,11 +8,13 @@ import hashlib
 import math
 import re
 import time
+from abc import ABC, abstractmethod
 from collections import Counter
 from collections.abc import Callable, Collection
 from contextlib import suppress
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
+from fractions import Fraction
 from typing import Protocol
 
 from packaging.version import Version
@@ -64,7 +66,7 @@ from reproproof.search_profile import (
     apply_facts,
     target_facts,
 )
-from reproproof.search_score import CandidateQueue, QueuedCandidate
+from reproproof.search_score import CandidateQueue, QueuedCandidate, score_edits
 from reproproof.search_state import ConstraintEdit, SearchState, StateKey
 from reproproof.search_structures import (
     Candidate,
@@ -155,7 +157,8 @@ DEFAULT_LIMITS = SearchLimits()
 class LogEvidence:
     """What was read from one failed install log. The log itself is not kept."""
 
-    failure: FailureEvidence
+    # Not printed: its names come from the log, and an error report shows local values.
+    failure: FailureEvidence = field(repr=False)
     rule_id: str
     # SHA-256 of the output that was read: standard output, a newline, standard
     # error, and of that at most the last MAX_LOG_BYTES.
@@ -268,6 +271,51 @@ class Runner(Protocol):
     def __call__(self, candidate: RepairCandidate, label: str) -> RunResult: ...
 
 
+@dataclass(frozen=True)
+class FailureContext:
+    """Everything about one failed install that a strategy may need."""
+
+    targets: RepairTargets
+    graph: DependencyGraph
+    log: LogEvidence
+    # Packages that this candidate already changed.
+    edited: frozenset[str]
+    timeout: float
+
+    def __repr__(self) -> str:
+        """Leave out the names, so that no error report shows them."""
+        return f"{type(self).__name__}(<{len(self.targets.rows)} rows>)"
+
+
+class ContextProposer(ABC):
+    """A strategy that needs more than `Proposer` gives, such as the AI."""
+
+    @abstractmethod
+    def check_log(self, log: LogEvidence) -> None:
+        """Look at every failed install, also at those that nobody asks about.
+
+        An exception ends the search, before anything else runs.
+        """
+
+    @abstractmethod
+    def propose(self, context: FailureContext) -> CandidateBatch: ...
+
+
+class StrategyStopped(Exception):
+    """The strategy could not propose anything, for a reason of its own."""
+
+    def __init__(self, status: Termination, reason: str) -> None:
+        if status not in (
+            Termination.UNSUPPORTED,
+            Termination.RESOURCE_LIMIT,
+            Termination.INFRASTRUCTURE_UNAVAILABLE,
+        ):
+            raise ValueError("A strategy cannot end a search in this way")
+        self.status = status
+        self.reason = reason
+        super().__init__(reason)
+
+
 class Proposer(Protocol):
     """Propose edits of the given graph's rows. This is the strategy."""
 
@@ -339,6 +387,15 @@ def _statuses(item: Candidate | QueuedCandidate) -> dict[str, WheelStatus]:
     return dict(zip(names, item.wheels, strict=True))
 
 
+def _shared_order(item: Candidate) -> tuple[bool, Fraction, StateKey]:
+    """Sort as the queue does. What cannot be scored is refused later, and comes last."""
+    try:
+        cost = score_edits(item.state.edits, tuple(_statuses(item).values())).cost
+    except ValueError:
+        return True, Fraction(0), item.state.key
+    return False, cost, item.state.key
+
+
 class _Search:
     def __init__(
         self,
@@ -348,7 +405,7 @@ class _Search:
         profile: EnvironmentProfile | None,
         allowed_edits: Collection[str],
         run: Runner,
-        propose: Proposer,
+        propose: Proposer | ContextProposer,
         has_oracle: bool,
         limits: SearchLimits,
         run_seconds: float,
@@ -395,6 +452,10 @@ class _Search:
         # Something was left out because of a limit, so not everything was tried.
         self.limited = False
         self.index_failed = False
+        # The strategy proposed something, but the index told it nothing about a package.
+        self.index_incomplete = False
+        # Why the strategy could not be asked about a follow-up edit.
+        self.strategy_stopped: str | None = None
 
     def check_time(self) -> None:
         # Time is reported before any other limit.
@@ -497,18 +558,25 @@ class _Search:
         # Building the graph takes time too, so this check comes last.
         left = self.limits.wall_seconds - self.meter.begin()
         self.expanded += 1
-        batch = self.propose(
-            replace(targets, rows=rows),
-            graph,
-            log.failure.category,
-            timeout=left,
-            trace=self.trace,
-        )
+        targets = replace(targets, rows=rows)
+        if isinstance(self.propose, ContextProposer):
+            batch = self.propose.propose(
+                FailureContext(targets, graph, log, frozenset(edited), left)
+            )
+        else:
+            batch = self.propose(
+                targets,
+                graph,
+                log.failure.category,
+                timeout=left,
+                trace=self.trace,
+            )
         self.check_time()
         if (
             not isinstance(batch, CandidateBatch)
             or type(batch.candidates) is not tuple
             or type(batch.unknown) is not tuple
+            or type(batch.index_failed) is not bool
             or not all(isinstance(item, Candidate) for item in batch.candidates)
             or not all(isinstance(item, UnknownData) for item in batch.unknown)
         ):
@@ -516,6 +584,12 @@ class _Search:
         # Raises UnverifiedTarget before anything is counted.
         proposals = batch.for_execution()
         self.unknown.update(item.value for item in batch.unknown)
+        if batch.index_failed:
+            self.index_incomplete = True
+            self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
+        if isinstance(self.propose, ContextProposer):
+            # The limit below must not depend on the order of the suggestions.
+            proposals = tuple(sorted(proposals, key=_shared_order))
         room = max(0, cap - self.meter.generated)
         if len(proposals) > room:
             self.limited = True
@@ -575,6 +649,8 @@ class _Search:
                 + (
                     ". The package index also failed for a follow-up edit"
                     if self.index_failed
+                    else ". The package index also failed for a package"
+                    if self.index_incomplete
                     else ""
                 ),
             )
@@ -582,6 +658,16 @@ class _Search:
             return _Ended(
                 Termination.INFRASTRUCTURE_UNAVAILABLE,
                 "The package index failed for a follow-up edit",
+            )
+        if self.index_incomplete:
+            return _Ended(
+                Termination.INFRASTRUCTURE_UNAVAILABLE,
+                "The package index failed for a package, so not everything was tried",
+            )
+        if self.strategy_stopped is not None:
+            return _Ended(
+                Termination.INFRASTRUCTURE_UNAVAILABLE,
+                f"No follow-up edit. {self.strategy_stopped}",
             )
         interrupted = sum(run.status is RunStatus.INTERRUPTED for run in first_runs)
         return _Ended(
@@ -600,6 +686,8 @@ class _Search:
         before = self.meter.begin(self.run_seconds)
         self.used[kind] += 1
         result = self.run_candidate(candidate, label)
+        if result.log is not None:
+            self.check_log(result.log)
         self.runs.append(
             RunRecord(
                 label,
@@ -667,7 +755,12 @@ class _Search:
             "Two clean runs passed, but no oracle confirmed them",
         )
 
+    def check_log(self, log: LogEvidence) -> None:
+        if isinstance(self.propose, ContextProposer):
+            self.propose.check_log(log)
+
     def search(self, baseline: LogEvidence) -> None:
+        self.check_log(baseline)
         try:
             self.manifest.encode()
         except UnicodeEncodeError:
@@ -698,6 +791,8 @@ class _Search:
                 if not self.expanded
                 else Termination.RESOURCE_LIMIT
                 if self.limited
+                else Termination.INFRASTRUCTURE_UNAVAILABLE
+                if self.index_incomplete
                 else Termination.NO_REPAIR,
                 reason[:1].upper() + reason[1:],
             )
@@ -721,6 +816,13 @@ class _Search:
                     self.note(
                         Action.SKIPPED, Reason.FAILED, "package index request failed"
                     )
+                except StrategyStopped as error:
+                    # Candidates that are already waiting still count.
+                    if error.status is Termination.RESOURCE_LIMIT:
+                        self.limited = True
+                    elif error.status is Termination.INFRASTRUCTURE_UNAVAILABLE:
+                        self.strategy_stopped = error.reason
+                    self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
                 except CapacityExceeded as error:
                     # This failure names too many packages. Others may still work.
                     self.limited = True
@@ -730,7 +832,7 @@ class _Search:
         try:
             self.search(baseline)
             raise AssertionError("A search ends with a reason")
-        except _Ended as error:
+        except (_Ended, StrategyStopped) as error:
             status, reason = error.status, error.reason
         except BudgetExceeded as error:
             timed_out = error.reason is Exhaustion.TIME
@@ -810,7 +912,7 @@ def search_repair(
     profile: EnvironmentProfile | None,
     allowed_edits: Collection[str],
     run: Runner,
-    propose: Proposer,
+    propose: Proposer | ContextProposer,
     has_oracle: bool,
     limits: SearchLimits = DEFAULT_LIMITS,
     run_seconds: float = 0,

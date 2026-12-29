@@ -65,6 +65,8 @@ class CandidateBatch:
 
     candidates: tuple[Candidate, ...]
     unknown: tuple[UnknownData, ...]
+    # The index gave no answer about another package that the strategy asked for.
+    index_failed: bool = False
 
     @property
     def target_verified(self) -> bool:

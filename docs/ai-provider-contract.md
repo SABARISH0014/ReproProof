@@ -1,4 +1,4 @@
-# AI provider contract (Days 19 to 23)
+# AI provider contract (Days 19 to 24)
 
 `src/reproproof/ai_provider.py` is the one format for every AI provider. An adapter only
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
@@ -88,8 +88,8 @@ projects and reports are refused: the new rules would match 7 of 57 package desc
 
 ### The tools for the AI (Day 23, part 2)
 
-`src/reproproof/ai_tools.py` holds five tools for one failed install. They are not connected to the CLI, and the loop that
-asks the AI again comes on Day 24.
+`src/reproproof/ai_tools.py` holds five tools for one failed install. They are not connected to the CLI. The agent of Day 24 offers only
+`list_dependencies`, `list_versions` and `suggest_fix` (see "The agent" below).
 
 | Tool | Result |
 | --- | --- |
@@ -118,7 +118,8 @@ asks the AI again comes on Day 24.
   third one also knows titles and links that hold a backslash or `^`, such as a link to `C:\build`.
   A name or a key directly after a written code that has no end is found too.
 - **If hiding fails,** the model gets only "The log could not be read safely." `hiding_error` holds the type of the error, not its message.
-- **A printed tool result shows only its type and length.** A printed `Request` leaves out these results too, but still shows its other texts.
+- **A printed tool result shows only its type and length.** Since Day 24 a printed
+  `Request`, message, text part or tool call shows only its size too.
 - **Where a log was cut, two more lines are dropped,** because the cut can fall inside a secret or its name. This happens after hiding, also
   if the start was already missing when the log reached the tool. A log that starts inside a key block is dropped up to its END line.
 - **Every result passes the hiding rules,** also errors and what comes from the package index, and has at most 4,000 characters.
@@ -133,7 +134,8 @@ Known limits:
   gone, and later values can stay visible. If the start of the second output is missing, that place is in the middle of the
   log, where no line is dropped. If the BEGIN line is in the log, everything after it is hidden, up to its END line or to the end.
 - **The search joins both outputs and cuts them to 262,144 bytes before it reads them** (`_InstallLog` in `repair.py`). The tool must
-  not get that shorter log. This is an open decision for Day 24.
+  not get that shorter log. The agent of Day 24 sends no log text and only searches the log for own keys. Its caller must still pass the outputs
+  from before this cut (Day 25).
 - **A list that never closes** is hidden only to the end of its line, as in every other text.
 - **A log that never held one of the user's own keys as a whole,** such as `gsk_abc***xyz` or a log whose start is missing: up to 15 letters and
   digits of the key can go through. From 16 on, the piece is found.
@@ -160,7 +162,29 @@ Known limits:
 
 The log is text from other programs and can hold instructions for the AI. The tool's description says
 that it is only data, but that does not stop every model. Such text can at most lead to a wrong suggestion,
-which is still checked and tested.
+which is still checked and tested. The agent below never sends this text.
+
+### The agent (Day 24)
+
+`src/reproproof/ai_agent.py` asks the AI after each failed install. It is not connected to the CLI. A provider gets:
+
+| Part | Contents |
+| --- | --- |
+| System text | our fixed instructions |
+| First message | the facts from `ai_facts.py`: kind and rule of the failure, how sure we are, whether the log was cut, wheels only or not, at most 8 packages with their pins, and system, CPU, Python, ABI and C library of the target |
+| Tool results | pins of the project, and version numbers that the package index lists and our own check accepts |
+
+- **No text of the install log, no descriptions from the package index and no free text of our own.** A value that does not fit its format is left out, and
+  the name of its field is recorded. A value that was not probed is "unknown".
+- **Nothing is sent** if the failure names no package that may be changed, or if one of the user's own keys is in the log.
+  The log of every failed install is searched, also of tested candidates.
+- **A suggestion must name a version that an earlier message showed.** The conversation ends after a message with an accepted suggestion, or after 5 questions.
+- **If the package index fails for one package,** suggestions for others are still tested. Without a repair the search then says that the index was not available, or that a limit was reached and the index also failed.
+- **The record has no text of the conversation.** For each suggestion it holds the order, package, version, kind of file, whether the failure named the package, and
+  whether the rule-based search could have tried it. Refused suggestions have the order and a fixed reason. A name that is no line of the project, or a
+  version in a wrong form, is recorded as empty.
+- **The order of the suggestions is only recorded.** The search sorts by its own cost, also before a limit cuts the list. A suggestion in a reply that was refused or came too
+  late keeps its place in the order, without package and version. `RequestRecord.called` holds the names of our own tools that a reply called.
 
 ### Known limits
 

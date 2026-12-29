@@ -193,6 +193,9 @@ NOT_INSTALLABLE = (
 LOG_UNSAFE = "The log could not be read safely."
 ANSWER_UNSAFE = "The answer could not be checked safely."
 REPEATED = "This fix was already suggested."
+NOT_SHOWN = "list_versions has not shown this version to you."
+# Only for the record. The model is told by `Refusal`.
+REPLY_NOT_USED = "The reply with this fix was not used."
 
 
 class ToolError(Exception):
@@ -471,8 +474,14 @@ class AiTools:
         edited: Collection[str] = (),
         wheel_only: bool = True,
         now: Callable[[], float] = monotonic,
+        offered: tuple[Tool, ...] = TOOLS,
+        only_shown: bool = False,
     ) -> None:
         """`edited` names packages that this repair already changed.
+
+        Only the `offered` tools exist for the model. Without `read_failure` the log is
+        searched for own keys and then dropped. With `only_shown`, a fix must name a
+        version that an earlier answer of `list_versions` showed.
 
         `log` is the output of the failed install before any other cut. `log_capped`
         says that its start is missing. `own_keys` holds the user's loaded keys and is
@@ -509,7 +518,9 @@ class AiTools:
         self._profile = profile
         self._index = index
         self._wheel_only = wheel_only
-        self._log, self._log_capped = log, log_capped
+        self._offered = offered
+        self._log = log if READ_FAILURE in offered else b""
+        self._log_capped = log_capped
         self._extract: str | None = None
         done = {canonicalize_name(name) for name in edited}
         named = {row.name for row in targets.rows}
@@ -524,15 +535,32 @@ class AiTools:
         }
         self._versions: dict[str, _Versions] = {}
         self._suggested: list[Candidate] = []
+        self._only_shown = only_shown
+        # The package and versions in the answer of list_versions that is being built.
+        self._listing: tuple[str, tuple[str, ...]] | None = None
+        # The same for the whole message. The model has not seen them yet.
+        self._listed: dict[str, tuple[str, ...]] = {}
+        self._shown: dict[str, tuple[str, ...]] = {}
+        # The order in which the model suggested fixes, counted from 1 with the refused
+        # ones. `accepted_order` belongs to the candidates of `batch`, one by one.
+        self._fixes = 0
+        self.accepted_order: list[int] = []
+        # Order, package, version and fixed reason of each fix that was refused. What is
+        # no name of the project or no version number is None.
+        self.refused: list[tuple[int, str | None, str | None, str]] = []
         # An answer to the model is not enough: the search must know this as well.
         self.index_failed = False
+        # The packages about which the index never gave an answer, also not later.
+        self.without_index: set[str] = set()
         # The type of the error if hiding failed. Its message could hold a part of the log.
         self.hiding_error: str | None = None
 
     @property
     def batch(self) -> CandidateBatch:
         """The suggested candidates, in the order of the suggestions."""
-        return CandidateBatch(tuple(self._suggested), self._unknown)
+        return CandidateBatch(
+            tuple(self._suggested), self._unknown, bool(self.without_index)
+        )
 
     def run(self, message: AssistantMessage) -> ToolResults:
         """Answer every call of a checked message, in order.
@@ -542,9 +570,18 @@ class AiTools:
         """
         if not message.calls:
             raise ValueError("Expected a tool call")
-        return ToolResults(tuple(self._answer(call) for call in message.calls))
+        self._listed = {}
+        results = ToolResults(tuple(self._answer(call) for call in message.calls))
+        self._shown |= self._listed
+        return results
+
+    def note_lost_fix(self) -> None:
+        """Count a fix in a reply that was refused as a whole. Its values are unknown."""
+        self._fixes += 1
+        self.refused.append((self._fixes, None, None, REPLY_NOT_USED))
 
     def _answer(self, call: ToolCall) -> ToolResult:
+        self._listing = None
         try:
             content, failed = self._call(call), False
         except ToolError as error:
@@ -556,6 +593,8 @@ class AiTools:
             self.hiding_error = type(error).__name__
             unsafe = LOG_UNSAFE if call.name == READ_FAILURE.name else ANSWER_UNSAFE
             shown, failed = unsafe, True
+        if self._listing is not None and not failed and shown == content:
+            self._listed[self._listing[0]] = self._listing[1]
         # The time can also run out in this last search. An error report can print local
         # values, so this frame must not hold the text then.
         try:
@@ -567,7 +606,7 @@ class AiTools:
 
     def _call(self, call: ToolCall) -> str:
         self._time_left()
-        tool = next((tool for tool in TOOLS if tool.name == call.name), None)
+        tool = next((tool for tool in self._offered if tool.name == call.name), None)
         if tool is None:
             raise ToolError(UNKNOWN_TOOL)
         try:
@@ -584,11 +623,28 @@ class AiTools:
         if tool is LIST_DEPENDENCIES:
             return self._list_dependencies()
         package = str(arguments["package"])
+        if tool is LIST_VERSIONS:
+            self._require_package(package)
+            return self._list_versions(package)
+        version = str(arguments["version"])
+        self._fixes += 1
+        try:
+            self._require_package(package)
+            return self._suggest_fix(package, version)
+        except ToolError as error:
+            self.refused.append(
+                (
+                    self._fixes,
+                    package if package in self._pins else None,
+                    version if _version(version) is not None else None,
+                    str(error),
+                )
+            )
+            raise
+
+    def _require_package(self, package: str) -> None:
         if package not in self._pins:
             raise ToolError(UNKNOWN_PACKAGE)
-        if tool is LIST_VERSIONS:
-            return self._list_versions(package)
-        return self._suggest_fix(package, str(arguments["version"]))
 
     def _read_failure(self) -> str:
         if self._extract is None and self.hiding_error is None:
@@ -645,6 +701,10 @@ class AiTools:
             WheelStatus.SOURCE: by_status[WheelStatus.SOURCE][:MAX_SOURCE_VERSIONS],
             WheelStatus.UNKNOWN: by_status[WheelStatus.UNKNOWN][:MAX_SOURCE_VERSIONS],
         }
+        self._listing = (
+            package,
+            tuple(version for listed in shown.values() for version in listed),
+        )
         return _json(
             {
                 "package": package,
@@ -663,6 +723,8 @@ class AiTools:
         number = _version(version)
         if number is not None and number == _version(pin):
             raise ToolError(SAME_VERSION)
+        if self._only_shown and version not in self._shown.get(package, ()):
+            raise ToolError(NOT_SHOWN)
         versions = self._find_versions(package)
         status = versions.installable.get(version)
         if status is None:
@@ -676,6 +738,7 @@ class AiTools:
         if any(candidate.state.key == item.state.key for item in self._suggested):
             raise ToolError(REPEATED)
         self._suggested.append(candidate)
+        self.accepted_order.append(self._fixes)
         return _json(
             {"accepted": True, "package": package, "version": version, "tested": False}
         )
@@ -689,11 +752,13 @@ class AiTools:
                 releases = self._index.releases(package, timeout=timeout)
             except IndexErrorResponse:
                 self.index_failed = True
+                self.without_index.add(package)
             # An answer that came too late is a matter of time, not of the index. This
             # stands outside `except`, so that no error is linked to the bad answer.
             self._time_left()
             if releases is None:
                 raise ToolError(INDEX_FAILED)
+            self.without_index.discard(package)
             self._versions[package] = self._select(package, releases)
         return self._versions[package]
 
