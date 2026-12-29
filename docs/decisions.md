@@ -1795,3 +1795,82 @@ Full process, because it changes text that is sent to an AI provider. The user a
 - **Tried on 280 files of the project, with the recorded logs:** only the two documents with this example changed.
 - **OpenAI service and admin keys with a `-` near their start** are found now. The rule is not in `KEY_FORMATS`, because `key_guard.py` takes that list
   to refuse projects. A capital letter and a digit are required, so that names such as `task-admin-tools` stay.
+
+## Day 24: the AI agent (29 December 2026)
+
+Full process, because it decides which text goes to an AI provider and it touches the search. No real AI call was made. The agent is not connected
+to the CLI: `--strategy ai`, loading the key file and the privacy notice are planned for Day 25.
+
+- **The AI gets checked facts, never text of the install log.** `ai_facts.py` builds them, and the tool `read_failure` is not offered. Every value is one
+  of our fixed words, yes or no, or a package name or version in the correct format. What does not fit is left out, and only the name of its field is
+  recorded. The kind, the rule and the packages of the failure, ABI and C library of the target are included. What the probe did not find is
+  "unknown", never a value of the computer that runs the program.
+- **The facts are enough on the recorded failures:** in the three repairable ones they name the right package, and the version that passed on
+  25 December is in the list that the AI gets. In all three the nearest version is already right, so they cannot show an advantage of the AI. Harder
+  cases are a separate task before Day 29.
+- **Without a named package the AI is not asked.** The reason is recorded.
+- **The AI can only suggest a version that an earlier message showed.** Other suggestions are refused and recorded. A list that was hidden or cut does
+  not count as shown.
+- **An own key in the log or in the conversation stops the whole job:** no retry, no switch, and every later call raises `OwnKeyFound` again. Only a fixed
+  place is recorded: `log` or `AI conversation`. The search shows the agent every failed install (`check_log`): the first one, every tested candidate and every second
+  check, also if there is nothing more to ask. Codex found that a key in the log of a tested candidate was missed, and that the search went on to `verified`.
+- **The names in the evidence of a failure are not printed.** An own key can stand where a package name is expected, and an error report with local values then
+  showed it (found by Codex). `LogEvidence` and `FailureContext` leave the names out of their printed form. `LogEvidence.record()` still has them.
+- **At most 5 questions for each failed install.** The limits of the job (8 requests, 30,000 tokens, 10 tool calls) count for the whole job.
+- **An AI that is unavailable or at a limit is not "no repair".** The search ends with `infrastructure_unavailable` or `resource_limit`. Candidates that
+  already wait are tested first.
+- **An index failure is kept also if the AI suggests something for another package** (found by the independent review). The suggestion is tested. If nothing is
+  repaired, the search ends with `infrastructure_unavailable`, as for the rules, not with `exhausted`. If a limit also left candidates out, it ends with `resource_limit`, and the reason names the index too. `index_failed` is in the record of each failed install. If
+  the index answers a later question about the package after the same failed install, it does not count as failed.
+- **Suggestions in a reply that was not used are counted too** (found by Codex): if one call is wrong, the whole reply is refused, and the provider is asked again inside the
+  same question. Each `suggest_fix` in such a reply, or in one that came too late, gets its place in the order, with a fixed reason and without package and version.
+- **Recorded for each suggestion:** its order, whether the failure named the package, and whether the rule-based search could have tried the version. For
+  the last one the rule-based search itself is asked, with the index data that is already there.
+- **The order of the AI is recorded but not used** (the user, 29 December 2026). `order` counts from 1 for each failed install, together with the refused
+  suggestions. The queue still sorts by our own cost, and since the Codex review suggestions are sorted in the same way before the limit of 24 candidates cuts them.
+  Before, the first ones of the AI were kept. The rule-based search still cuts in its own order (nearest of each package in turn), so this belongs to the shared
+  scoring of Day 29. To decide by Day 29: keep the shared order or let the AI's order count.
+- **Choices that the plan did not name, approved by the user on 29 December 2026:** `read_target` is not offered, because the facts hold the target. The
+  conversation ends after the first message with an accepted suggestion. A version counts as shown only from the next message on.
+  `list_dependencies` still shows all plain pins of the project.
+- **`Request`, `UserMessage`, `AssistantMessage`, `TextPart` and `ToolCall` print only their size.** Tests for a missing secret must read the real contents,
+  such as `str(asdict(request))`.
+- **The rule-based search is unchanged.** 80 searches on the five recorded failures (with and without a working index, with and without an oracle, and
+  four patterns of passing runs) gave the same complete records on main and on this branch.
+- **One deliberate bug changes nothing:** `rule_could_try` without its check for an unnamed package. The rule-based search then gets no line and
+  proposes nothing, without a request to the index. A test shows this.
+- **The open point about cut logs (Day 23) is smaller now.** No log text is sent, so the lost start of a secret cannot show one. The log is only searched for the
+  user's own keys. The caller of `AiAgent` must still give `read_log` the outputs from before the second cut (Day 25).
+- **Comparison on Day 31, approved:** all three searches use one shared list with only packages that the failure names and the 8 nearest installable
+  versions of each. Runs, second checks and the 600 seconds are the same. Waiting for a provider counts, and is also reported separately. To build on Day 29.
+
+Known limits:
+
+- Names of packages and the pins of the project go to the provider.
+- A failure without a named package gets no help from the AI, and the facts can miss details of a conflict.
+- **`rule_could_try` knows the 3 nearest versions of the rule-based search, but not its limit of 18 candidates.** With 7 or more named packages it can say yes for
+  a version that the rule-based search would have dropped.
+- **An `AiJob` with a later deadline than the search** can wait too long for a provider, and is then recorded as `stopped` instead of `counted`. Day 25 creates the job
+  and must give it the time that the search has left.
+- **After an own key stopped one job in switching mode,** a second job in the same run of the program also stops, and names the AI conversation as the place
+  although it sent nothing. One run of the command has one job. Check this before the API (Day 53).
+- `facts_left_out` can name `package` also for a package that was already changed. `questions` can count one question that was not sent.
+- **Only the logs of failed installs are searched for own keys during the search,** not the output of a failed import or test. Nothing of that output goes to a provider.
+- **Suggestions are not counted in a reply that nobody could read,** that the provider itself refused, or that holds one of the user's own keys (then the job stops).
+- **If the search finds no line to edit, the agent is not asked and has no record of that failure.** The reason, such as `no_package_in_evidence`, is in the record of the
+  search. `no_package` is recorded only if the agent itself finds no package that fits.
+- If a limit of the AI and an index failure come together before any suggestion, the reason of the search names only the limit. The record of the agent has both.
+- `list_dependencies` can show a package name of more than 128 characters, which the first facts leave out.
+- The ABI is read from the observed part of the profile. A profile that somebody changed by hand after the probe is not noticed.
+- If the time ends after an accepted suggestion but before the answer of the agent is complete, the suggestion is not in the record. It is not tested either.
+
+**Proposal for Day 25, not built: dependency conflicts as facts.** Send a list such as
+`{"package":"a","version":"1.0","needs":"b","range":"<2"}`:
+
+- Only from lines that the existing code for failures reads completely ("X depends on Y"). Names pass `is_package_name`, versions `_version`, and a range is
+  rebuilt from checked parts (one of the known operators and a version). Text of the log is never copied.
+- Markers, extras, links and everything else that does not fit are left out, and the field `conflict` is recorded. At most 16 entries.
+- An entry says whether each package is a line of the project. Other package names come only from the log, so they are a new kind of data for the provider: the
+  user must approve that first.
+- Such failures mostly end as `unsupported` today, before a strategy is asked. So `repair_targets` has to return rows for them, for the AI only. The rule-based
+  search must keep its results.

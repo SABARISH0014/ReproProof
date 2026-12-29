@@ -691,6 +691,10 @@ class TextPart:
     text: str
     opaque: Opaque | None = None
 
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows it."""
+        return f"{type(self).__name__}(<{len(self.text)} characters>)"
+
     def __post_init__(self) -> None:
         _require_text(self.text)
         _require_opaque(self.opaque)
@@ -704,6 +708,10 @@ class ToolCall:
     # True when the provider gave no ID and `complete` made this one.
     id_created: bool = False
     opaque: Opaque | None = None
+
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows it."""
+        return f"{type(self).__name__}(<{len(self.arguments_json)} characters>)"
 
     def __post_init__(self) -> None:
         _require_call_id(self.id)
@@ -726,6 +734,10 @@ class ToolCall:
 class UserMessage:
     text: str
 
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows it."""
+        return f"{type(self).__name__}(<{len(self.text)} characters>)"
+
     def __post_init__(self) -> None:
         _require_text(self.text)
 
@@ -734,6 +746,10 @@ class UserMessage:
 class AssistantMessage:
     parts: tuple[TextPart | ToolCall, ...]
     opaque: Opaque | None = None
+
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows it."""
+        return f"{type(self).__name__}(<{len(self.parts)} parts>)"
 
     def __post_init__(self) -> None:
         if type(self.parts) is not tuple or not all(
@@ -809,6 +825,10 @@ class Request:
     guard: "Callable[[], float] | None" = field(default=None, repr=False, compare=False)
     # Why the last reply was refused. `prepare` adds it to the system text.
     refusal: Refusal | None = None
+
+    def __repr__(self) -> str:
+        """Leave out the text, so that no error report or debug output shows it."""
+        return f"{type(self).__name__}(<{len(self.messages)} messages>)"
 
     def __post_init__(self) -> None:
         _require_text(self.system)
@@ -1022,6 +1042,9 @@ class RequestRecord:
     # Where something was hidden or refused because it looks like a credential. A harmless
     # text can be hit by mistake, so this must be visible. It never holds the text.
     possible_keys: tuple[str, ...] = ()
+    # The offered tools that the reply called, also if the reply was then refused. Not in
+    # `record`: the agent counts lost suggestions with it.
+    called: tuple[str, ...] = ()
 
     def record(self) -> dict[str, object]:
         return {
@@ -1108,6 +1131,9 @@ class AiUsage:
         self._records[index] = replace(
             record, possible_keys=(*record.possible_keys, *places)
         )
+
+    def note_called(self, index: int, names: tuple[str, ...]) -> None:
+        self._records[index] = replace(self._records[index], called=names)
 
     def withdraw(self, index: int) -> None:
         """Forget the last request, because it was held back before sending."""
@@ -1654,6 +1680,7 @@ def _exchange(
         # Usage counts even when the reply is refused below.
         usage.report(index, raw.read("model"), raw.usage)
         usage.note_possible_keys(index, _reply_places(raw))
+        usage.note_called(index, _called(raw, request))
         if error is None:
             message, error = _judge(raw, request, usage.call_ids)
     # A traceback keeps local values, so the reply must go before anything is raised.
@@ -1677,6 +1704,14 @@ def _exchange(
             usage.note_possible_keys(index, [error.place])
         usage.finish(index, error.kind.value, error.retry_after)
     raise error
+
+
+def _called(raw: RawReply, request: Request) -> tuple[str, ...]:
+    """Return only names of tools that we offered, never other text of a reply."""
+    offered = {tool.name for tool in request.tools}
+    parts = raw.parts[:MAX_REPLY_PARTS] if type(raw.parts) is tuple else ()
+    names = [part.read("name") for part in parts if type(part) is RawCall]
+    return tuple(name for name in names if type(name) is str and name in offered)
 
 
 def _send(
