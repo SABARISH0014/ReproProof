@@ -1,12 +1,17 @@
 import json
 import platform
 import shutil
+import sys
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from reproproof import __version__
+from reproproof.ai_keys import KeyFileError, load_keys
+from reproproof.ai_notice import privacy_notice
 from reproproof.contracts import JobState
 from reproproof.environment import ProbeUnavailable
 from reproproof.execution import InstallPolicy
@@ -160,17 +165,45 @@ Machine = Annotated[
 ]
 
 
-def _run_job(context: typer.Context, request: JobRequest, machine: bool) -> None:
+def _at_terminal() -> bool:
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
+def _accept(notice: str) -> bool:
+    """Show the notice and ask. Only a person at a terminal can say yes.
+
+    `typer.confirm` writes a space to stdout, where only the report may be.
+    """
+    typer.echo(notice, err=True)
+    if not _at_terminal():
+        typer.echo("Nobody can answer here, because this is no terminal.", err=True)
+        return False
+    typer.echo("Send this data? [y/N]: ", nl=False, err=True)
+    return sys.stdin.readline().strip().lower() in ("y", "yes")
+
+
+def _run_job(
+    context: typer.Context,
+    request: JobRequest,
+    machine: bool,
+    accept: Callable[[], bool] = lambda: True,
+) -> None:
     service = _service(context)
     try:
         job_id = service.submit(request)
         typer.echo(clean_text(f"Image {service.image(job_id)}"), err=True)
+        if not accept():
+            service.cancel(job_id)
+            typer.echo("Stopped. Nothing was run or sent.", err=True)
+            raise typer.Exit(130)
         report = service.run(job_id)
     except JobInputError as error:
         typer.echo(clean_text(str(error)), err=True)
         raise typer.Exit(2) from error
     except KeyboardInterrupt as error:
         raise typer.Exit(130) from error
+    except typer.Exit:
+        raise
     except Exception as error:
         raise _internal_error() from error
     if machine:
@@ -180,6 +213,18 @@ def _run_job(context: typer.Context, request: JobRequest, machine: bool) -> None
         reasons = ", ".join(report.fallback.reasons)
         typer.echo(
             f"Single-pass method used instead of the search: {reasons}.", err=True
+        )
+    if report.ai is not None:
+        chosen = ", ".join(
+            dict.fromkeys(f"{item.provider} {item.model}" for item in report.ai.chosen)
+        )
+        typer.echo(
+            clean_text(
+                f"AI: suggestion by {chosen or 'nobody'}, {report.ai.requests} requests, "
+                f"{report.ai.tokens} tokens, "
+                f"{'switched' if report.ai.switched else 'no switch'}."
+            ),
+            err=True,
         )
     typer.echo(
         "Wrote repaired-source.zip and report."
@@ -246,11 +291,31 @@ def repair(
         list[str] | None, typer.Option("--allow", help="Allowed edit path; repeatable")
     ] = None,
     strategy: Annotated[
-        str, typer.Option("--strategy", help="Only rule is available")
+        str, typer.Option("--strategy", help="rule, or ai with --key-file")
     ] = "rule",
+    key_file: Annotated[
+        Path | None,
+        typer.Option("--key-file", help="File with your AI keys, outside any project"),
+    ] = None,
     machine: Machine = False,
 ) -> None:
     """Repair a local Python project and publish a verified result."""
+    accept: Callable[[], bool] = lambda: True
+    if key_file is not None or strategy == "ai":
+        try:
+            if strategy != "ai":
+                raise JobInputError("--key-file is only for --strategy ai")
+            if key_file is None:
+                raise JobInputError("--strategy ai needs --key-file")
+            keys = load_keys(key_file, project=project)
+            service = _service(context)
+            service.use_keys(keys)
+        except (JobInputError, KeyFileError) as error:
+            typer.echo(str(error), err=True)
+            raise typer.Exit(2) from None
+        context.obj = service
+        accept = partial(_accept, privacy_notice(keys.providers))
+
     _run_job(
         context,
         JobRequest(
@@ -267,4 +332,5 @@ def repair(
             total_timeout=total_timeout,
         ),
         machine,
+        accept,
     )

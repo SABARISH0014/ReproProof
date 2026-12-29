@@ -4,7 +4,7 @@
 translates. All the rules are in `complete()`, so an adapter cannot skip them. Adapters
 must pass `check_provider` in `tests/provider_kit.py`, which also compares the whole HTTP
 request with what was asked. The Gemini and Groq adapters exist since Day 20, the
-OpenRouter adapter since Day 21. They are not connected to the CLI.
+OpenRouter adapter since Day 21. Since Day 25 `repair --strategy ai` uses them.
 
 ## What `complete()` does, in order
 
@@ -88,7 +88,7 @@ projects and reports are refused: the new rules would match 7 of 57 package desc
 
 ### The tools for the AI (Day 23, part 2)
 
-`src/reproproof/ai_tools.py` holds five tools for one failed install. They are not connected to the CLI. The agent of Day 24 offers only
+`src/reproproof/ai_tools.py` holds five tools for one failed install. The agent of Day 24 offers only
 `list_dependencies`, `list_versions` and `suggest_fix` (see "The agent" below).
 
 | Tool | Result |
@@ -166,7 +166,7 @@ which is still checked and tested. The agent below never sends this text.
 
 ### The agent (Day 24)
 
-`src/reproproof/ai_agent.py` asks the AI after each failed install. It is not connected to the CLI. A provider gets:
+`src/reproproof/ai_agent.py` asks the AI after each failed install. Since Day 25 a question also lists the failed attempts, with checked values only (decisions.md, Day 25). A provider gets:
 
 | Part | Contents |
 | --- | --- |
@@ -469,7 +469,7 @@ company, NVIDIA. Checked against the docs and the public model list on 26 Decemb
 
 `ai_failover.py` asks the providers in a fixed order: Gemini, Groq, OpenRouter. Only providers with a
 key, and that the caller allows, are used. `AiJob.ask()` returns a checked reply or an `Ending`. An
-ending is final for the job. It is not connected to the CLI.
+ending is final for the job.
 
 | Problem | What happens |
 | --- | --- |

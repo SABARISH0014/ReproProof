@@ -1,5 +1,119 @@
 {
   "$defs": {
+    "AiChange": {
+      "additionalProperties": false,
+      "description": "One change of the chosen candidate, and which model suggested it.",
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "package": {
+          "title": "Package",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package",
+        "version",
+        "provider",
+        "model"
+      ],
+      "title": "AiChange",
+      "type": "object"
+    },
+    "AiReport": {
+      "additionalProperties": false,
+      "description": "What the AI search used. It holds no text of a conversation.",
+      "properties": {
+        "chosen": {
+          "items": {
+            "$ref": "#/$defs/AiChange"
+          },
+          "title": "Chosen",
+          "type": "array"
+        },
+        "details": {
+          "additionalProperties": true,
+          "title": "Details",
+          "type": "object"
+        },
+        "ending": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ending"
+        },
+        "ending_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ending Reason"
+        },
+        "requests": {
+          "minimum": 0,
+          "title": "Requests",
+          "type": "integer"
+        },
+        "switched": {
+          "title": "Switched",
+          "type": "boolean"
+        },
+        "tokens": {
+          "minimum": 0,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "tokens_estimated": {
+          "title": "Tokens Estimated",
+          "type": "boolean"
+        },
+        "tool_calls": {
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "tried_providers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tried Providers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "chosen",
+        "requests",
+        "tokens",
+        "tokens_estimated",
+        "tool_calls",
+        "switched",
+        "tried_providers",
+        "ending",
+        "ending_reason",
+        "details"
+      ],
+      "title": "AiReport",
+      "type": "object"
+    },
     "ArtifactDigest": {
       "additionalProperties": false,
       "properties": {
@@ -1572,6 +1686,17 @@
     }
   ],
   "properties": {
+    "ai": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AiReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "archive_sha256": {
       "anyOf": [
         {
@@ -1742,6 +1867,22 @@
     },
     "state": {
       "$ref": "#/$defs/JobState"
+    },
+    "strategy": {
+      "anyOf": [
+        {
+          "enum": [
+            "rule",
+            "ai"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Strategy"
     },
     "test_oracle_existed": {
       "anyOf": [

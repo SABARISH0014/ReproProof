@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-29T11:37:27+00:00",
+  "case": "py-psutil-arm64-repair",
+  "strategy": "ai",
+  "mode": "switching",
+  "outcome": "repaired",
+  "repair_validation": "full",
+  "search_status": "verified",
+  "change": {
+    "package": "psutil",
+    "from": "5.9.7",
+    "to": "6.1.1"
+  },
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "requests": 3,
+  "tokens": 1689,
+  "tokens_estimated": false,
+  "tool_calls": 3,
+  "switched": false,
+  "above_estimate": false,
+  "elapsed_seconds": 17.203,
+  "runs": [
+    {
+      "label": "baseline",
+      "state": "failure",
+      "seconds": 1.812
+    },
+    {
+      "label": "search-1",
+      "state": "success",
+      "seconds": 5.61
+    },
+    {
+      "label": "search-1-check",
+      "state": "success",
+      "seconds": 4.922
+    }
+  ],
+  "image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+  "tool_sha256": "68c36c3e323491b3a0e1ade7a70a2155fbf1531f523483ec7fe62e4c6509cd9b",
+  "report_sha256": "5a57e6302e03dc56631dcbb6458c3eae10062645212eb2f7f6a507fe57ba0b7f"
+}

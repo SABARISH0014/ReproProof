@@ -281,6 +281,12 @@ class FailureContext:
     # Packages that this candidate already changed.
     edited: frozenset[str]
     timeout: float
+    # The changes behind this failure. Empty for the failure of the original project.
+    edits: tuple[ConstraintEdit, ...] = ()
+    # Every run that failed until now, oldest first. Its names can come from a log.
+    failed: tuple[RunRecord, ...] = field(default=(), repr=False)
+    # Packages and versions that would only repeat a known candidate here.
+    known: frozenset[tuple[str, str]] = frozenset()
 
     def __repr__(self) -> str:
         """Leave out the names, so that no error report shows them."""
@@ -456,6 +462,11 @@ class _Search:
         self.index_incomplete = False
         # Why the strategy could not be asked about a follow-up edit.
         self.strategy_stopped: str | None = None
+        # The limit that ended the work of the strategy.
+        self.strategy_limit: str | None = None
+        # How many failed runs the strategy knew when it was last asked about the original.
+        self.answered = 0
+        self.nothing_new = False
 
     def check_time(self) -> None:
         # Time is reported before any other limit.
@@ -561,7 +572,16 @@ class _Search:
         targets = replace(targets, rows=rows)
         if isinstance(self.propose, ContextProposer):
             batch = self.propose.propose(
-                FailureContext(targets, graph, log, frozenset(edited), left)
+                FailureContext(
+                    targets,
+                    graph,
+                    log,
+                    frozenset(edited),
+                    left,
+                    node.state.edits,
+                    self.failed_runs(),
+                    self.known_changes(node),
+                )
             )
         else:
             batch = self.propose(
@@ -615,6 +635,61 @@ class _Search:
             "a limit left no candidate" if self.limited else "no installable candidate"
         )
 
+    def failed_runs(self) -> tuple[RunRecord, ...]:
+        return tuple(run for run in self.runs if run.status is RunStatus.FAILED)
+
+    def known_changes(self, node: SearchNode) -> frozenset[tuple[str, str]]:
+        """Return the single changes that lead from this node to a known candidate."""
+        before = set(node.state.key)
+        found = set()
+        for key in self.paths:
+            added = set(key) - before
+            if len(added) == 1 and before < set(key):
+                ((package, constraint),) = added
+                found.add((package, constraint.removeprefix("==")))
+        return frozenset(found)
+
+    def follow_up(self, node: SearchNode, log: LogEvidence) -> None:
+        """Ask for more after a failure. A strategy that cannot answer ends nothing."""
+        try:
+            self.expand(node, log, self.limits.generated)
+        except IndexErrorResponse:
+            # Other candidates are still waiting, so go on without it.
+            self.index_failed = True
+            self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
+        except StrategyStopped as error:
+            # Candidates that are already waiting still count.
+            if error.status is Termination.RESOURCE_LIMIT:
+                self.limited = True
+                self.strategy_limit = error.reason
+            elif error.status is Termination.INFRASTRUCTURE_UNAVAILABLE:
+                self.strategy_stopped = error.reason
+            self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
+        except CapacityExceeded as error:
+            # This failure names too many packages. Others may still work.
+            self.limited = True
+            self.note(Action.SKIPPED, Reason.BUDGET, str(error))
+
+    def ask_again(self, baseline: LogEvidence) -> None:
+        """Let the AI learn: ask about the original failure when nothing waits.
+
+        This ends, because every new question needs a new failed run, the runs are
+        limited, and a known candidate is never queued again.
+        """
+        failed = len(self.failed_runs())
+        if (
+            not isinstance(self.propose, ContextProposer)
+            or len(self.queue)
+            or failed == self.answered
+            or self.used[RunKind.NORMAL] >= self.limits.runs
+            or self.strategy_limit is not None
+            or self.strategy_stopped is not None
+        ):
+            return
+        self.answered = failed
+        self.follow_up(self.root, baseline)
+        self.nothing_new = not len(self.queue)
+
     # Runs
 
     def next_candidate(self) -> tuple[QueuedCandidate, RunKind]:
@@ -652,7 +727,8 @@ class _Search:
                     else ". The package index also failed for a package"
                     if self.index_incomplete
                     else ""
-                ),
+                )
+                + (f". {self.strategy_limit}" if self.strategy_limit else ""),
             )
         if self.index_failed:
             return _Ended(
@@ -673,7 +749,8 @@ class _Search:
         return _Ended(
             Termination.EXHAUSTED,
             "Every candidate was tried"
-            + (f", {interrupted} without a result" if interrupted else ""),
+            + (f", {interrupted} without a result" if interrupted else "")
+            + (", and the AI suggested nothing new" if self.nothing_new else ""),
         )
 
     def execute(self, node: SearchNode, kind: RunKind, label: str) -> RunResult:
@@ -797,6 +874,7 @@ class _Search:
                 reason[:1].upper() + reason[1:],
             )
         while True:
+            self.ask_again(baseline)
             item, kind = self.next_candidate()
             parent, step = self.paths[item.state.key]
             node = SearchNode(
@@ -808,25 +886,7 @@ class _Search:
             if result.status is RunStatus.PASSED:
                 self.confirm(node, label, result)
             elif result.status is RunStatus.FAILED and result.log is not None:
-                try:
-                    self.expand(node, result.log, self.limits.generated)
-                except IndexErrorResponse:
-                    # Other candidates are still waiting, so go on without it.
-                    self.index_failed = True
-                    self.note(
-                        Action.SKIPPED, Reason.FAILED, "package index request failed"
-                    )
-                except StrategyStopped as error:
-                    # Candidates that are already waiting still count.
-                    if error.status is Termination.RESOURCE_LIMIT:
-                        self.limited = True
-                    elif error.status is Termination.INFRASTRUCTURE_UNAVAILABLE:
-                        self.strategy_stopped = error.reason
-                    self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
-                except CapacityExceeded as error:
-                    # This failure names too many packages. Others may still work.
-                    self.limited = True
-                    self.note(Action.SKIPPED, Reason.BUDGET, str(error))
+                self.follow_up(node, result.log)
 
     def outcome(self, baseline: LogEvidence) -> SearchOutcome:
         try:

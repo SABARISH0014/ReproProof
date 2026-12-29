@@ -184,6 +184,54 @@ class FallbackReport(_SearchPart):
     unchecked_includes: tuple[Annotated[int, Field(ge=1)], ...]
 
 
+class AiChange(_SearchPart):
+    """One change of the chosen candidate, and which model suggested it."""
+
+    package: str
+    version: str
+    provider: str
+    model: str
+
+
+class AiReport(_SearchPart):
+    """What the AI search used. It holds no text of a conversation."""
+
+    chosen: tuple[AiChange, ...]
+    requests: Count
+    # Counted against the limit. Without numbers from the provider, the reserved tokens.
+    tokens: Count
+    tokens_estimated: bool
+    tool_calls: Count
+    switched: bool
+    tried_providers: tuple[str, ...]
+    # Why no further answer came, if the AI's work ended before the search.
+    ending: str | None
+    ending_reason: str | None
+    # Every question, suggestion and request, without their text.
+    details: dict[str, Any]
+
+
+def ai_report(
+    details: dict[str, Any], chosen: tuple[dict[str, object], ...] = ()
+) -> AiReport:
+    job = details["ai"]
+    usage = job["usage"]
+    return AiReport.model_validate(
+        {
+            "chosen": chosen,
+            "requests": usage["requests"],
+            "tokens": usage["tokens"],
+            "tokens_estimated": usage["tokens_estimated"],
+            "tool_calls": usage["tool_calls"],
+            "switched": job["switched"],
+            "tried_providers": job["tried_providers"],
+            "ending": job["ending"],
+            "ending_reason": job["reason"],
+            "details": details,
+        }
+    )
+
+
 class JobReportDraft(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -215,6 +263,9 @@ class JobReportDraft(BaseModel):
     repair_validation: RepairValidation | None = None
     search: SearchReport | None = None
     fallback: FallbackReport | None = None
+    # These two are absent from reports written before Day 25. Empty for `analyse`.
+    strategy: Literal["rule", "ai"] | None = None
+    ai: AiReport | None = None
 
 
 def _report_schema(schema: dict[str, Any]) -> None:
