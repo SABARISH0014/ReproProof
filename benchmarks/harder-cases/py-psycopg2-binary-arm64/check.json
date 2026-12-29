@@ -1,0 +1,11 @@
+{
+  "input": {
+    "dsn": "port=5433 user=writer",
+    "database": "stock room"
+  },
+  "expected": {
+    "port": "5433",
+    "user": "writer",
+    "dbname": "stock room"
+  }
+}

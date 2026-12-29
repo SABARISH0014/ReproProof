@@ -17,10 +17,14 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
+from reproproof.acquisition import AcquiredProject
 from reproproof.cases import CaseId, CaseSpec, resolve_oracle_command
+from reproproof.execution import WORKDIR, project_container, step_subprocess_executor
 from reproproof.source_tree import SourceMismatch, snapshot, tree_hash
+from reproproof.targets import resolve_python_target
 
 ROOT = Path(__file__).resolve().parent.parent
+HARDER = "harder-cases"
 TIMEOUT = 600
 FAILURE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
 PLATFORMS = {
@@ -59,6 +63,10 @@ class OracleHashMismatch(ValueError):
 
 
 class DisallowedEdit(ValueError):
+    pass
+
+
+class UnsafeResultFolder(ValueError):
     pass
 
 
@@ -221,17 +229,74 @@ def run_docker(
     return observation
 
 
+def run_in_product_container(
+    docker: str, spec: CaseSpec, project: Path, oracle: Path, image: str
+) -> Observation:
+    """Run the oracle of a harder case with the limits of the product, without a pull."""
+    started = perf_counter()
+    repository, _, digest = image.partition("@")
+    target, reference = resolve_python_target(
+        spec.target.label, f"{repository.partition(':')[0]}@{digest}"
+    )
+    directory = ".verify-oracle"
+    shutil.copytree(oracle, project / directory)
+    with project_container(
+        step_subprocess_executor,
+        reference,
+        target,
+        AcquiredProject(project, "", 0, ()),
+        timeout=60,
+        lifetime=TIMEOUT + 60,
+    ) as container:
+        result = container.run_step(
+            "oracle",
+            resolve_oracle_command(spec.oracle.command, f"{WORKDIR}/{directory}"),
+            timeout=TIMEOUT,
+        )
+    if result.exit_code in (None, 125, 126, 127):
+        observation = Observation(error_class="InfrastructureError")
+    else:
+        lines = [
+            line.replace("REPROPROOF_FAILURE_CLASS=", "CLASS ", 1)
+            for line in (result.stdout + result.stderr)
+            .decode("utf-8", "replace")
+            .splitlines()
+            if line.startswith("REPROPROOF_FAILURE_CLASS=")
+            or line == "INFRASTRUCTURE_ERROR"
+        ]
+        observation = parse_observation(
+            "\n".join(
+                f"oracle {line}" for line in [*lines, f"EXIT {result.exit_code}"]
+            ),
+            "oracle",
+        )
+    observation.cleanup_confirmed = not container.cleanup_note
+    if container.cleanup_note and observation.error_class is None:
+        observation.error_class = "CleanupFailed"
+    observation.seconds = round(perf_counter() - started, 5)
+    return observation
+
+
 def authenticated_patches(
     spec: CaseSpec, private: Path, manifest: Path
 ) -> tuple[bytes, bytes]:
+    if spec.negative_patch is None:
+        raise MissingPatch
+    positive, negative = read_patches(
+        spec, private, manifest, (f"{spec.id}.patch", spec.negative_patch)
+    )
+    return positive, negative
+
+
+def read_patches(
+    spec: CaseSpec, private: Path, manifest: Path, names: tuple[str, ...]
+) -> list[bytes]:
     directory = private.resolve(strict=True)
     if not directory.is_dir() or directory.is_relative_to(ROOT.resolve()):
         raise MissingPatch
-    if spec.negative_patch is None:
-        raise MissingPatch
     hashes = json.loads(manifest.read_bytes())
     contents = []
-    for filename in (f"{spec.id}.patch", spec.negative_patch):
+    for filename in names:
         path = directory / filename
         if (
             path.is_symlink()
@@ -244,7 +309,7 @@ def authenticated_patches(
         if hashlib.sha256(data).hexdigest() != expected:
             raise PatchHashMismatch
         contents.append(data)
-    return contents[0], contents[1]
+    return contents
 
 
 def apply_patch(
@@ -296,7 +361,13 @@ def matches_success(result: Observation, spec: CaseSpec) -> bool:
 
 
 def verify(
-    spec: CaseSpec, project: Path, private: Path | None, manifest: Path, docker: str
+    spec: CaseSpec,
+    project: Path,
+    private: Path | None,
+    manifest: Path,
+    docker: str,
+    *,
+    harder: bool = False,
 ) -> dict[str, object]:
     baseline: list[Observation] = []
     repaired: list[Observation] = []
@@ -312,8 +383,20 @@ def verify(
                 spec, private, manifest
             )
             patches = (positive_patch, positive_patch, negative_patch)
-        elif spec.outcome_class == "unrepairable" and spec.allowed_edits:
+        elif (
+            spec.outcome_class == "unrepairable"
+            and spec.allowed_edits
+            # A search needs one editable file, or it stops before its first try.
+            and not (harder and spec.allowed_edits == ["requirements.txt"])
+        ):
             raise DisallowedEdit
+        elif harder and spec.outcome_class == "unrepairable":
+            # Without a repair there is only the wrong fix, which must fail.
+            if private is None or spec.negative_patch is None:
+                raise MissingPatch
+            patches = tuple(
+                read_patches(spec, private, manifest, (spec.negative_patch,))
+            )
         image = pinned_image(spec)
         original = snapshot(project)
         if tree_hash(original, spec.executable_files) != spec.pins.source_tree_sha256:
@@ -342,12 +425,14 @@ def verify(
                 apply_patch(copy, patch, spec.allowed_edits, original)
                 fixed.append(copy)
 
-            subprocess.run(
-                [docker, "pull", "--platform", spec.target.label, image],
-                capture_output=True,
-                timeout=TIMEOUT,
-                check=True,
-            )
+            run = run_in_product_container if harder else run_docker
+            if not harder:
+                subprocess.run(
+                    [docker, "pull", "--platform", spec.target.label, image],
+                    capture_output=True,
+                    timeout=TIMEOUT,
+                    check=True,
+                )
             baseline_matches = (
                 matches_success
                 if spec.outcome_class == "compatible"
@@ -356,7 +441,7 @@ def verify(
             for index in range(2):
                 copy = workspace / f"baseline-{index}"
                 shutil.copytree(project, copy)
-                result = run_docker(docker, spec, copy, oracle, image)
+                result = run(docker, spec, copy, oracle, image)
                 baseline.append(result)
                 error_class = result.error_class
                 if not error_class and not baseline_matches(result, spec):
@@ -364,8 +449,8 @@ def verify(
                 if error_class:
                     break
             if not error_class:
-                for copy in fixed[:2]:
-                    result = run_docker(docker, spec, copy, oracle, image)
+                for copy in fixed[:-1]:
+                    result = run(docker, spec, copy, oracle, image)
                     repaired.append(result)
                     error_class = result.error_class
                     if not error_class and not matches_success(result, spec):
@@ -373,7 +458,7 @@ def verify(
                     if error_class:
                         break
             if not error_class and fixed:
-                negative = run_docker(docker, spec, fixed[2], oracle, image)
+                negative = run(docker, spec, fixed[-1], oracle, image)
                 error_class = negative.error_class
                 if not error_class and not matches_failure(negative, spec):
                     error_class = "NegativeControlMismatch"
@@ -447,17 +532,42 @@ class JsonArgumentParser(argparse.ArgumentParser):
         self.exit(2)
 
 
+def private_results(value: str | None, case_id: str) -> Path:
+    """Results of the harder cases must not be readable in the repository."""
+    if not value or not Path(value).is_absolute():
+        raise UnsafeResultFolder
+    directory = Path(value).resolve()
+    # The file itself can be a link into the repository.
+    for path in (directory, directory / f"s5_{case_id}.json"):
+        if path.resolve().is_relative_to(ROOT.resolve()):
+            raise UnsafeResultFolder
+    return directory
+
+
 def main() -> int:
     parser = JsonArgumentParser(description=__doc__)
     parser.add_argument("case_id")
     parser.add_argument("--fixes-dir", default=os.getenv("REPROPROOF_GOLDEN_FIXES"))
+    parser.add_argument(
+        "--results-dir", help="folder outside the repository, for harder cases only"
+    )
     args = parser.parse_args()
     try:
         case_id = TypeAdapter(CaseId).validate_python(args.case_id)
     except ValueError:
         parser.error("invalid case id")
-    case = ROOT / "benchmarks" / "cases" / case_id
+    benchmarks = ROOT / "benchmarks"
+    case = benchmarks / "cases" / case_id
+    directory = ROOT / "docs" / "evidence"
+    manifest = benchmarks / "fixes-manifest.json"
+    harder = not case.exists() and (benchmarks / HARDER / case_id).is_dir()
     try:
+        if harder:
+            case = benchmarks / HARDER / case_id
+            directory = private_results(args.results_dir, case_id)
+            manifest = benchmarks / HARDER / "fixes-manifest.json"
+        elif args.results_dir is not None:
+            raise UnsafeResultFolder
         spec = CaseSpec.model_validate_json((case / "case.json").read_bytes())
         if spec.id != case_id:
             raise ValueError
@@ -467,7 +577,8 @@ def main() -> int:
     if spec.target.os != "linux":
         print_result("UnsupportedTarget", case_id, spec)
         return 1
-    if spec.outcome_class == "repair" and not args.fixes_dir:
+    patched = spec.outcome_class == "repair" or harder
+    if patched and not args.fixes_dir:
         print_result("MissingPatch", case_id, spec)
         parser.exit(2)
     if not (docker := shutil.which("docker")):
@@ -476,11 +587,11 @@ def main() -> int:
     report = verify(
         spec,
         case / "project",
-        Path(args.fixes_dir) if spec.outcome_class == "repair" else None,
-        ROOT / "benchmarks" / "fixes-manifest.json",
+        Path(args.fixes_dir) if patched else None,
+        manifest,
         docker,
+        **({"harder": True} if harder else {}),
     )
-    directory = ROOT / "docs" / "evidence"
     try:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"s5_{case_id}.json"

@@ -22,4 +22,6 @@ python_version = "3.12"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+# The projects in benchmarks/ hold tests of their own, which run only in containers.
+testpaths = ["tests"]
 addopts = "--disable-socket"

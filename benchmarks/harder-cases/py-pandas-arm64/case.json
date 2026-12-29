@@ -1,0 +1,41 @@
+{
+  "id": "py-pandas-arm64",
+  "ecosystem": "python",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "3.12.16",
+    "label": "linux/arm64",
+    "image": "python:3.12.16-slim"
+  },
+  "failure_description": "pip finds no wheel of pandas 2.0.1 for CPython 3.12 on linux/arm64.",
+  "expected_failure_class": "NoMatchingDistribution",
+  "allowed_edits": [
+    "requirements.txt"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.py",
+      "check.json"
+    ],
+    "command": [
+      "python",
+      "{oracle}/oracle.py"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "066f2aa2403679f65cbaa84fa4a7832e356bc566b5224cf2853911b44201e2dc",
+    "oracle_sha256": {
+      "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+      "check.json": "7c225a6cf05759dea4966f25e97f4108a9328cac1db18b515f4f66370305167f"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "synthetic": true,
+  "notes": "Real failure, made-up project. Only wheels are allowed. Public report: https://github.com/RedVoxInc/redvox-python-sdk/issues/20",
+  "negative_patch": "py-pandas-arm64-wrong.patch"
+}

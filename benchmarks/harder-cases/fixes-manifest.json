@@ -1,0 +1,39 @@
+{
+  "py-faiss-cpu-arm64": {
+    "py-faiss-cpu-arm64.patch": "0afce142a14006fd6e4311ca56ff6a37d7cbc531ff30f7c881a6fbd67daeca79",
+    "py-faiss-cpu-arm64-wrong.patch": "c389432e4750927c1a2891deeb1fcde44bba15736f69a9cbb0fdb82f02a09a36"
+  },
+  "py-mysqlclient-arm64": {
+    "py-mysqlclient-arm64-wrong.patch": "6666ef4c442d41706c279918e8727e2fab3ffecaaeadd7e7b215a53bc4b7a4a9"
+  },
+  "py-numexpr-arm64": {
+    "py-numexpr-arm64.patch": "8011d51de08297321a9ae39da6160049d1e967121f2157e9878bb2bd747459de",
+    "py-numexpr-arm64-wrong.patch": "a8a62e0fdc6c0110c673c4497bade1d93eb363319ec236e4a1c6689a2097a4a7"
+  },
+  "py-onnxruntime-arm64": {
+    "py-onnxruntime-arm64.patch": "b21089858079fc0597b6badbcb2f81e5b1107195419a11336c1126a92a8a6358",
+    "py-onnxruntime-arm64-wrong.patch": "fc7aca290adb6ff2a2bcc825273df3ddb9f5422dbe8a26b9b4fe6e80bcb837c8"
+  },
+  "py-pandas-arm64": {
+    "py-pandas-arm64.patch": "1389e6912a2dcb49905ac3e7dc3c02e1d6867de7e1abd4f4838a4e428e991a33",
+    "py-pandas-arm64-wrong.patch": "d10259892d7c97683f0370e7f587635038216bf9a94494c8097ebd0c428493a5"
+  },
+  "py-pillow-arm64": {
+    "py-pillow-arm64-wrong.patch": "5bf36f206f864399ffc8043ff1c2c30ceca5e1fbe62b1d86bf8242204f083a4f"
+  },
+  "py-psycopg2-binary-arm64": {
+    "py-psycopg2-binary-arm64.patch": "7c90feaa4fdf4dd2d15786f3d065a4b7a51ba5829ce29f4ff961d1183192e52d",
+    "py-psycopg2-binary-arm64-wrong.patch": "469f75e6213cf6cebf14d43afa1114d34bbc32207ff01fa9dd415e63b40b4092"
+  },
+  "py-pywin32-arm64": {
+    "py-pywin32-arm64-wrong.patch": "d18428aaada8be755020ebc62ee1970f11c704fcce7af89959fd5f2a507c9270"
+  },
+  "py-pyyaml-arm64": {
+    "py-pyyaml-arm64.patch": "10f164e336e4a3023872f7499509e3b09a592244b6d8edc33155c1ea217e3a7f",
+    "py-pyyaml-arm64-wrong.patch": "99cf5962c3833023deff88332c2cea0698fe29fd500bf2d27ada069a5c626972"
+  },
+  "py-statsmodels-arm64": {
+    "py-statsmodels-arm64.patch": "43866c8e70cc1bf51664689b1a64ee3e65d478bc3893f1698eb6619c44fca531",
+    "py-statsmodels-arm64-wrong.patch": "aa080b262a9ccd4d92dc191b09cc3eb168aa073376cef51217dd41c83d7e036a"
+  }
+}

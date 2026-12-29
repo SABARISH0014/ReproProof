@@ -1,0 +1,105 @@
+{
+  "written": "2026-12-29",
+  "cases": [
+    {
+      "id": "py-faiss-cpu-arm64",
+      "package": "faiss-cpu",
+      "pin": "1.7.4",
+      "source_tree_sha256": "fad4675dd044797bb2f8196309db11a21b88d6adc3683ed20a637651beb102f0",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "194a257649a90bc5fa5c16f19b5f0c14080e386a9b268c7532170a944958ef1b"
+      }
+    },
+    {
+      "id": "py-mysqlclient-arm64",
+      "package": "mysqlclient",
+      "pin": "2.1.1",
+      "source_tree_sha256": "d255edb7bfb0b58d608006ccb2df71d567df989357ff7363ff10e0b7c24c92f7",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "d45547bcd50c9cb3262af3cef84755fb607176bf950ddf5a8401f884599d943c"
+      }
+    },
+    {
+      "id": "py-numexpr-arm64",
+      "package": "numexpr",
+      "pin": "2.8.4",
+      "source_tree_sha256": "0d43394f22dc88a660503ce70a85845b96f9ba36499eb8f960ff540e26824756",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "af85f817fe0ce28f0de6b7738a41793b1880dc3439e6c36d68bf41d1bafa8bac"
+      }
+    },
+    {
+      "id": "py-onnxruntime-arm64",
+      "package": "onnxruntime",
+      "pin": "1.16.3",
+      "source_tree_sha256": "54ffe901837ded7264beaa619cd988dd1fe831946730c16e3b641709aa644b2c",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "9b223d02aadf08a072f64e34c8e45af1be6a0e38f0c3000f19cb8a3af454ed16"
+      }
+    },
+    {
+      "id": "py-pandas-arm64",
+      "package": "pandas",
+      "pin": "2.0.1",
+      "source_tree_sha256": "066f2aa2403679f65cbaa84fa4a7832e356bc566b5224cf2853911b44201e2dc",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "7c225a6cf05759dea4966f25e97f4108a9328cac1db18b515f4f66370305167f"
+      }
+    },
+    {
+      "id": "py-pillow-arm64",
+      "package": "pillow",
+      "pin": "9.5.0",
+      "source_tree_sha256": "52b1c8e1def093f76be37a53a7faa3602eac7e73f7f20b26a8906b958ec78058",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "f77f451304afdcbdb5c088e74b099e35aadd92f7bfa1e19fbf6dda98866c9a4b"
+      }
+    },
+    {
+      "id": "py-psycopg2-binary-arm64",
+      "package": "psycopg2-binary",
+      "pin": "2.9.6",
+      "source_tree_sha256": "1d8fb9e66a4ea319d9ab6503e61042a6f044ec1e79ba69e922e2060f375e1b14",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "93ad95efe1d79dd68a5ed6ecf215e371f8b92d1b4ff0be64d7ce420c6c3afd79"
+      }
+    },
+    {
+      "id": "py-pywin32-arm64",
+      "package": "pywin32",
+      "pin": "306",
+      "source_tree_sha256": "5fbeffff0faf59ada38a1ad916295313f8fc63f822f0218c4ef6c03ae485a62c",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "87afa1923c1d28770e15a57846c49c7f253d55121af0d7adb749aca4e5451f8c"
+      }
+    },
+    {
+      "id": "py-pyyaml-arm64",
+      "package": "PyYAML",
+      "pin": "6.0",
+      "source_tree_sha256": "daffd282801da5684067f1af2188a7830c2fae4d31dbaf75a67c3f9945ee5eb5",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "cc1734b109d1e47be59e9ffb7a0c511c1b66a901eaf0d380584b6de982b59e59"
+      }
+    },
+    {
+      "id": "py-statsmodels-arm64",
+      "package": "statsmodels",
+      "pin": "0.13.2",
+      "source_tree_sha256": "fc7b98a749a6c85944a395b089379f78f99c178795b582dba77f38ba5f6844c0",
+      "oracle_sha256": {
+        "oracle.py": "b8de6ed602450f67958e1597267cbbec019c83a5abbbbbfcb1e1f4b05ace47a6",
+        "check.json": "1df0b66f078a8d269f6eb1440371daddff4f83eb7b6d9eae6a205ae65571c6cd"
+      }
+    }
+  ]
+}

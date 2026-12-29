@@ -1,0 +1,2 @@
+statsmodels==0.13.2
+pytest==9.2.0

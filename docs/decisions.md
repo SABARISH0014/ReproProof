@@ -1902,3 +1902,85 @@ Two questions about these names, answered by the user on 29 December 2026:
 - **If the package index does not answer,** the AI gets "another package".
 - **Checking a name on the public index is acceptable,** although it shows the name to the index. It is not acceptable if the project sets its own or an extra
   package index. Then the name is not checked, and the AI gets "another package".
+
+## Harder Python cases: rule approved (29 December 2026)
+
+The user approved the selection rule, the numbers, the candidates, a visible test in every new project, and edits of `requirements.txt` in cases without a
+repair. The list is in `docs/reports/harder-cases-proposal.md`. No search has run on a case.
+
+**What happens after measuring, fixed before measuring:**
+
+- **The measured result decides the group.** A case with another result than expected moves to the measured group and stays in the selection, also if that group
+  then has more cases than planned.
+- **A gap in a group is filled from its reserves,** in an order that was fixed before measuring. A reserve is measured only when its turn comes, and follows the same rules.
+- **If the reserves run out,** the group stays smaller and this is reported. No new candidates are looked for after measuring.
+- **A case is dropped only for two reasons, the same for every case.** The next reserve of the same group takes its place, and the reason and the measured numbers are recorded.
+  - *Too slow:* the first install, one try of a working version and its second check take more than 600 seconds. Without a working version: the first install and one try.
+    A search that runs out of time on a kept case is a real result.
+  - *Too big:* the original pin cannot be measured because of memory, or no version works and at least one failed only because of memory. Otherwise a
+    version that runs out of memory is just a failed version.
+
+**Other conditions:**
+
+- **The visible tests are written before measuring.** They check normal use of the package and do not name or hint at a working version. All three
+  searches use the same test.
+- **The package index data is saved with its date at the freeze,** so that all three searches see the same versions.
+- **The change to `verify_case.py` uses the full process.** The existing golden, G1 and G2 results must not change.
+- **The private note and the measured results stay outside the repository,** in `E:\rp-backup\harder-cases-2026-12-29`. No search, prompt or AI request may contain
+  them. Sessions that work on the searches must not open them.
+
+**Added to the comparison plan, before any run:**
+
+- Report how many cases are repaired within 1, 2, 4 and 8 tries, the total number of tries, and the time. A try is one run of a new candidate. The second check
+  of a candidate is not a try and is reported separately.
+- Report groups A, B and C separately.
+- Say how many group B cases share a similar cause. The number is in the private folder until the comparison is done.
+
+**The approved plan (29 December 2026):**
+
+- **The new cases are in `benchmarks/harder-cases/`,** because the G1 and G2 checkers read every `py-*` case in `benchmarks/cases`. Their `case.json` is written after
+  the measuring. It says whether a repair exists, but names no group and no version.
+- **One step may take 120 seconds, only for the new cases** and the same for all three searches. The existing cases keep 60 seconds.
+- **If none of the 8 nearest versions works,** the case is in group C with the label "none of the 8 nearest". If the original pin works, it is a control outside the groups.
+- **The full list of installed packages is saved for every measured run,** so that the Day 29 plan can fix those versions too.
+- **pip cannot ignore newer packages in our image.** The option `--uploaded-prior-to` came with pip 26.0. The pinned Python image has pip 25.0.1, and its
+  help does not list the option. The Day 29 plan must choose: a newer pip only for the new cases, or a list of upper limits (`PIP_CONSTRAINT`) made from the saved package lists.
+- **A version counts as missing only if two checks agree** (approved by the user after the independent review). Without `-vv`, pip 25.0.1 shows an error page of the index as
+  "No matching distribution found".
+  1. The saved index data lists no wheel for this version that fits Python 3.12 on `linux/arm64`. For a missing dependency, its index data is read and saved at that moment.
+  2. `pip install --dry-run -vv` in the same container fails in the same way and shows no index error. It is asked after every failed install, because pip reports a conflict if
+     several packages need the missing one.
+- **Otherwise the run is "not measured", never a failed version.** It is repeated later, up to three times, with a pause of 5 minutes. After that the script stops without a group.
+- **Fixed after the Codex review:** both answers of pip must name the same missing requirement. Trouble of Docker (exit codes 125 to 127, or a container that cannot be removed)
+  stops the script. Only runs with the decided outcome count for the time. The oracle of the new cases also asks pip again before it reports a missing version. `verify_case.py` runs
+  the new cases in the product's container, without a pull. No link below the results folder may lead into the repository.
+- **The definition of group B is applied literally:** the nearest version must install. If it does not install, but a later one works, no group fits. The case is kept outside the
+  groups, and a reserve takes its place.
+- **Known limits after the Codex review:** a restart repeats a "not measured" run at once, without the pause. A failed install has no package list. An index outage for a
+  reserve stops the start of the script. The verifier prints exit codes, failure classes and times of the new cases, so its output must not reach a session that works on the
+  searches. The oracle cannot see that the index leaves out a version without an error. The oracles of the existing cases still ask only once and stay as they are.
+- **Known limits of the measuring script:** a slow network counts as a timeout, so every `timeout` is checked by hand before the freeze. Three different results that include one
+  memory failure do not count for "too big". The extra conditions for groups B and C (positions and causes) are checked by hand. The causes in the proposal are
+  predictions until the saved outputs are read.
+- **Negative controls of group B** must use a version that does not install, because the oracle names a failure class only for a failed install.
+- **After the measuring, the private folder is added to the blocked paths** in `.claude/settings.json`.
+
+**Fixes, controls and freeze (29 December 2026, approved by the user):**
+
+- **Groups, fixes, wrong fixes and measured results stay outside the repository,** and out of commit messages, STATE.md and pull requests. The groups are in a private plan file, which
+  the measuring script gets with `--plan`. The reserve projects are also there.
+- **Each fix changes only the version of the tested package,** to the first measured working version. A case without a repair has a wrong fix as its control.
+- **Only hashes of the patches are in the repository.** Each patch starts with a random line. Without it, the version could be found by trying hashes.
+- **After the freeze no case changes because of a search result.**
+- **Option for the Day 29 plan: save the package files.** The measuring run used 84 wheels, together about 487 MB (added up from the sizes in pip's saved output). Saved outside the repository with their hashes, they could fix all
+  versions for the comparison on Day 31. Only packages of the measured versions would be covered. Nothing was downloaded for this yet.
+- **`verify_harder_cases.py` runs `verify_case.py` for all ten cases,** continues after a failure and ends with a table. A case without a repair passes only if its pin and its wrong
+  fix both fail.
+- **Known limits of this change:** the measuring script does not notice a changed plan file between two starts. "NoAnswer" in the table hides the error text of the verifier, so run that
+  case alone to see it.
+- **The ten cases are frozen since 29 December 2026.** The user verified all ten with `verify_harder_cases.py`, and all passed. `benchmarks/harder-cases/freeze.json` holds the hash of
+  every file, the date and hash of the saved index data, and one hash for the private files. A test fails if a file changes. The private list `FREEZE.sha256` has the hash of
+  each private file, also of every run with its list of installed packages. `sha256sum -c FREEZE.sha256` in the private folder checks them; only the user runs it.
+- **The first verifying run stopped with `CleanupFailed`** from the fourth case on. Docker no longer removed containers within 5 seconds, also in the simplest cases, and every answer
+  before that was right. After a restart of Docker all ten passed. No file was changed between the two runs. Both results are kept.
+- **For the comparison:** a stuck Docker can end jobs of any search. Check for leftover containers between the jobs, and decide in the Day 29 plan how such a job is repeated.
