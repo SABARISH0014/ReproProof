@@ -14,13 +14,13 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 - Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 28 are complete (tag `p61-d28-complete`).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 8255 passed, 10 skipped (p62). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 8307 passed, 10 skipped (p64). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
 **Day 29. The plan is approved:** `E:\rp-logs\day29-plan.md`, and the last section of decisions.md. One session for each step, in this order:
-1. `p64-measure-9-to-18`: the measuring script can measure the versions 9 to 18. Then the user measures. This session does not touch the searches.
+1. `p64-measure-9-to-18`: the script is ready (`--later-positions-from`). **The user still has to measure.** The results are private.
 2. `p65-d29-shared-list`: one list of at most 18 versions for all three searches, and the newest AI answer first.
 3. `p66-d29-fixed-versions`: upper limits and saved index data. It needs the user's measuring.
 
@@ -106,8 +106,8 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p63-d29-decisions** (documents only): the rules for Day 29, the measuring of 9 to 18 and the cases of Day 31 are fixed. Nothing is coded yet.
-- **p62-process-update**: `scripts/run_tests.py` runs the full suite in parallel parts, `scripts/run_deliberate_bugs.py` tries a list of deliberate bugs in copies (HISTORY.md, section 11).
-  Four new rules are in AGENTS.md. Day 29 already follows them. Older handovers are in HISTORY.md, sections 13 and 14.
+- **p64-measure-9-to-18**: `measure_harder_cases.py` can measure the positions 9 to 18 into a new private folder (decisions.md, last section). No search code changed.
+  Next: the user measures, and `p65-d29-shared-list` starts in a new session that never sees the results.
+- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 15.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.
