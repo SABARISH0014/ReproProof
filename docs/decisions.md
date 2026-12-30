@@ -2269,3 +2269,56 @@ tested with fake services.
   - *An edited report without runs can claim `verified: true`,* as above.
   - *The schema of version 2 is looser than the model:* more answers than requests, an AI origin without a provider, and a limited repair without a candidate. Read reports with `read_report`, not only with the schema.
 - **From the recheck of that fix (nothing blocked):** no test covers a fixed-model job whose first question uses up a limit of the job. The code leaves `stopped_by_ai` false there, as in the loop.
+
+## Process update after Day 28 (30 December 2026)
+
+Approved by the user on 30 December 2026. Lighter process, because no product code, evidence or frozen file changes. What blocks: a test script that reports success although a test failed or was lost.
+
+- **Four new rules are in AGENTS.md,** "Live runs, deliberate bugs and known limits". **Why:** on Day 28 one author wrote the code, the tests and the deliberate bugs, and the live runs came before the last fix.
+- **`scripts/run_tests.py` replaces the loose scripts outside the repository.** It runs the full suite in 18 parts, 6 at a time, and uses the same check as `ci-result`: every collected test ran exactly once.
+  It splits by test, because two files need most of the time. It also fails if a file of the project changed during the run.
+- **`scripts/run_deliberate_bugs.py`** tries each bug in a copy. The lists stay outside the repository, so that Codex does not see ours first. A bug is "caught" only if a test ran and failed, "missed" if tests ran
+  and all passed, and "invalid" in every other case, such as a broken import, a broken fixture or only skipped tests. Only caught bugs count.
+
+**Known limits:**
+
+- The parts run at the same time, so a test with a tight time limit can fail here and pass alone. Then run it alone, and run the whole suite again.
+- Two parts must not write to the same place outside their own temporary folder. No test does this today.
+- A part that never ends stops nothing: the run then waits, as a normal pytest run does.
+- The bug runner copies all files that Git tracks or lists as new. Ignored files, such as `.env`, are never copied.
+- A bug that ends in an error while a test runs, such as an unknown name inside a function, counts as caught, although no test looked at the behaviour. Broken syntax is invalid, and so is an error while a test file
+  is loaded. If a test imports the code itself, such an error counts as caught.
+- A tracked link is not copied, and a change behind it is not noticed. The repository has no links today.
+- With several bugs at the same time, a test with a tight time limit can fail because the computer is busy, and the bug then counts as caught. The output names the test, so look at it.
+- A test file that skips itself as a whole makes `run_tests.py` fail, as in `ci-result`. No file does this today.
+
+**From the independent review** (two findings blocked, both fixed): `run_tests.py` reported success if a test failed and its process then still ended with code 0. `run_deliberate_bugs.py` counted broken
+syntax as caught if a test imported the code late. Tests cover both now.
+
+**From the recheck** (one finding blocked, fixed after asking the user): the first run of our 17 deliberate bugs caught 16. The missed one removed the check that a real test must have failed. We wrongly took this
+check for useless and removed it. Without it, a broken import counted as caught if the list named two test files, because pytest then ends with 1. The check is back in a stricter form, with a test for this case and
+a deliberate bug that removes it. After the recheck, one more gap was closed: printed text could look like a failed test.
+
+**From the Codex review** (it called six findings blocking, and all six are fixed with tests):
+
+- `run_tests.py --parts 0` reported success.
+- The bug runner read the printed text of pytest, so text from the project could look like a result. This covers two findings. It now reads the result file of pytest (`--junitxml`).
+- An absolute test path ran the tests of the project itself. Now only test files of the project are accepted, by their relative path.
+- The default folder could be inside the project, if the folder for temporary files is there. It is refused now.
+- A file behind a link could be an ignored file. Links are now left out.
+
+Not changed:
+
+- The first import of the package in a copy has no time limit, so an import that never ends stops the bug runner. This gives no wrong result.
+- Codex noted that the new bug runner copies projects, and that AGENTS.md lists project copies under the full process. The runner copies only our own repository, and no container or upload is involved. This
+  task still had every step of the full process: both reviews, rechecks of the fixes, and the full suite and all deliberate bugs on the final code.
+
+**Results on the final code:** 8255 tests passed and 10 were skipped, with the same result for every single test in one normal pytest run (18 minutes instead of about 4.5). Deliberate bugs: ours 30 of 30, Codex 7 of 7,
+the repeated list of Day 28 25 of 25, none missed or invalid. **Caught on the first try:** ours 16 of the first 17, Codex 7 of 7, Day 28 18 of the first 20. The lists are in `E:\rp-logs\deliberate-bugs-p62`.
+
+**For later** (`run_deliberate_bugs.py`, nothing blocks, no deadline). None of these can give a wrong "caught":
+
+- If a fixture breaks but the process ends with 0, the bug is "missed" and not "invalid". The run still fails.
+- The same happens if a run ends early with code 0 after a passed test.
+- "Fails without a bug" is also shown if the tests were only skipped or did not end in time.
+- The first import of the package in a copy needs a time limit.
