@@ -49,6 +49,7 @@ from reproproof.job_output import (
     LIMITED_NOTE,
     AiReport,
     FallbackReport,
+    HybridReport,
     JobOutcome,
     JobReport,
     JobReportDraft,
@@ -88,6 +89,8 @@ from reproproof.search_loop import DEFAULT_LIMITS
 from reproproof.source_tree import SourceMismatch, is_link, read_regular_file
 from reproproof.targets import resolve_python_target
 
+# The strategies that need the loaded keys and the consent of the user.
+AI_STRATEGIES = ("ai", "hybrid")
 CASE_ROOT = Path(__file__).resolve().parents[2] / "benchmarks/cases"
 PROFILE_AGE = timedelta(hours=24)
 # Starts the AI requests of one job: loaded keys, seconds left, clock and waiting.
@@ -335,13 +338,15 @@ class JobService:
     def _resolve(self, request: JobRequest) -> _Job:
         if request.mode not in ("analyse", "repair"):
             raise JobInputError("Unknown job mode")
-        if request.strategy not in ("rule", "ai"):
-            raise JobInputError("Only the rule strategy and the ai strategy exist")
-        if request.strategy == "ai":
+        if request.strategy not in ("rule", *AI_STRATEGIES):
+            raise JobInputError("Only the strategies rule, ai and hybrid exist")
+        if request.strategy in AI_STRATEGIES:
             if request.mode != "repair":
-                raise JobInputError("The ai strategy is only for repairs")
+                raise JobInputError(
+                    f"The {request.strategy} strategy is only for repairs"
+                )
             if self._own_keys is None:
-                raise JobInputError("The ai strategy needs --key-file")
+                raise JobInputError(f"The {request.strategy} strategy needs --key-file")
         if request.install_policy not in ("wheel-only", "allow-source"):
             raise JobInputError("Invalid install policy")
         if (
@@ -592,7 +597,7 @@ class JobService:
             "install-only", "declared-tests", "supplied-oracle", "not-run"
         ] = "not-run"
         request = job.request
-        uses_ai = request.strategy == "ai"
+        uses_ai = request.strategy in AI_STRATEGIES
 
         def checkpoint() -> None:
             if job.cancelled.is_set():
@@ -670,10 +675,15 @@ class JobService:
                 else None,
                 strategy=None
                 if request.mode == "analyse"
+                else "hybrid"
+                if request.strategy == "hybrid"
                 else "ai"
-                if request.strategy == "ai"
+                if uses_ai
                 else "rule",
                 ai=used_ai(),
+                hybrid=HybridReport.model_validate(engine.hybrid)
+                if engine and engine.hybrid is not None
+                else None,
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -765,6 +775,7 @@ class JobService:
                         on_attempt=attempts.append,
                         search=DEFAULT_LIMITS,
                         ai=start_ai if uses_ai else None,
+                        hybrid=request.strategy == "hybrid",
                     )
                     # The same, unless an own key was found in some output.
                     attempts[:] = engine.attempts
@@ -789,7 +800,7 @@ class JobService:
                         reason,
                         engine.result,
                     ),
-                    destination / "project" if engine.result.verified else None,
+                    destination / "project" if engine.outcome == "repaired" else None,
                 )
         except KeyboardInterrupt:
             job.cancelled.set()

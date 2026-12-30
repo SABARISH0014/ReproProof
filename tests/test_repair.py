@@ -215,7 +215,9 @@ def test_repaired_with_fresh_confirmation(source: Path, number: int) -> None:
         "repaired",
         "no project tests; install-only validation",
     )
-    assert verified.result.verified
+    # Without a supplied oracle this is a limited repair.
+    assert not verified.result.verified
+    assert verified.repair_validation == "limited"
     assert (
         RepairResult.model_validate_json(verified.result.model_dump_json())
         == verified.result
@@ -295,7 +297,7 @@ def test_cli_runs_declared_tests_in_both_copies(
     ]
     assert main([*args, "--allow", MANIFEST], executor=docker, index=FakeIndex()) == 0
     value = json.loads(capsys.readouterr().out)
-    assert value["outcome"] == "repaired" and value["result"]["verified"]
+    assert value["outcome"] == "repaired" and not value["result"]["verified"]
     assert docker.tests == docker.workspaces[1:]
     starts = [argv for argv, _, _ in docker.calls if "--detach" in argv]
     names = [argv[argv.index("--name") + 1] for argv in starts]

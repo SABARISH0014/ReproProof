@@ -159,6 +159,11 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **`search_state.py`** (Day 27): `BOTH_RULE` marks an edit that both proposed. `SearchState.strategy` gives `rule`, `agentic` or `hybrid`.
 - **`tests/test_hybrid_search.py`:** the fixture `eight` lets the rules offer 8 versions, as Day 29 will.
 - CI in parts (scripts/ci_split.py, 30 Dec 2026): a pytest plugin (`-p scripts.ci_split`) that keeps the files of one part and writes a record, and a script that `ci-result` runs on all records. PARTS must match the matrix in ci.yml; a test compares them. SLOW only balances the parts.
+- **Report versions** (Day 28): `job_output.py` writes version 2, `ReportBase` holds what both share, and `job_report_v1.py` reads version 1. A new field belongs only into `JobReportDraft`, with a new
+  `v2.schema.json`. The schema of version 1 must never change, and a test holds its hash.
+- **`repair.py`** (Day 28): `hybrid=True` with `ai=` starts the hybrid search. `oracle_passed_twice` decides `verified`, and `check_repair_contract` checks limited repairs as the contract checks verified ones.
+- **`AiAgent.rules_may_repair`** (Day 28) says whether the single-pass method may follow a hybrid search. `HybridStrategy.chosen_from_ai` replaces `AiAgent.chosen` there.
+- **`tests/test_hybrid_command.py`** (Day 28) runs the whole hybrid command with fake services.
 
 ## 12. Moved from STATE.md on Day 27
 
@@ -166,3 +171,15 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
   from failed attempts, and no rule repair ever follows it. The report has `strategy` and `ai`.
 - **p58-d26-g3** (merged as `3f2d61c`, tag `p58-d26-complete`): the AI goes on if one message repeats a known version and also asks something new. The G3 live run passed at the first attempt.
 - Day 24: `p54-d24-ai-agent` was merged as `9c36db5`, tag `p54-d24-complete`.
+
+## 13. Moved from STATE.md on Day 28
+
+- **From p56** (merged as `8c63242`): before the comparison the user repeats the measuring of the harder cases, to see whether the package index changed. Docker once stopped removing
+  containers (`CleanupFailed`); a restart helped.
+- **p59-d27-hybrid**: the rules go first for 3 tries, then the AI, and its suggestions are tested before the remaining rule candidates. The 3 must never be changed because of the harder cases.
+  Every candidate has its origins, its place and whether the AI was asked before. Module notes are in HISTORY.md, section 11. Merged as `616bd04`.
+- **p60-ci-split**: before the merge the user adds `ci-result` to the ruleset of `main`, because the `checks (...)` jobs no longer run pytest. Open Dependabot PRs then need a rebase.
+- Next task until Day 28: **After `p60-ci-split` is merged: the plan for Day 28, in a new session.** The user approves it before any code. It covers `repair --strategy hybrid` and report version 2 with a correct `verified` and
+the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
+- Open task until Day 28: **Day 28:** if no AI provider is available, normal use goes on with the rules, and research runs record "unavailable". A payment demand or a wrong model stops the job. Limited repairs get `verified: false`
+(report version 2). Until then, never count repairs by `verified`. Read `comparison` first: a hybrid or AI job can be `verified` and still be "unavailable". Such a job is no repair in the comparison.

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from ai_wire import GROQ_KEY, Step, answer, gemini_reply, groq_reply
+from ai_wire import GROQ_KEY, Service, Step, answer, gemini_reply, groq_reply
 from test_ai_agent import (
     GIVE_UP,
     MANIFEST,
@@ -20,7 +20,7 @@ from test_ai_agent import (
     recorded_index,
     turn,
 )
-from test_ai_failover import http, own_key
+from test_ai_failover import http, other_model, own_key
 from test_ai_tools import NATIVE
 from test_repair import TARGET, release
 from test_search_candidates import ALLOWED, FakeIndex
@@ -594,6 +594,7 @@ def test_an_own_key_in_a_reply_stops_the_job() -> None:
     assert len(search.ran) == 3
     # The record is complete also then.
     assert search.record["turned_to_ai_after"] == 3
+    assert not search.case.agent.rules_may_repair
 
 
 @pytest.mark.parametrize("after", [0, 1])
@@ -610,6 +611,34 @@ def test_an_own_key_in_a_log_stops_the_job_before_the_ai_is_asked(after: int) ->
     with pytest.raises(OwnKeyFound):
         search.search(never)
     assert len(search.ran) == after and search.case.job.usage.requests == 0
+    assert not search.case.agent.rules_may_repair
+
+
+@pytest.mark.parametrize(
+    ("make", "mode", "stopped"),
+    [
+        (lambda name: http(name, 402), Mode.SWITCHING, True),
+        (lambda name: http(name, 402), Mode.FIXED, True),
+        (other_model, Mode.SWITCHING, True),
+        (other_model, Mode.FIXED, True),
+        (lambda name: http(name, 401), Mode.FIXED, True),
+        # Nobody had to stop anything here: neither strategy had a candidate.
+        (lambda name: http(name, 401), Mode.SWITCHING, False),
+        (lambda name: GIVE_UP, Mode.FIXED, False),
+    ],
+)
+def test_a_stop_is_recorded_if_the_rules_had_nothing(
+    make: Callable[[str], Step], mode: Mode, stopped: bool
+) -> None:
+    search = Hybrid(make("gemini"), mode=mode, index={"sample": ()})
+    if mode is Mode.SWITCHING:
+        for name in ("groq", "openrouter"):
+            search.case.world.services[name] = Service(make(name))
+    outcome = search.search(never)
+    assert search.ran == [] and search.record["turned_to_ai_after"] == 0
+    assert search.record["stopped_by_ai"] is stopped
+    unavailable = outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
+    assert unavailable is (make("gemini") is not GIVE_UP)
 
 
 # Limits

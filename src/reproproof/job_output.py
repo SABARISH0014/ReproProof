@@ -19,13 +19,19 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from reproproof import __version__
 from reproproof.acquisition import _safe_name, exclusion_category
+from reproproof.ai_failover import ANSWERED
 from reproproof.ai_provider import KeyRing
 from reproproof.classifier import redact, sanitized_log
 from reproproof.contracts import SHA256, JobId, JobState, RepairResult
 from reproproof.execution import InstallPolicy
 from reproproof.key_guard import KEY_IN_NAME, hide_keys, holds_key, visible
 from reproproof.output_safety import credential_content, sensitive_path
-from reproproof.repair import Attempt, RepairMethod, RepairValidation
+from reproproof.repair import (
+    Attempt,
+    RepairMethod,
+    RepairValidation,
+    check_repair_contract,
+)
 from reproproof.search_fallback import FallbackReason, LineKind
 from reproproof.search_loop import RunKind, RunStatus
 from reproproof.search_structures import Termination
@@ -193,10 +199,11 @@ class AiChange(_SearchPart):
     model: str
 
 
-class AiReport(_SearchPart):
-    """What the AI search used. It holds no text of a conversation."""
+class AiReportBase(_SearchPart):
+    """What the AI used. It holds no text of a conversation."""
 
     chosen: tuple[AiChange, ...]
+    # Every request that was attempted, with or without a usable answer.
     requests: Count
     # Counted against the limit. Without numbers from the provider, the reserved tokens.
     tokens: Count
@@ -211,6 +218,17 @@ class AiReport(_SearchPart):
     details: dict[str, Any]
 
 
+class AiReport(AiReportBase):
+    # How many requests brought an answer that passed all checks and could be used.
+    usable_answers: Count
+
+    @model_validator(mode="after")
+    def validate_answers(self) -> Self:
+        if self.usable_answers > self.requests:
+            raise ValueError("There cannot be more answers than requests")
+        return self
+
+
 def ai_report(
     details: dict[str, Any], chosen: tuple[dict[str, object], ...] = ()
 ) -> AiReport:
@@ -220,6 +238,7 @@ def ai_report(
         {
             "chosen": chosen,
             "requests": usage["requests"],
+            "usable_answers": sum(step["action"] == ANSWERED for step in job["steps"]),
             "tokens": usage["tokens"],
             "tokens_estimated": usage["tokens_estimated"],
             "tool_calls": usage["tool_calls"],
@@ -232,10 +251,72 @@ def ai_report(
     )
 
 
-class JobReportDraft(BaseModel):
+class HybridOrigin(_SearchPart):
+    """Who proposed a change: a rule, or a model of a provider."""
+
+    source: Literal["rule", "ai"]
+    rule: str | None = None
+    provider: str | None = None
+    model: str | None = None
+
+    @model_validator(mode="after")
+    def validate_source(self) -> Self:
+        by_rule = self.rule is not None
+        by_ai = self.provider is not None and self.model is not None
+        no_ai = self.provider is None and self.model is None
+        if not (by_rule and no_ai if self.source == "rule" else by_ai and not by_rule):
+            raise ValueError("An origin names either a rule or a provider and a model")
+        return self
+
+
+class HybridChange(_SearchPart):
+    package: str
+    version: str
+    # The rules first, and then the models as they came.
+    origins: Annotated[tuple[HybridOrigin, ...], Field(min_length=1)]
+
+
+class HybridCandidateReport(_SearchPart):
+    changes: Annotated[tuple[HybridChange, ...], Field(min_length=1)]
+    proposed_by: Annotated[tuple[Literal["rule", "ai"], ...], Field(min_length=1)]
+    # Its place among all tested candidates, from 1.
+    place: Annotated[int, Field(ge=1)] | None
+    tested: Literal["not_tested", "before_ai", "after_ai"]
+    rules_would_choose: bool | None
+
+
+class HybridReport(_SearchPart):
+    """What the rules and the AI did in one hybrid search.
+
+    `first_difference` and `stopped_by_ai` do not prove that the AI changed nothing. Read
+    the status of the search and the record of the AI as well.
+    """
+
+    rule_tries: Count
+    ai_reserve: Count
+    turned_to_ai_after: Count | None
+    ai_asked: bool
+    first_difference: Annotated[int, Field(ge=1)] | None
+    stopped_by_ai: bool
+    final_candidate_place: Annotated[int, Field(ge=1)] | None
+    candidates: tuple[HybridCandidateReport, ...]
+
+    @property
+    def final_changes(self) -> tuple[HybridChange, ...]:
+        """The changes of the candidate that the search ended with, if there is one."""
+        if self.final_candidate_place is None:
+            return ()
+        (final,) = (
+            item for item in self.candidates if item.place == self.final_candidate_place
+        )
+        return final.changes
+
+
+class ReportBase(BaseModel):
+    """The fields that both report versions share."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    report_version: Literal["1"] = "1"
     job_id: JobId
     state: JobState
     outcome: JobOutcome
@@ -244,7 +325,7 @@ class JobReportDraft(BaseModel):
     attempts: tuple[Attempt, ...] = ()
     install_policy: InstallPolicy
     elapsed_seconds: float = Field(ge=0)
-    # Preserve the published v1 schema while reporting the running tool version.
+    # Preserve the published schemas while reporting the running tool version.
     tool_version: str = Field(
         default=__version__, json_schema_extra={"default": "0.0.1"}
     )
@@ -259,95 +340,15 @@ class JobReportDraft(BaseModel):
     exclusions: dict[str, Annotated[int, Field(ge=0)]] = Field(default_factory=dict)
     # These four are absent from reports written before version 0.2.0.
     repair_method: RepairMethod | None = None
-    # Read this, not `result.verified`, to tell how far a repair was checked.
     repair_validation: RepairValidation | None = None
     search: SearchReport | None = None
     fallback: FallbackReport | None = None
-    # These two are absent from reports written before Day 25. Empty for `analyse`.
-    strategy: Literal["rule", "ai"] | None = None
-    ai: AiReport | None = None
 
-
-def _report_schema(schema: dict[str, Any]) -> None:
-    schema["allOf"] = [
-        {
-            "if": {
-                "properties": {"outcome": {"const": outcome}},
-                "required": ["outcome"],
-            },
-            "then": {
-                "properties": {
-                    "state": {"const": state.value},
-                    **(
-                        {
-                            "archive_sha256": {"type": "string"},
-                            "result": {
-                                "type": "object",
-                                "properties": {"verified": {"const": True}},
-                                "required": ["verified"],
-                            },
-                        }
-                        if outcome == "repaired"
-                        else {
-                            "archive_sha256": {"type": "null"},
-                            "repair_validation": {"type": "null"},
-                            **(
-                                {
-                                    "result": {
-                                        "properties": {"verified": {"const": False}}
-                                    }
-                                }
-                                if outcome in UNVERIFIED_OUTCOMES
-                                else {}
-                            ),
-                        }
-                    ),
-                },
-                "required": ["archive_sha256", "result"]
-                if outcome == "repaired"
-                else [],
-            },
-        }
-        for outcome, state in REPORT_STATES.items()
-    ] + [
-        {
-            "if": {
-                "properties": {"validation": {"const": validation}},
-                "required": ["validation"],
-            },
-            "then": {
-                "properties": {
-                    "test_oracle_existed": {"enum": list(flags)},
-                    "repair_validation": {
-                        "enum": [
-                            None,
-                            *filter(None, [REPAIR_VALIDATION.get(validation)]),
-                        ]
-                    },
-                }
-            },
-        }
-        for validation, flags in ORACLE_FLAGS.items()
-    ]
-
-
-class JobReport(JobReportDraft):
-    model_config = ConfigDict(json_schema_extra=_report_schema)
-
-    @model_validator(mode="after")
-    def validate_outcome(self) -> Self:
+    def check_shared(self) -> None:
+        """Check what both report versions demand."""
         if self.state != REPORT_STATES[self.outcome]:
             raise ValueError("Job state does not match the report outcome")
-        if self.outcome == "repaired":
-            if (
-                self.result is None
-                or not self.result.verified
-                or self.archive_sha256 is None
-            ):
-                raise ValueError(
-                    "A repaired report requires verification and an archive checksum"
-                )
-        elif self.archive_sha256 is not None:
+        if self.outcome != "repaired" and self.archive_sha256 is not None:
             raise ValueError("Only a repaired report can contain an archive")
         if (
             self.outcome in UNVERIFIED_OUTCOMES
@@ -357,9 +358,106 @@ class JobReport(JobReportDraft):
             raise ValueError("This report outcome cannot contain a verified repair")
         if self.test_oracle_existed not in ORACLE_FLAGS[self.validation]:
             raise ValueError("Test oracle flag does not match the validation mode")
-        # The published schema also ties the value to the validation mode.
+        # The published schemas also tie the value to the validation mode.
         if self.repair_validation is not None and self.outcome != "repaired":
             raise ValueError("Only a repaired report has a repair validation")
+
+
+class JobReportDraft(ReportBase):
+    """Report version 2. `result.verified` means that a supplied oracle passed twice.
+
+    In version 1 it was also true for limited repairs. Never compare the two.
+    """
+
+    report_version: Literal["2"] = "2"
+    # Empty for `analyse`.
+    strategy: Literal["rule", "ai", "hybrid"] | None = None
+    ai: AiReport | None = None
+    # Who proposed each candidate of a hybrid search. Set only if that search began.
+    hybrid: HybridReport | None = None
+
+
+def _const(**values: object) -> dict[str, Any]:
+    return {name: {"const": value} for name, value in values.items()}
+
+
+def _verified(value: bool) -> dict[str, Any]:
+    return {"properties": _const(verified=value), "required": ["verified"]}
+
+
+def _report_schema(schema: dict[str, Any]) -> None:
+    # The version decides what `verified` means, so it may not be left out.
+    schema["required"] = ["report_version", *schema["required"]]
+    rules: list[tuple[dict[str, Any], dict[str, Any], list[str]]] = []
+    for outcome, state in REPORT_STATES.items():
+        then: dict[str, Any] = _const(state=state.value)
+        required = ["archive_sha256", "result", "repair_validation"]
+        if outcome == "repaired":
+            then |= {
+                "archive_sha256": {"type": "string"},
+                "result": {"type": "object"},
+                "repair_validation": {"enum": ["full", "limited"]},
+            }
+        else:
+            then |= {
+                "archive_sha256": {"type": "null"},
+                "repair_validation": {"type": "null"},
+                "result": {"properties": _const(verified=False)},
+            }
+            required = []
+        rules.append((_const(outcome=outcome), then, required))
+    for validation, flags in ORACLE_FLAGS.items():
+        allowed = [None, *filter(None, [REPAIR_VALIDATION.get(validation)])]
+        rules.append(
+            (
+                _const(validation=validation),
+                {
+                    "test_oracle_existed": {"enum": list(flags)},
+                    "repair_validation": {"enum": allowed},
+                },
+                [],
+            )
+        )
+    for repair, verified in (("full", True), ("limited", False)):
+        rules.append(
+            (_const(repair_validation=repair), {"result": _verified(verified)}, [])
+        )
+    nothing = {"type": "null"}
+    for strategy in ("rule", None):
+        rules.append((_const(strategy=strategy), {"ai": nothing}, []))
+    for strategy in ("rule", "ai", None):
+        rules.append((_const(strategy=strategy), {"hybrid": nothing}, []))
+    schema["allOf"] = [
+        {
+            "if": {"properties": when, "required": list(when)},
+            "then": {"properties": then, "required": required},
+        }
+        for when, then, required in rules
+    ]
+
+
+class JobReport(JobReportDraft):
+    model_config = ConfigDict(json_schema_extra=_report_schema)
+
+    @model_validator(mode="after")
+    def validate_outcome(self) -> Self:
+        self.check_shared()
+        if self.outcome == "repaired":
+            if self.result is None or self.archive_sha256 is None:
+                raise ValueError("A repaired report requires a result and an archive")
+            if self.repair_validation is None or (
+                self.repair_validation != REPAIR_VALIDATION.get(self.validation)
+            ):
+                raise ValueError("The repair validation does not match its checks")
+            if self.result.verified != (self.repair_validation == "full"):
+                raise ValueError("Only a fully validated repair is verified")
+            # The contract checks edits and evidence only for verified repairs, but a
+            # limited repair is published too.
+            check_repair_contract(self.result)
+        if self.ai is not None and self.strategy not in ("ai", "hybrid"):
+            raise ValueError("Only an AI or hybrid search has a record of the AI")
+        if self.hybrid is not None and self.strategy != "hybrid":
+            raise ValueError("Only a hybrid search has a record of both strategies")
         return self
 
 
@@ -510,8 +608,8 @@ def publish_report(
         staged.mkdir()
         if repaired is not None:
             result = report.result
-            if result is None or not result.verified or report.outcome != "repaired":
-                raise PackageError("Only a verified repair may be packaged")
+            if result is None or report.outcome != "repaired":
+                raise PackageError("Only a repaired project may be packaged")
             diff = result.execution.diff
             exclusions = dict(report.exclusions)
             loaded: dict[str, Any] = {} if own_keys is None else {"own_keys": own_keys}
@@ -537,7 +635,8 @@ def publish_report(
             target = result.job.target
             if limited:
                 instructions += f"{LIMITED_NOTE}\n"
-            instructions += f"Verified platform: {target.os}/{target.cpu} ({result.execution.execution}).\n"
+            checked = "Tested" if limited else "Verified"
+            instructions += f"{checked} platform: {target.os}/{target.cpu} ({result.execution.execution}).\n"
             if exclusions:
                 excluded = ", ".join(
                     f"{category} ({count})"

@@ -176,11 +176,16 @@ different cached image, including for Linux riscv64 and s390x.
 Wheel-only installation and rule-based search are the defaults.
 
 A repair is checked fully only by a supplied oracle, which must pass in two clean
-runs. Without one the repair is published as limited validation. The command
-output, the reports and `RUN.txt` say so. In `report.json`, read
-`repair_validation` (`full` or `limited`). Do not rely on `verified` alone: report
-format v1 sets it for both. `repair_method` tells whether the search or the
-single-pass method made the repair.
+runs. Without one the repair is published as limited validation, and the exit code
+is still 0. The command then says "limited repair, not verified", and the reports
+and `RUN.txt` say so too. In `report.json`, `verified` is true only for a full check, and
+`repair_validation` is `full` or `limited`. This is report format v2. Format v1, used
+until 30 December 2026, set `verified` for both, so never compare the two.
+`repair_method` tells whether the search or the single-pass method made the repair.
+
+`--strategy ai` and `--strategy hybrid` need `--key-file` and ask for your consent
+before every run. `hybrid` tries the rules first and asks the AI only if they need
+help. Its report names who proposed each change.
 
 ## Golden cases and known fixes
 

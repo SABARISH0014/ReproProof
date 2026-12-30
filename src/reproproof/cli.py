@@ -2,7 +2,7 @@ import json
 import platform
 import shutil
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
 from typing import Annotated
@@ -15,8 +15,8 @@ from reproproof.ai_notice import privacy_notice
 from reproproof.contracts import JobState
 from reproproof.environment import ProbeUnavailable
 from reproproof.execution import InstallPolicy
-from reproproof.job_output import clean_text
-from reproproof.jobs import JobInputError, JobRequest, JobService
+from reproproof.job_output import AiChange, JobReport, clean_text
+from reproproof.jobs import AI_STRATEGIES, JobInputError, JobRequest, JobService
 
 EXIT_HELP = (
     "Exit codes: 0 success or compatible, 1 baseline failed or not repaired, "
@@ -182,6 +182,50 @@ def _accept(notice: str) -> bool:
     return sys.stdin.readline().strip().lower() in ("y", "yes")
 
 
+def _outcome(report: JobReport) -> str:
+    """The exit code of a limited repair is 0 too, so the words must be clear."""
+    if report.outcome != "repaired":
+        return report.outcome
+    assert report.result is not None
+    if report.result.verified:
+        return "repaired, verified"
+    return "limited repair, not verified"
+
+
+def _models(changes: Iterable[AiChange]) -> str:
+    return ", ".join(dict.fromkeys(f"{item.provider} {item.model}" for item in changes))
+
+
+def _hybrid_line(report: JobReport) -> str:
+    """Say who proposed the candidate that the job ended with, and what the AI did."""
+    assert report.hybrid is not None
+    origins = {
+        origin.source
+        for change in report.hybrid.final_changes
+        for origin in change.origins
+    }
+    if report.repair_method == "single-pass":
+        origins = {"rule"}
+    models = _models(report.ai.chosen) if report.ai is not None else ""
+    named = [
+        text
+        for source, text in (("rule", "the rules"), ("ai", f"the AI ({models})"))
+        if source in origins
+    ]
+    line = f"Hybrid: suggestion by {' and '.join(named) or 'nobody'}. "
+    ai = report.ai
+    if ai is None or not ai.requests:
+        line += "The AI was not asked."
+    else:
+        line += (
+            f"The AI was asked: {ai.requests} requests, {ai.usable_answers} usable "
+            f"answers, {ai.tokens} tokens, {'switched' if ai.switched else 'no switch'}."
+        )
+    if ai is not None and ai.ending is not None:
+        line += f" The AI gave no further answer: {ai.ending_reason or ai.ending}."
+    return line
+
+
 def _run_job(
     context: typer.Context,
     request: JobRequest,
@@ -208,19 +252,19 @@ def _run_job(
         raise _internal_error() from error
     if machine:
         typer.echo(report.model_dump_json())
-    typer.echo(clean_text(f"{report.outcome}. {report.reason}"), err=True)
+    typer.echo(clean_text(f"{_outcome(report)}. {report.reason}"), err=True)
     if report.fallback is not None:
         reasons = ", ".join(report.fallback.reasons)
         typer.echo(
             f"Single-pass method used instead of the search: {reasons}.", err=True
         )
-    if report.ai is not None:
-        chosen = ", ".join(
-            dict.fromkeys(f"{item.provider} {item.model}" for item in report.ai.chosen)
-        )
+    if report.hybrid is not None:
+        typer.echo(clean_text(_hybrid_line(report)), err=True)
+    elif report.ai is not None:
         typer.echo(
             clean_text(
-                f"AI: suggestion by {chosen or 'nobody'}, {report.ai.requests} requests, "
+                f"AI: suggestion by {_models(report.ai.chosen) or 'nobody'}, "
+                f"{report.ai.requests} requests, {report.ai.usable_answers} usable answers, "
                 f"{report.ai.tokens} tokens, "
                 f"{'switched' if report.ai.switched else 'no switch'}."
             ),
@@ -291,7 +335,7 @@ def repair(
         list[str] | None, typer.Option("--allow", help="Allowed edit path; repeatable")
     ] = None,
     strategy: Annotated[
-        str, typer.Option("--strategy", help="rule, or ai with --key-file")
+        str, typer.Option("--strategy", help="rule, or ai or hybrid with --key-file")
     ] = "rule",
     key_file: Annotated[
         Path | None,
@@ -299,14 +343,14 @@ def repair(
     ] = None,
     machine: Machine = False,
 ) -> None:
-    """Repair a local Python project and publish a verified result."""
+    """Repair a local Python project. Only a supplied oracle can verify the result."""
     accept: Callable[[], bool] = lambda: True
-    if key_file is not None or strategy == "ai":
+    if key_file is not None or strategy in AI_STRATEGIES:
         try:
-            if strategy != "ai":
-                raise JobInputError("--key-file is only for --strategy ai")
+            if strategy not in AI_STRATEGIES:
+                raise JobInputError("--key-file is only for --strategy ai or hybrid")
             if key_file is None:
-                raise JobInputError("--strategy ai needs --key-file")
+                raise JobInputError(f"--strategy {strategy} needs --key-file")
             keys = load_keys(key_file, project=project)
             service = _service(context)
             service.use_keys(keys)
@@ -314,7 +358,9 @@ def repair(
             typer.echo(str(error), err=True)
             raise typer.Exit(2) from None
         context.obj = service
-        accept = partial(_accept, privacy_notice(keys.providers))
+        accept = partial(
+            _accept, privacy_notice(keys.providers, hybrid=strategy == "hybrid")
+        )
 
     _run_job(
         context,

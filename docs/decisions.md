@@ -2201,3 +2201,71 @@ Not changed:
 
 - A manual run on the branch of an open pull request puts a red `ci-result` on it. The normal CI run must then be repeated. This is the safe direction.
 - A test file named `test_*.py` in which nothing is collected, such as one that skips itself as a whole on one system, makes `ci-result` red. No file does this today.
+
+## Day 28: the hybrid command and report version 2 (30 December 2026)
+
+Approved by the user on 30 December 2026, with six conditions. Full process, because it touches keys, text for AI providers, the search command and the meaning of `verified`.
+
+- **`repair --strategy hybrid --key-file <path>`** runs the hybrid search of Day 27 with the limits and the consent of the AI search. The notice says that the rules search first. If the AI is not
+  available, the rules go on, and the command says so.
+- **Report version 2: `verified` is true only if a supplied oracle passed in both clean runs.** The code reads this from the last two runs themselves. A limited repair is still published, with exit code 0
+  and `verified: false`. The command then says "limited repair, not verified". All new reports, also of `analyse` and of the other strategies, have version 2. The schema is `docs/reports/v2.schema.json`.
+- **Version 1 stays readable.** `job_report_v1.py` holds its model, and `read_report` chooses the version. `v1.schema.json` and the old evidence did not change.
+- **Never mix the `verified` values of version 1 and version 2 in one comparison** (the user's rule). In version 1 the value was also true for limited repairs. The comparison script of Day 30 must accept
+  only version 2.
+- **The G2 evidence:** all 3 repairs, and the repair of G1, would be `verified: true` in version 2 as well, because a supplied oracle passed in both clean runs. A test checks this.
+- **Limited repairs still pass the checks of the frozen contract.** The contract checks allowed edits, evidence and validation only if `verified` is true. `check_repair_contract` applies the same
+  checks to every repair, in the job and again in the report. The contract did not change.
+- **The report part `hybrid`** is the full record of Day 27. `ai.chosen` names the models that proposed the final candidate, and is empty if only the rules did.
+- **Requests and answers are separate.** `ai.requests` counts every attempted request, `ai.usable_answers` only replies that passed all checks and came in time and within the limits.
+
+**When the single-pass method may follow a hybrid search** (the user's rule):
+
+| What the AI did | Single-pass method |
+|---|---|
+| No request was attempted | allowed |
+| Requests were attempted, but no usable answer came (unavailable, 429, timeout) | allowed |
+| At least one usable answer, also one without a suggestion | never |
+| Payment demand, wrong model or own key | never, the job ends |
+
+The strict conditions of `find_fallback` (Day 18) must hold as well. **In practice only the first row can happen today:** the AI is asked only after the search has found a line that it can edit, and
+`find_fallback` refuses then. The rule for the AI is a check of its own, so it stays right if that changes. Tests cover each row, with a simulated answer of `find_fallback` where the real one refuses.
+`--strategy ai` never uses the single-pass method, as before.
+
+**Comparison (for the protocol of Day 30, the user's rule):** repairs by the single-pass method are treated the same for `rule` and `hybrid`. The case stays in the total and counts as "not repaired by
+search". It is never dropped. `repair_method` tells which method made the repair.
+
+**The live runs of Day 28** are one approved case, in which the rules should already repair, and one made-up project outside the repository, whose own test rejects the first three versions of the rules. The
+second proves only that the path to the AI and the report work. **It is no evidence of a hybrid repair for G4, unless it is really repaired.** That an AI candidate with a passed oracle gets `verified: true` is
+tested with fake services.
+
+**Both live runs passed at the first attempt on 30 December 2026** (run by the user, before the Codex review was settled). The reports are outside the repository, in `E:\rp-logs\d28-live-a` and `d28-live-b`.
+
+- **The approved case** (`py-psutil-arm64-repair`): the first try of the rules, psutil 6.1.1 for 5.9.7, passed the oracle in both clean runs. `verified: true`, no AI request.
+- **The made-up project:** its test rejected 6.1.1, 6.1.0 and 6.0.0 of the rules. Then Gemini (`gemini-3.5-flash-lite`) suggested 7.2.2, and the project's own test passed in both clean runs. It used 3 requests,
+  3 usable answers and 2,068 tokens, without a switch, and no input was above our estimate. The label is `agentic` and `first_difference` is 4. It was really repaired, but without a supplied oracle, so it is
+  `limited` with `verified: false`. The project was built so that the rules fail, so it says nothing about how often the hybrid search is better.
+
+**Known limits:**
+
+- Reports of version 1 keep the old meaning of `verified`.
+- A cancelled job keeps the counts of its requests, but not the origins of the candidates.
+- Normal hybrid runs are marked "excluded" in `comparison` until the fixed-model mode of Day 30.
+- `first_difference` and `stopped_by_ai` do not prove that the AI changed nothing. The command and the report draw no such conclusion.
+- The rules and the AI each ask the package index once for a package. Day 29 makes them read the same data.
+- **From the independent review (nothing blocked).** Fixed: two checks had no test. Not changed:
+  - The schema of version 2 accepts a hybrid report without the field `strategy`. The model refuses it, and our program always writes the field.
+  - The report model does not compare `verified` with the list of runs. The job takes the value from the real runs, so only an edited file can differ. The comparison script of Day 30 must check the runs itself.
+  - An edited report can name a final candidate that does not exist. Reading its changes then fails with an error.
+  - In the fixed-model mode a job can be repaired while `comparison` is "unavailable". `comparison` decides first, as on Day 27.
+  - After a payment demand in an earlier job, "The AI was not asked" can stand next to "payment_required". Both are true.
+- **From the Codex review.** It called three findings blocking. One meets the blocking list and is fixed: if the rules had no candidate and the first question to the AI met a payment demand, a wrong model or, in
+  the fixed-model mode, a missing AI, `stopped_by_ai` stayed false. This would have been wrong research evidence. It is now true. This changes the note of Day 27 about that field. A report must still read the
+  status of the search and the record of the AI, because the time of the AI can end a search as `timeout`. Not changed:
+  - *The output of a build, a test or the oracle is not searched for own keys.* This is the known limit of Day 25. The containers never get a key, a project in which one is found is refused, the output is not
+    sent to the AI, and the report hides keys, with the known gaps of `sanitized_log` and of packed files. The missed stop does not make the oracle's result wrong.
+  - *A reply header that we do not keep is not searched for own keys.* `ai_http.py` did not change on Day 28, and `docs/ai-provider-contract.md` says that only the body and the kept headers are searched. Such a
+    header is thrown away at once, so it reaches no report, log, message or later request. The provider already has the key that it would echo.
+  - *An edited report without runs can claim `verified: true`,* as above.
+  - *The schema of version 2 is looser than the model:* more answers than requests, an AI origin without a provider, and a limited repair without a candidate. Read reports with `read_report`, not only with the schema.
+- **From the recheck of that fix (nothing blocked):** no test covers a fixed-model job whose first question uses up a limit of the job. The code leaves `stopped_by_ai` false there, as in the loop.

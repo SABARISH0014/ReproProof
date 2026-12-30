@@ -66,11 +66,12 @@ def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def make_repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    schema = root / "docs/reports/v1.schema.json"
-    schema.parent.mkdir(parents=True)
-    schema.write_bytes(
-        (check_g1_signoff.ROOT / "docs/reports/v1.schema.json").read_bytes()
-    )
+    reports = root / "docs/reports"
+    reports.mkdir(parents=True)
+    for name in ("v1.schema.json", "v2.schema.json"):
+        (reports / name).write_bytes(
+            (check_g1_signoff.ROOT / "docs/reports" / name).read_bytes()
+        )
     case_root = root / "benchmarks/cases"
     monkeypatch.setattr("reproproof.jobs.CASE_ROOT", case_root)
     target = "linux/ppc64le"
@@ -244,6 +245,10 @@ class FakeClient:
                     report["archive_sha256"] = "f" * 64
                 elif self.issue == "oracle":
                     report["validation"] = "declared-tests"
+                    if report["outcome"] == "repaired":
+                        # A report that is right in itself, but has no oracle.
+                        report["repair_validation"] = "limited"
+                        report["result"]["verified"] = False
                 elif self.issue == "kernel-release":
                     profile = report["result"]["execution"]["environment"]
                     docker = next(

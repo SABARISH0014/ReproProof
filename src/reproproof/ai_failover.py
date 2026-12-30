@@ -148,6 +148,10 @@ class Breaker:
         return Block(kind, left) if left > 0 else None
 
 
+# The action of a step whose reply passed all checks and was used.
+ANSWERED = "answered"
+
+
 @dataclass
 class Step:
     """One request, or one provider that was passed over. It holds no text."""
@@ -520,7 +524,7 @@ class AiJob:
         if over is not None:
             step.problem, step.action, step.why = over, "stop", "reply_not_used"
             return Ending(Status.BUDGET, over)
-        step.action = "answered"
+        step.action = ANSWERED
         return reply
 
     def _closed(self, provider: str) -> bool:

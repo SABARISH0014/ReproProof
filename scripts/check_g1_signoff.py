@@ -17,7 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from reproproof.cases import CaseSpec
 from reproproof.contracts import SHA256
-from reproproof.job_output import ARCHIVE, JobReport
+from reproproof.job_output import ARCHIVE, ReportBase
+from reproproof.job_report_v1 import read_report
 from reproproof.output_safety import credential_content
 from reproproof.source_tree import is_link, read_regular_file, snapshot, tree_hash
 from reproproof.targets import PYTHON_DIGESTS, PYTHON_RUNTIME
@@ -215,7 +216,7 @@ def retained_names(spec: CaseSpec) -> frozenset[str]:
     )
 
 
-def report_facts(report: JobReport) -> tuple[str, bool, str, int, Observation]:
+def report_facts(report: ReportBase) -> tuple[str, bool, str, int, Observation]:
     result = report.result
     if (
         result is None
@@ -297,7 +298,7 @@ def check_case(spec: CaseSpec, result: Evidence, artifact_manifest: bytes) -> No
 
 
 def check_zip(
-    project: Path, spec: CaseSpec, report: JobReport, archive: bytes, diff: bytes
+    project: Path, spec: CaseSpec, report: ReportBase, archive: bytes, diff: bytes
 ) -> None:
     original = snapshot(project)
     if tree_hash(original, spec.executable_files) != spec.pins.source_tree_sha256:
@@ -404,12 +405,13 @@ def check_bundle(
             raise GateError(f"{name}: artifact hash does not match")
     raw = data["report.json"]
     try:
-        validate_report_schema(raw, root / "docs/reports/v1.schema.json")
+        report = read_report(raw)
+        schema = f"v{report.report_version}.schema.json"
+        validate_report_schema(raw, root / "docs/reports" / schema)
     except ValueError:
         raise GateError(
             "report.json: Report does not match its published JSON Schema"
         ) from None
-    report = JobReport.model_validate_json(raw)
     if report_facts(report) != (
         receipt.outcome,
         receipt.verified,

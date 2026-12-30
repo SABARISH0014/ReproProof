@@ -138,7 +138,7 @@ class Setup:
     @property
     def report(self) -> JobReport:
         raw = (self.output / "report.json").read_bytes()
-        validate_report_schema(raw, ROOT / "docs/reports/v1.schema.json")
+        validate_report_schema(raw, ROOT / "docs/reports/v2.schema.json")
         return JobReport.model_validate_json(raw)
 
     @property

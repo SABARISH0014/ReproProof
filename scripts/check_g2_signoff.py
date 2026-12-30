@@ -13,7 +13,8 @@ from packaging.utils import canonicalize_name
 
 from reproproof.adapters.python import READ_LIMIT
 from reproproof.cases import CaseSpec
-from reproproof.job_output import ARCHIVE, JobReport, SearchReport, SearchRun
+from reproproof.job_output import ARCHIVE, ReportBase, SearchReport, SearchRun
+from reproproof.job_report_v1 import read_report
 from reproproof.repair import TIME_EXPIRED, Attempt, infrastructure_exit
 from reproproof.search_loop import DEFAULT_LIMITS, RunKind, RunStatus
 from reproproof.search_patch import DESTINATION, manifest_diff
@@ -200,7 +201,7 @@ def exit_fits(attempt: Attempt, oracle_exit: int) -> bool:
     )
 
 
-def check_exits(report: JobReport, oracle_exit: int) -> None:
+def check_exits(report: ReportBase, oracle_exit: int) -> None:
     """Every attempt, and the job as a whole, has an exit code that fits."""
     if not all(exit_fits(item, oracle_exit) for item in report.attempts):
         raise GateError("An exit code does not fit the recorded result")
@@ -212,7 +213,7 @@ def check_exits(report: JobReport, oracle_exit: int) -> None:
         raise GateError("The exit code of the job does not fit its attempts")
 
 
-def check_attempts(report: JobReport, search: SearchReport | None) -> None:
+def check_attempts(report: ReportBase, search: SearchReport | None) -> None:
     """The job's own attempts agree with the search's record of its runs."""
     runs = search.runs if search is not None else ()
     baseline, *candidates = report.attempts or (None,)
@@ -250,7 +251,7 @@ def check_attempts(report: JobReport, search: SearchReport | None) -> None:
 
 
 def check_repair(
-    report: JobReport, search: SearchReport, diff: bytes, before: str, after: str
+    report: ReportBase, search: SearchReport, diff: bytes, before: str, after: str
 ) -> None:
     """A repair counts only by its own evidence, never by `verified` alone."""
     if (
@@ -299,7 +300,7 @@ def check_repair(
 
 
 def inspect(root: Path, spec: CaseSpec, data: dict[str, bytes]) -> None:
-    report = JobReport.model_validate_json(data["report.json"])
+    report = read_report(data["report.json"])
     result = report.result
     if result is None or (
         result.job.budget.max_provider_calls,
@@ -370,7 +371,7 @@ def check_gate(root: Path, evidence: Path, *, allow_missing: bool = False) -> Su
     def look(spec: CaseSpec, data: dict[str, bytes]) -> None:
         inspect(root, spec, data)
         inspected.add(spec.outcome_class)
-        report = JobReport.model_validate_json(data["report.json"])
+        report = read_report(data["report.json"])
         tools.add((report.tool_version, report.tool_sha256))
         seconds[spec.id] = report.elapsed_seconds
         if spec.outcome_class == "repair":

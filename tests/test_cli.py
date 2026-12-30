@@ -195,7 +195,8 @@ def test_cli_detect_then_repair_with_profile_and_json_only(project: Path) -> Non
     )
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
-    assert data["outcome"] == "repaired" and data["result"]["verified"]
+    assert data["outcome"] == "repaired" and not data["result"]["verified"]
+    assert "limited repair, not verified" in result.stderr
     assert str(data["image"]) in result.stderr
     assert data == json.loads((output / "report.json").read_bytes())
 
@@ -206,7 +207,7 @@ def test_cli_detect_then_repair_with_profile_and_json_only(project: Path) -> Non
         (["--target", "windows/arm64"], "Unknown Python target"),
         (["--target", "linux/riscv64"], "No pinned Python image"),
         (["--image", "python:latest"], "digest-pinned"),
-        (["--strategy", "hybrid"], "Only the rule strategy"),
+        (["--strategy", "unknown"], "Only the strategies rule, ai and hybrid"),
     ],
 )
 def test_invalid_inputs_do_not_call_executor(
