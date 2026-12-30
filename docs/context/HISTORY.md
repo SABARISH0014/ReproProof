@@ -158,6 +158,7 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **Hooks in `search_loop.py`** for it: `start`, `take`, `is_waiting`, `strategy_ended`, and `follow_up` returns a reason. In the other searches they do what the code did before.
 - **`search_state.py`** (Day 27): `BOTH_RULE` marks an edit that both proposed. `SearchState.strategy` gives `rule`, `agentic` or `hybrid`.
 - **`tests/test_hybrid_search.py`:** the fixture `eight` lets the rules offer 8 versions, as Day 29 will.
+- CI in parts (scripts/ci_split.py, 30 Dec 2026): a pytest plugin (`-p scripts.ci_split`) that keeps the files of one part and writes a record, and a script that `ci-result` runs on all records. PARTS must match the matrix in ci.yml; a test compares them. SLOW only balances the parts.
 
 ## 12. Moved from STATE.md on Day 27
 

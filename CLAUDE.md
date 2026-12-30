@@ -29,7 +29,7 @@ STATE.md is imported above. HISTORY.md (docs/context/HISTORY.md) is NOT imported
 7. One independent review, not in the session that wrote the code. Use the `reviewer` subagent (read-only), or give the user a review prompt for a fresh read-only session.
 8. Sort the findings by the blocking list in AGENTS.md, "Review limits". Fix what blocks, record the rest as known limits, and say why. Then recheck only the fixes.
 9. When nothing blocks, stop with the changes uncommitted and give the user the prompt for the one Codex review. Handle its findings as in step 8. Then run the full pytest and all deliberate mutations once on the final code (laptop on AC power; if Conan/Go/Maven time out, rerun them alone, then rerun the full suite). Only when these are green and the user says to commit: `git status --short`, `git add` by named paths, commit, `git push -u origin <branch>`. If the push fails on the network, report it and stop; do not loop.
-10. Open the PR with `gh`, run `gh pr checks --watch`, and report all three jobs (ubuntu, windows, macos). Do not merge.
+10. Open the PR with `gh`, run `gh pr checks --watch`, and report all jobs: the checks and test parts on ubuntu, windows and macos, and `ci-result`. Do not merge.
 11. Finish with a short summary, test counts, the PR link, and the merge/tag/cleanup commands for the user:
     `git switch main; git pull; git tag <tag>; git push origin refs/tags/<tag>; git branch -d <branch>; git push origin --delete refs/heads/<branch>` (a tag and a branch must not share a name).
 

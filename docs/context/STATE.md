@@ -14,13 +14,14 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 - Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 26 are complete (tag `p58-d26-complete`).
 - **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
-- **Day 27:** the hybrid search is built on `p59-d27-hybrid`, ready to merge (tag `p59-d27-complete` after the merge). It is not connected to a command.
-- **Last full suite:** 7994 passed, 10 skipped (p59). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Day 27:** the hybrid search is merged (tag `p59-d27-complete`). It is not connected to a command.
+- **CI in parts:** `p60-ci-split` splits pytest into 8 parts, and `ci-result` checks them (tag `p60-ci-split-complete` after the merge).
+- **Last full suite:** 8100 passed, 10 skipped (p60). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**After `p59-d27-hybrid` is merged: the plan for Day 28, in a new session.** The user approves it before any code. It covers `repair --strategy hybrid` and report version 2 with a correct `verified` and
+**After `p60-ci-split` is merged: the plan for Day 28, in a new session.** The user approves it before any code. It covers `repair --strategy hybrid` and report version 2 with a correct `verified` and
 the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
@@ -85,7 +86,7 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 - **Zero cost:** nothing beyond free plans, no paid fallback. No local AI models.
 - **Containers** always run with `--rm`, 2 GB, 2 CPUs, 256 processes, no capabilities, `no-new-privileges` and a time limit.
 - **Evidence** never holds tokens, tunnel names, account IDs, email or IP addresses.
-- **Merge** only after all three systems are green. Do not use Copilot "Watch and fix".
+- **Merge** only after `ci-result` and all other CI jobs are green. Do not use Copilot "Watch and fix".
 - **Tests here:** `E:\pytest-tmp` cannot be opened. Use another `--basetemp`, such as `E:\pytest-tmp-d25`, and `-p no:cacheprovider`. Symlink tests are skipped
   here and run in CI. Prefer real recorded logs; mark made-up ones.
 
@@ -106,4 +107,5 @@ Replace this at the end of each task: what was done, what is open, what the next
 - **From p56** (merged as `8c63242`): before the comparison the user repeats the measuring of the harder cases, to see whether the package index changed. Docker once stopped removing
   containers (`CleanupFailed`); a restart helped.
 - **p59-d27-hybrid**: the rules go first for 3 tries, then the AI, and its suggestions are tested before the remaining rule candidates. The 3 must never be changed because of the harder cases.
-  Every candidate has its origins, its place and whether the AI was asked before. Module notes are in HISTORY.md, section 11. The independent and the Codex review are done. Open: merge and tag by the user.
+  Every candidate has its origins, its place and whether the AI was asked before. Module notes are in HISTORY.md, section 11. Merged as `616bd04`.
+- **p60-ci-split**: before the merge the user adds `ci-result` to the ruleset of `main`, because the `checks (...)` jobs no longer run pytest. Open Dependabot PRs then need a rebase.

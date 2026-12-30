@@ -46,7 +46,6 @@ jobs:
           diff -u requirements-ci.txt "$LOCK_OUTPUT"
       - run: python -m ruff check .
       - run: python -m mypy src tests scripts fixtures
-      - run: python -m pytest
       - run: python scripts/check_golden_cases.py
       - run: python scripts/check_g0_signoff.py
       - name: Check G1 evidence
@@ -64,6 +63,79 @@ jobs:
           name: env-${{ matrix.os }}
           path: env.json
           if-no-files-found: error
+
+  tests:
+    name: tests (${{ matrix.os }}, part ${{ matrix.part }} of ${{ matrix.parts }})
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # scripts/ci_split.py holds the same parts, and ci-result compares them.
+        include:
+          - { os: windows-latest, part: 1, parts: 4 }
+          - { os: windows-latest, part: 2, parts: 4 }
+          - { os: windows-latest, part: 3, parts: 4 }
+          - { os: windows-latest, part: 4, parts: 4 }
+          - { os: ubuntu-latest, part: 1, parts: 2 }
+          - { os: ubuntu-latest, part: 2, parts: 2 }
+          - { os: macos-latest, part: 1, parts: 2 }
+          - { os: macos-latest, part: 2, parts: 2 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r requirements-ci.txt
+      - run: python -m pip install --no-build-isolation --no-deps -e ".[dev]"
+      - run: >-
+          python -m pytest -p scripts.ci_split
+          --ci-system ${{ matrix.os }}
+          --ci-part ${{ matrix.part }}
+          --ci-parts ${{ matrix.parts }}
+          --ci-record tests-${{ matrix.os }}-${{ matrix.part }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: tests-${{ matrix.os }}-${{ matrix.part }}
+          path: tests-${{ matrix.os }}-${{ matrix.part }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  # The ruleset of main requires this job. It must never be skipped, because
+  # GitHub counts a skipped job as passed. In a manual run it is red on purpose.
+  ci-result:
+    if: always()
+    needs: [checks, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: tests-*
+          path: records
+          merge-multiple: true
+      # The result of a whole matrix can be "success" although one job was cancelled.
+      - name: Get the result of every single job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > jobs.json
+      - name: Check that every part passed and every test ran once
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python scripts/ci_split.py records jobs.json
 
   s4-rust-amd64-native:
     if: github.event_name == 'workflow_dispatch'
