@@ -167,6 +167,8 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **`scripts/run_tests.py`** (p62): the full suite in 18 parts, 6 at a time. It is also the pytest plugin of each part. It uses the check of `ci_split.py`, but splits by test and not by file. A run fails if a part
   fails or crashes, a test did not run exactly once, or a file of the project changed.
 - **`scripts/run_deliberate_bugs.py`** (p62): reads a JSON list outside the repository and tries each bug in its own copy. The named tests must first pass without a bug. Each bug is caught, missed or invalid. Broken code and tests that never end are invalid.
+- **`measure_harder_cases.py`** (p64): `measure` is the first measuring with the private plan, `measure_later` the positions 9 to 18 of the frozen cases. Both use `measure_once` and `Session.version`, so
+  the rules for one version are the same. `FrozenIndex` reads the saved index data and downloads only data of other packages, into the new folder. `Refused` means wrong folders or files, before any container.
 
 ## 12. Moved from STATE.md on Day 27
 
@@ -213,3 +215,11 @@ cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No se
 
 - **p61-d28-hybrid-command**: `repair --strategy hybrid` and report version 2. `verified` now needs a supplied oracle that passed twice. Read old and new reports with `read_report`
   (`job_report_v1.py`), and never compare their `verified` values. When the single-pass method may follow is a table in decisions.md, Day 28. Older handovers are in HISTORY.md, section 13.
+
+## 15. Moved from STATE.md after p64
+
+Word for word.
+
+- **p63-d29-decisions** (documents only): the rules for Day 29, the measuring of 9 to 18 and the cases of Day 31 are fixed. Nothing is coded yet.
+- **p62-process-update**: `scripts/run_tests.py` runs the full suite in parallel parts, `scripts/run_deliberate_bugs.py` tries a list of deliberate bugs in copies (HISTORY.md, section 11).
+  Four new rules are in AGENTS.md. Day 29 already follows them. Older handovers are in HISTORY.md, sections 13 and 14.

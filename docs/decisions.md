@@ -2376,3 +2376,41 @@ Decided by the user before any measuring, coding or comparison run. Where this d
 - On Day 31, before the protocol is frozen, the user checks the free limits again and sees this table with the new numbers and with the real use of our live runs. **After the first comparison run, no limit changes.**
 
 **Two pull requests for Day 29:** first the shared list and the AI order, then the fixed versions. The change of the measuring script is a task of its own, in another session.
+
+## Measuring the positions 9 to 18: how the script does it (30 December 2026)
+
+The plan and four additions were approved by the user before coding. Nothing is measured yet.
+
+- **`measure_harder_cases.py --later-positions-from <results folder of the first measuring>`** measures only the positions 9 to 18 of the ten frozen cases. It needs no private plan and reads
+  no group. Without this option the script works as before.
+- **Before the first container,** every frozen case file and all saved index files are compared with `freeze.json`, the image with the one in `case.json`, and the 8 nearest versions with the run folders
+  of the first measuring. If something is missing or different, the script stops.
+- **The positions** use the same sorting as the first measuring. A test checks with made-up versions that the searches sort in the same way, except for `.post0` (see the known limits).
+- **The results folder** may be a new folder inside the first one. The first folder itself, its `runs` and `index`, other folders with files, and links to other folders are refused. The first folder is only read.
+- **`private_files_sha256` in `freeze.json` covers the private files from before the freeze.** It does not cover the new folder with the results of 9 to 18.
+- **Slow repairs:** a "no repair exists" case with a working version counts as repairable, also if it is slow. The summary marks it if the first install of the pin, one try and its second check need more than
+  600 seconds. The time of the pin is read from the first measuring. The mark is for the report and does not change the count.
+- **Results are not changed by hand.** "memory", "timeout" and "unstable" count as not working, as in the first measuring. The summary lists them, and the user looks at them only for the report. If such a
+  result looks wrong, the user decides before any search runs on the case.
+- **The screen** shows the case and the number of saved runs. At the end it says only that the measuring is finished, not whether a case has changed.
+
+**What blocks:** wrong positions, a wrong "works", a changed file of the first measuring, a result on the screen, unsafe container use.
+
+**Known limits:**
+
+- The index data of a missing dependency that is not in the frozen data is downloaded and saved in the new folder, as in the first measuring. It never changes the positions.
+- pip installs from the package index of today. If a version was removed since the first measuring, the run is "not measured", and the script stops after three repeats.
+- The time of the pin has no public hash. It is saved in the settings of the new folder, so a later change is noticed there.
+- The limits that the first measuring already had stay: a slow network counts as a timeout, and a restart repeats a "not measured" run without the pause.
+- **After the independent review (nothing blocked):** four missing tests were added. These limits stay:
+  - An extra run in the progress shows that two runs of a case disagreed, but not which version or result. So the screen output must not reach a session that works on the searches.
+  - If the very first start dies while it writes its settings, the folder is refused later. Choose another new folder.
+  - A mistyped path such as `runs \new` (with a space) is not refused. It could add a new folder there, but changes no existing file.
+- **After the Codex review (three findings blocked, all fixed):**
+  - A saved run is used only if its case and version fit its folder. Otherwise the script stops. This also applies to the way of measuring without the new option.
+  - If the first two runs of the pin disagree, the third one must be there. Otherwise the script stops before any container.
+  - A leftover temporary file is removed before a new one is written, so a hard link cannot change a file of the first measuring.
+- **Known limit from Codex: `.post0`.** The measuring treats `1.1.post0` like `1.1`, the searches count it as a little further away. So a few neighbours can change places. The script keeps the order of the first
+  measuring. Nobody checked whether one of the ten packages has such a version.
+- **Deliberate bugs, caught on the first try:** 20 of 20 from Claude, 16 of 21 from the independent review, 6 of 7 from Codex. Tests were added for all missed ones except a second check of the case files, which a
+  later check repeats. On the final code, all 31 in our list were caught.

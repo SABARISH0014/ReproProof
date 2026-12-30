@@ -5,6 +5,10 @@ fresh containers, and runs the visible test and the hidden oracle. It uses no
 search code. All results go to a folder outside the repository, and the screen
 shows only the progress, because sessions that work on the searches must not see
 the results. An interrupted run continues where it stopped.
+
+With --later-positions-from, it measures only the positions 9 to 18 of the frozen
+cases. The positions come from the saved index data of the first measuring, whose
+folder is only read.
 """
 
 import argparse
@@ -48,6 +52,8 @@ PLATFORM = "linux/arm64"
 PYTHON = "3.12.16"
 GLIBC_MINOR = 41
 NEAREST = 8
+# The searches may reach these positions too. They are measured after the freeze.
+LATER = (9, 18)
 STEP_SECONDS = 120.0
 START_SECONDS = 60.0
 JOB_SECONDS = 600.0
@@ -92,6 +98,10 @@ class MeasuringStopped(RuntimeError):
 
 class NeedsUser(MeasuringStopped):
     """Starting the script again does not help. The user must decide."""
+
+
+class Refused(MeasuringStopped):
+    """The given folders or files are wrong. Starting again does not help."""
 
 
 class NotMeasured(RuntimeError):
@@ -158,8 +168,24 @@ def write(path: Path, data: bytes) -> None:
     outside_repository(path)
     outside_repository(temporary)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary.write_bytes(data)
+    # An old temporary file may be a hard link to a file of another folder.
+    temporary.unlink(missing_ok=True)
+    with temporary.open("xb") as stream:
+        stream.write(data)
     os.replace(temporary, path)
+
+
+def saved_run(path: Path, case: Case, version: str) -> dict[str, Any]:
+    """Read a run, and check that it belongs to this case and version."""
+    try:
+        run: dict[str, Any] = json.loads(path.read_bytes())
+        if (run["case"], run["version"]) != (case.id, version):
+            raise ValueError("Another run")
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused(
+            f"{case.id}: a saved run is damaged or belongs to another version"
+        ) from error
+    return run
 
 
 def write_json(path: Path, value: object) -> None:
@@ -281,8 +307,8 @@ def usable_versions(
     return usable
 
 
-def nearest_versions(index: bytes, package: str, pin: str) -> list[str]:
-    """Return the versions with a usable wheel, nearest first."""
+def ordered_versions(index: bytes, package: str, pin: str) -> list[str]:
+    """Return all versions with a usable wheel, nearest first."""
     current = Version(pin)
     usable = {
         version: text
@@ -296,7 +322,11 @@ def nearest_versions(index: bytes, package: str, pin: str) -> list[str]:
         numbers = _numbers(version, length)
         return tuple(abs(a - b) for a, b in zip(numbers, start, strict=True)), version
 
-    return [usable[version] for version in sorted(usable, key=distance)[:NEAREST]]
+    return [usable[version] for version in sorted(usable, key=distance)]
+
+
+def nearest_versions(index: bytes, package: str, pin: str) -> list[str]:
+    return ordered_versions(index, package, pin)[:NEAREST]
 
 
 def set_version(requirements: Path, case: Case, version: str) -> None:
@@ -490,8 +520,7 @@ class Session:
     def _run(self, case: Case, version: str, path: Path) -> dict[str, Any] | None:
         """Return a saved or new run, or None if it must be repeated later."""
         if path.exists():
-            saved: dict[str, Any] = json.loads(path.read_bytes())
-            return saved
+            return saved_run(path, case, version)
         failed = len(list(path.parent.glob(f"{path.stem}-not-measured-*.json")))
         if failed <= REPEATS:
             if self.clock() - self.started >= self.limit:
@@ -588,6 +617,18 @@ class Session:
             self.pause(REPEAT_PAUSE)
         return done
 
+    def later(self, planned: list[tuple[Case, list[str]]]) -> list[list[Any]]:
+        """Measure the given versions of every case, and nothing else."""
+        while True:
+            done = [
+                [self.version(case, version) for version in versions]
+                for case, versions in planned
+            ]
+            if all(item is not None for tried in done for item in tried):
+                return done
+            self.say(f"Waiting {REPEAT_PAUSE / 60:.0f} minutes before a repeat")
+            self.pause(REPEAT_PAUSE)
+
 
 def agreeing_seconds(item: dict[str, Any]) -> list[float]:
     """Return the times of the runs with the decided outcome, fastest first."""
@@ -595,6 +636,13 @@ def agreeing_seconds(item: dict[str, Any]) -> list[float]:
         seconds
         for seconds, outcome in zip(item["seconds"], item["outcomes"], strict=True)
         if outcome == item["outcome"] or item["outcome"] == "unstable"
+    )
+
+
+def repair_seconds(tried: list[dict[str, Any]]) -> float:
+    """Return the time of the fastest working version and its second check."""
+    return min(
+        sum(agreeing_seconds(item)[:2]) for item in tried if item["outcome"] == "works"
     )
 
 
@@ -624,11 +672,7 @@ def conclude(
     first = agreeing_seconds(pin)[0]
     if working:
         # The two fastest working runs are the try and its second check.
-        after = min(
-            sum(agreeing_seconds(item)[:2])
-            for item in tried
-            if item["outcome"] == "works"
-        )
+        after = repair_seconds(tried)
     else:
         after = min((agreeing_seconds(item)[0] for item in tried), default=0)
     needed = round(first + after, 3)
@@ -721,22 +765,226 @@ def measure(
     )
 
 
+class FrozenIndex(Index):
+    """Index data of the first measuring. Only other packages may be downloaded."""
+
+    def __init__(
+        self, first: Path, hashes: dict[str, str], results: Path, fetch: Fetch
+    ) -> None:
+        super().__init__(results, fetch)
+        self.frozen: dict[str, bytes] = {}
+        for name, expected in hashes.items():
+            path = first / "index" / f"{name}.json"
+            data = path.read_bytes() if path.is_file() else None
+            if data is None or hashlib.sha256(data).hexdigest() != expected:
+                raise Refused(f"{name}: the saved index data is missing or different")
+            self.frozen[name] = data
+
+    def data(self, package: str) -> bytes:
+        name = canonicalize_name(package)
+        return self.frozen[name] if name in self.frozen else super().data(name)
+
+
+def load_frozen(folder: Path = CASES) -> tuple[list[Case], set[str], dict[str, str]]:
+    """Return the cases, the ones without a repair, and the hashes of the index."""
+    freeze = json.loads((folder / "freeze.json").read_bytes())
+    for name, expected in freeze["files"].items():
+        path = folder / name
+        if (
+            not path.is_file()
+            or hashlib.sha256(path.read_bytes()).hexdigest() != expected
+        ):
+            raise Refused(f"{name} has changed since the freeze")
+    digest = resolve_python_target(PLATFORM)[1].partition("@")[2]
+    cases, without_repair = [], set()
+    for entry in json.loads((folder / "candidates.json").read_bytes())["cases"]:
+        # The group is private and not needed here.
+        case = Case(**entry, group="", reserve=False)
+        public = json.loads((folder / case.id / "case.json").read_bytes())
+        if public["pins"]["runner_image_digest"] != digest:
+            raise Refused(f"{case.id}: the image is not the one of the freeze")
+        if public["outcome_class"] == "unrepairable":
+            without_repair.add(case.id)
+        cases.append(case)
+    hashes = {name: entry["sha256"] for name, entry in freeze["index"].items()}
+    if missing := {canonicalize_name(case.package) for case in cases} - set(hashes):
+        raise Refused(f"{min(missing)}: the freeze has no index data")
+    return cases, without_repair, hashes
+
+
+def check_later_folder(results: Path, first: Path) -> None:
+    """The new folder may be inside the first one, but must not touch its files."""
+    results, first = results.resolve(), first.resolve()
+    if results == first or any(
+        results.is_relative_to((first / name).resolve()) for name in ("runs", "index")
+    ):
+        raise Refused("The results need a new folder, not one of the first measuring")
+    if results.exists():
+        if any(results.iterdir()) and not (results / "settings.json").is_file():
+            raise Refused("The results folder is not empty")
+        for path in results.rglob("*"):
+            if not path.resolve().is_relative_to(results):
+                raise Refused("The results folder has a link to another folder")
+
+
+def pin_seconds(first: Path, case: Case) -> float:
+    """Return the time of the first install, as the first measuring counted it."""
+    runs: list[tuple[str, float]] = []
+    try:
+        for number in (1, 2, 3):
+            # As in the first measuring, a third run exists only if it was needed.
+            if number == 3 and majority([outcome for outcome, _ in runs]):
+                break
+            path = first / "runs" / case.id / case.pin / f"run-{number}.json"
+            run = saved_run(path, case, case.pin)
+            runs.append((str(run["outcome"]), float(run["seconds"])))
+    except (Refused, OSError, ValueError, KeyError, TypeError) as error:
+        raise Refused(
+            f"{case.id}: the first measuring has no complete runs of the pin"
+        ) from error
+    outcomes = [outcome for outcome, _ in runs]
+    return agreeing_seconds(
+        {
+            "outcome": majority(outcomes) or "unstable",
+            "outcomes": outcomes,
+            "seconds": [seconds for _, seconds in runs],
+        }
+    )[0]
+
+
+def check_later_settings(
+    results: Path, pins: dict[str, float], folder: Path = CASES
+) -> None:
+    """A continued run must use the same freeze, image, limits and pin times."""
+    settings = {
+        "freeze_sha256": hashlib.sha256(
+            (folder / "freeze.json").read_bytes()
+        ).hexdigest(),
+        "image": resolve_python_target(PLATFORM)[1],
+        "step_seconds": STEP_SECONDS,
+        "positions": list(LATER),
+        "pin_seconds": pins,
+    }
+    path = results / "settings.json"
+    if not path.exists():
+        write_json(path, settings)
+    elif json.loads(path.read_bytes()) != settings:
+        raise Refused("The results folder belongs to another measuring")
+
+
+def later_summary(
+    cases: list[Case],
+    without_repair: set[str],
+    pins: dict[str, float],
+    measured: list[list[dict[str, Any]]],
+) -> dict[str, Any]:
+    """Name the cases that count as repairable now, and what to check by hand."""
+    changed, by_hand, listed = [], [], []
+    for case, versions in zip(cases, measured, strict=True):
+        tried = [
+            {"position": position, **item}
+            for position, item in enumerate(versions, LATER[0])
+        ]
+        working = [item["position"] for item in tried if item["outcome"] == "works"]
+        listed.append(
+            {
+                "case": case.id,
+                "had_a_repair": case.id not in without_repair,
+                "working_positions": working,
+                "tried": tried,
+            }
+        )
+        by_hand += [
+            {
+                "case": case.id,
+                "position": item["position"],
+                "version": item["version"],
+                "outcome": item["outcome"],
+            }
+            for item in tried
+            if item["outcome"] in ("memory", "timeout", "unstable")
+        ]
+        if case.id in without_repair and working:
+            needed = round(pins[case.id] + repair_seconds(tried), 3)
+            changed.append(
+                {
+                    "case": case.id,
+                    "working_positions": working,
+                    "needed_seconds": needed,
+                    # Only for the report. The case still counts as repairable.
+                    "over_job_seconds": needed > JOB_SECONDS,
+                }
+            )
+    return {
+        "finished_utc": datetime.now(UTC).isoformat(),
+        "positions": list(LATER),
+        "repairable_now": changed,
+        # These count as not working. A look by hand changes no result.
+        "check_by_hand": by_hand,
+        "cases": listed,
+    }
+
+
+def measure_later(
+    results: Path,
+    first: Path,
+    executor: CommandExecutor,
+    fetch: Fetch,
+    folder: Path = CASES,
+    say: Callable[[str], None] = print,
+    pause: Callable[[float], None] = sleep,
+) -> None:
+    """Measure the positions 9 to 18 of the frozen cases into a new folder."""
+    check_later_folder(results, first)
+    cases, without_repair, hashes = load_frozen(folder)
+    index = FrozenIndex(first, hashes, results, fetch)
+    planned, pins = [], {}
+    for case in cases:
+        check_files(case, folder)
+        versions = ordered_versions(index.data(case.package), case.package, case.pin)
+        runs = first / "runs" / case.id
+        if not all((runs / version).is_dir() for version in versions[:NEAREST]):
+            raise Refused(f"{case.id}: the first measuring had other positions")
+        pins[case.id] = pin_seconds(first, case)
+        planned.append((case, versions[LATER[0] - 1 : LATER[1]]))
+    check_image(executor)
+    check_later_settings(results, pins, folder)
+    session = Session(results, executor, index, folder, say=say, pause=pause)
+    measured = session.later(planned)
+    write_json(
+        results / "summary.json", later_summary(cases, without_repair, pins, measured)
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--results-dir", required=True, help="folder outside the repository"
     )
-    parser.add_argument(
-        "--plan", required=True, help="private file with the order and the groups"
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--plan", help="private file with the order and the groups")
+    mode.add_argument(
+        "--later-positions-from",
+        metavar="FIRST_RESULTS",
+        help="measure only the positions 9 to 18 of the frozen cases, with the "
+        "saved data in the results folder of the first measuring",
     )
     args = parser.parse_args(argv)
+    run, source = (
+        (measure, args.plan)
+        if args.plan is not None
+        else (measure_later, args.later_positions_from)
+    )
     try:
-        measure(
+        run(
             private_folder(args.results_dir),
-            private_folder(args.plan),
+            private_folder(source),
             step_subprocess_executor,
             fetch_index,
         )
+    except Refused as error:
+        print(f"Stopped: {error}. Starting again does not help.")
+        return 1
     except NeedsUser as error:
         print(f"Stopped: {error}. Its not-measured files must be looked at first.")
         return 1

@@ -8,7 +8,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -17,6 +17,7 @@ from unittest.mock import Mock
 import pytest
 from packaging.requirements import Requirement
 
+from reproproof import python_candidates
 from reproproof.adapters.python import PythonAdapter
 from reproproof.cases import CaseSpec
 from reproproof.environment import CommandResult
@@ -1243,6 +1244,521 @@ def test_a_missing_image_is_never_pulled(answer: CommandResult) -> None:
         measuring.check_image(docker)
     docker.assert_called_once()
     assert "pull" not in docker.call_args.args[0]
+
+
+# The positions 9 to 18, measured after the freeze
+
+VERSIONS = [f"1.{minor}" for minor in range(1, 21)]
+
+
+def later_folders(
+    tmp_path: Path,
+    versions: Sequence[str] = VERSIONS,
+    outcome: str = "unrepairable",
+    pin_runs: Sequence[tuple[str, float]] = (("install_failed", 5.0),) * 2,
+) -> tuple[Path, Path]:
+    """Return a frozen case and the results folder of its first measuring."""
+    folder, first = sample_folder(tmp_path), tmp_path / "first"
+    image = resolve_python_target(measuring.PLATFORM)[1]
+    (folder / "sample-case" / "case.json").write_text(
+        json.dumps(
+            {
+                "outcome_class": outcome,
+                "pins": {"runner_image_digest": image.partition("@")[2]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    # The private plan of the first measuring is not needed any more.
+    (folder / "plan.json").unlink()
+    index = {PACKAGE: index_data(versions), "a-reserve": b"not used"}
+    (first / "index").mkdir(parents=True)
+    for name, data in index.items():
+        (first / "index" / f"{name}.json").write_bytes(data)
+    (first / "settings.json").write_bytes(b"{}")
+    (first / "summary.json").write_bytes(b"private")
+    for version in ["1.0", *versions[:8]]:
+        (first / "runs" / "sample-case" / version).mkdir(parents=True)
+    for number, (result, seconds) in enumerate(pin_runs, 1):
+        run = {
+            "case": "sample-case",
+            "version": "1.0",
+            "outcome": result,
+            "seconds": seconds,
+        }
+        path = first / "runs" / "sample-case" / "1.0" / f"run-{number}.json"
+        path.write_text(json.dumps(run), encoding="utf-8")
+    freeze = {
+        "files": {
+            path.relative_to(folder).as_posix(): hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+            for path in folder.rglob("*")
+            if path.is_file()
+        },
+        "index": {
+            name: {"sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in index.items()
+        },
+    }
+    (folder / "freeze.json").write_text(json.dumps(freeze), encoding="utf-8")
+    return folder, first
+
+
+def contents(folder: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_only_the_positions_9_to_18_are_measured_into_a_new_folder(
+    tmp_path: Path,
+) -> None:
+    folder, first = later_folders(tmp_path)
+    before = contents(first)
+    results = first / "positions-9-to-18"
+    docker = FakeDocker(dict.fromkeys(VERSIONS, TEST_FAILS))
+    docker.answers["1.9"] = {"install": CommandResult(1, b"a conflict")}
+    docker.answers["1.12"] = {}
+    never, said = Mock(), list[str]()
+    measuring.measure_later(results, first, docker, never, folder, said.append)
+
+    never.assert_not_called()
+    value = summary(results)
+    (case,) = value["cases"]
+    assert [(item["position"], item["version"]) for item in case["tried"]] == [
+        (position, f"1.{position}") for position in range(9, 19)
+    ]
+    assert {path.name for path in (results / "runs/sample-case").iterdir()} == {
+        f"1.{position}" for position in range(9, 19)
+    }
+    assert [item["outcome"] for item in case["tried"]] == [
+        "install_failed",
+        *["test_failed"] * 2,
+        "works",
+        *["test_failed"] * 6,
+    ]
+    assert case["working_positions"] == [12] and case["had_a_repair"] is False
+    (changed,) = value["repairable_now"]
+    assert changed["case"] == "sample-case" and changed["working_positions"] == [12]
+    assert docker.runs() == 20 and docker.active == 0
+    assert all(119 < seconds <= 120 for seconds in docker.timeouts.values())
+    run = json.loads((results / "runs/sample-case/1.12/run-1.json").read_bytes())
+    assert run["packages"] == [{"name": "numpy", "version": "9.9"}]
+    assert [step["step"] for step in run["steps"]] == ["install", "test", "oracle"]
+    # Nothing of the first measuring has changed.
+    after = contents(first)
+    assert {name: after[name] for name in before} == before
+    assert all(name.startswith("positions-9-to-18/") for name in after.keys() - before)
+    assert len(said) == 20
+    assert not re.search(r"1\.\d|works|fail|group|repair|position", " ".join(said))
+
+
+@pytest.mark.parametrize(("listed", "expected"), [(8, 0), (11, 3), (18, 10), (30, 10)])
+def test_a_package_with_fewer_versions_has_fewer_positions(
+    listed: int, expected: int, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path, [f"1.{n}" for n in range(1, listed + 1)])
+    docker, results = FakeDocker({}), tmp_path / "later"
+    measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    assert len(summary(results)["cases"][0]["tried"]) == expected
+    assert docker.runs() == 2 * expected
+
+
+def test_the_script_and_the_searches_sort_versions_alike(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    versions = ["0.9", "1.9.9", "2.0", "2.1.4", "2.2.1", "2.2.3", "2.2.2.post1"]
+    versions += ["2.2.10", "2.3", "2.3.0.post1", "2.4.1", "2.10", "3.0", "3.0.1"]
+    versions += ["4.1", "5.0", "2.5rc1", "1.2.3.4", "2.2.2.1", "6.0", "1!2.2.2"]
+    data = index_data(versions)
+    ordered = measuring.ordered_versions(data, PACKAGE, "2.2.2")
+    assert len(ordered) == len(versions) - 1
+    monkeypatch.setattr(python_candidates, "MAX_CANDIDATES", 100)
+    assert ordered == list(
+        python_candidates.select_versions(
+            measuring.parse_simple_index(data, package=PACKAGE),
+            "2.2.2",
+            resolve_python_target(measuring.PLATFORM)[0],
+            wheel_only=True,
+        )
+    )
+    assert measuring.nearest_versions(data, PACKAGE, "2.2.2") == ordered[:8]
+
+
+@pytest.mark.parametrize("name", [PACKAGE, "a-reserve"])
+@pytest.mark.parametrize("change", ["missing", "different"])
+def test_index_data_that_is_not_the_frozen_one_stops_the_start(
+    name: str, change: str, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path)
+    path = first / "index" / f"{name}.json"
+    if change == "missing":
+        path.unlink()
+    else:
+        path.write_bytes(index_data([*VERSIONS, "1.21"]))
+    docker, fetch, results = FakeDocker({}), Mock(), tmp_path / "later"
+    with pytest.raises(measuring.Refused, match=f"{name}: the saved index data"):
+        measuring.measure_later(results, first, docker, fetch, folder, Mock())
+    fetch.assert_not_called()
+    assert not docker.calls and not results.exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["candidates.json", "sample-case/case.json", "sample-case/oracle.py"]
+)
+def test_a_case_that_changed_after_the_freeze_stops_the_start(
+    name: str, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path)
+    (folder / name).write_bytes((folder / name).read_bytes() + b"\n")
+    docker = FakeDocker({})
+    with pytest.raises(measuring.Refused, match="changed since the freeze"):
+        measuring.measure_later(tmp_path / "l", first, docker, Mock(), folder, Mock())
+    assert not docker.calls
+
+
+def test_the_frozen_cases_of_the_project_can_be_loaded() -> None:
+    cases, without_repair, hashes = measuring.load_frozen()
+    assert [case.id for case in cases] == [case.id for case in CASES]
+    assert len(without_repair) == measuring.WANTED["C"]
+    assert {measuring.canonicalize_name(case.package) for case in cases} < set(hashes)
+
+
+def test_another_image_than_the_frozen_one_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder, first = later_folders(tmp_path)
+    target = resolve_python_target(measuring.PLATFORM)[0]
+    monkeypatch.setattr(
+        measuring, "resolve_python_target", lambda _: (target, f"python@{DIGEST}")
+    )
+    with pytest.raises(measuring.Refused, match="image"):
+        measuring.measure_later(
+            tmp_path / "later", first, FakeDocker({}), Mock(), folder, Mock()
+        )
+
+
+@pytest.mark.parametrize(
+    "place", [".", "runs", "index", "runs/new", "index/new", "runs/sample-case", ".."]
+)
+def test_the_folders_of_the_first_measuring_are_refused(
+    place: str, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path)
+    before, docker = contents(tmp_path), FakeDocker({})
+    with pytest.raises(measuring.Refused):
+        measuring.measure_later(first / place, first, docker, Mock(), folder, Mock())
+    assert contents(tmp_path) == before and not docker.calls
+
+
+@pytest.mark.parametrize("name", ["runs", "index"])
+def test_a_link_from_the_new_folder_to_the_first_one_is_refused(
+    name: str, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path)
+    results = first / "later"
+    results.mkdir()
+    (results / "settings.json").write_bytes(b"{}")
+    link_folder(results / name, first / name)
+    with pytest.raises(measuring.Refused, match="link"):
+        measuring.measure_later(results, first, FakeDocker({}), Mock(), folder, Mock())
+
+
+def test_other_positions_in_the_first_measuring_stop_the_start(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path)
+    (first / "runs/sample-case/1.8").rename(first / "runs/sample-case/1.9")
+    docker = FakeDocker({})
+    with pytest.raises(measuring.Refused, match="other positions") as error:
+        measuring.measure_later(tmp_path / "l", first, docker, Mock(), folder, Mock())
+    assert "1.8" not in str(error.value) and not docker.calls
+
+
+def test_a_stopped_later_run_continues_in_its_own_folder(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path, VERSIONS[:10])
+    results = first / "later"
+    docker = FakeDocker(
+        {"1.10": {"install": CommandResult(None, interruption="interrupted")}}
+    )
+    with pytest.raises(measuring.MeasuringStopped):
+        measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    assert docker.runs() == 3 and not (results / "summary.json").exists()
+    docker.answers.clear()
+    docker.calls.clear()
+    measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    assert docker.runs() == 2
+    # The time of the pin is part of the result, so it must stay the same.
+    path = first / "runs/sample-case/1.0/run-1.json"
+    path.write_bytes(path.read_bytes().replace(b"5.0", b"4.0"))
+    with pytest.raises(measuring.Refused, match="another measuring"):
+        measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+
+
+def test_a_later_run_that_was_not_measured_is_repeated(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path, VERSIONS[:10])
+    results, never = tmp_path / "later", Mock()
+    gone = {"install": CommandResult(1, stderr=MISSING.replace(b"1.0", b"1.9"))}
+    docker = FakeDocker({"1.9": gone})
+
+    def pause(seconds: float) -> None:
+        assert seconds == measuring.REPEAT_PAUSE
+        assert (results / "runs/sample-case/1.10/run-2.json").exists()
+        docker.answers.clear()
+
+    measuring.measure_later(results, first, docker, never, folder, Mock(), pause)
+    assert summary(results)["cases"][0]["working_positions"] == [9, 10]
+    assert (results / "runs/sample-case/1.9/run-1-not-measured-1.json").exists()
+    never.assert_not_called()
+
+
+def test_index_data_of_a_dependency_is_saved_only_in_the_new_folder(
+    tmp_path: Path,
+) -> None:
+    _, first = later_folders(tmp_path)
+    before, results = contents(first), first / "later"
+    data = index_data(["1.5"]).replace(b"sample", b"other")
+    fetch = Mock(return_value=data)
+    index = measuring.FrozenIndex(first, {}, results, fetch)
+    assert index.lists_wheel(Requirement("other-package>=1"))
+    assert index.lists_wheel(Requirement("other-package>=1"))
+    fetch.assert_called_once_with("other-package")
+    after = contents(first)
+    assert after.pop("later/index/other-package.json") == data
+    after.pop("later/index.json")
+    assert after == before
+
+
+def tried(outcome: str, *seconds: float) -> dict[str, Any]:
+    return {
+        "version": "1.9",
+        "outcome": outcome,
+        "outcomes": [outcome] * len(seconds),
+        "seconds": list(seconds),
+    }
+
+
+@pytest.mark.parametrize(
+    ("pin", "seconds", "slow"),
+    [(100.0, 250.0, False), (100.1, 250.0, True), (0.0, 350.0, True)],
+)
+def test_a_slow_repair_is_marked_and_still_counts(
+    pin: float, seconds: float, slow: bool
+) -> None:
+    case = replace(CASES[0], id="sample-case")
+    # The fastest working version decides, and a failed one does not count.
+    measured = [
+        tried("works", 400.0, 400.0),
+        tried("test_failed", 1.0, 1.0),
+        tried("works", seconds, seconds),
+    ]
+    value = measuring.later_summary(
+        [case], {"sample-case"}, {"sample-case": pin}, [measured]
+    )
+    assert value["repairable_now"] == [
+        {
+            "case": "sample-case",
+            "working_positions": [9, 11],
+            "needed_seconds": round(pin + 2 * seconds, 3),
+            "over_job_seconds": slow,
+        }
+    ]
+
+
+def test_unclear_results_do_not_work_and_are_listed_for_a_look() -> None:
+    case = replace(CASES[0], id="sample-case")
+    outcomes = ["memory", "timeout", "unstable", "oracle_failed", "install_failed"]
+    value = measuring.later_summary(
+        [case],
+        {"sample-case"},
+        {"sample-case": 1.0},
+        [[tried(outcome, 1.0, 1.0) for outcome in outcomes]],
+    )
+    assert value["repairable_now"] == []
+    assert [(i["position"], i["outcome"]) for i in value["check_by_hand"]] == [
+        (9, "memory"),
+        (10, "timeout"),
+        (11, "unstable"),
+    ]
+
+
+def test_a_case_with_a_known_repair_is_never_named_as_changed(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path, outcome="repair")
+    results = tmp_path / "later"
+    measuring.measure_later(results, first, FakeDocker({}), Mock(), folder, Mock())
+    value = summary(results)
+    assert value["repairable_now"] == []
+    assert value["cases"][0]["had_a_repair"] is True
+
+
+@pytest.mark.parametrize(
+    ("runs", "expected"),
+    [
+        ([("install_failed", 7.0), ("install_failed", 5.0)], 5.0),
+        ([("timeout", 2.0), ("install_failed", 9.0), ("install_failed", 8.0)], 8.0),
+    ],
+)
+def test_the_time_of_the_pin_is_counted_as_in_the_first_measuring(
+    runs: list[tuple[str, float]], expected: float, tmp_path: Path
+) -> None:
+    _, first = later_folders(tmp_path, pin_runs=runs)
+    case = replace(CASES[0], id="sample-case", pin="1.0")
+    assert measuring.pin_seconds(first, case) == expected
+
+
+@pytest.mark.parametrize("data", [None, b"{", b'{"case": "sample-case"}', b"[]"])
+def test_missing_runs_of_the_pin_stop_the_start(
+    data: bytes | None, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path)
+    path = first / "runs/sample-case/1.0/run-2.json"
+    path.unlink() if data is None else path.write_bytes(data)
+    docker = FakeDocker({})
+    with pytest.raises(measuring.Refused, match="runs of the pin"):
+        measuring.measure_later(tmp_path / "l", first, docker, Mock(), folder, Mock())
+    assert not docker.calls
+
+
+@pytest.mark.parametrize("repairs", [True, False])
+def test_the_screen_never_says_whether_a_case_changed(
+    repairs: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder, first = later_folders(tmp_path)
+    docker = FakeDocker({} if repairs else dict.fromkeys(VERSIONS, TEST_FAILS))
+    monkeypatch.setattr(measuring, "step_subprocess_executor", docker)
+    monkeypatch.setattr(measuring, "fetch_index", Mock(side_effect=AssertionError))
+    real = measuring.measure_later
+    monkeypatch.setattr(measuring, "measure_later", partial(real, folder=folder))
+    arguments = ["--results-dir", str(first / "later")]
+    assert measuring.main([*arguments, "--later-positions-from", str(first)]) == 0
+    assert bool(summary(first / "later")["repairable_now"]) is repairs
+    assert capsys.readouterr().out.splitlines() == [
+        *[
+            f"sample-case: run {number} of this session is saved"
+            for number in range(1, 21)
+        ],
+        "Finished. The results are in summary.json in the results folder.",
+    ]
+
+
+def test_the_two_ways_of_measuring_exclude_each_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    old, new = Mock(), Mock(side_effect=measuring.Refused("x"))
+    monkeypatch.setattr(measuring, "measure", old)
+    monkeypatch.setattr(measuring, "measure_later", new)
+    results = ["--results-dir", str(tmp_path)]
+    plan = ["--plan", str(tmp_path)]
+    later = ["--later-positions-from", str(tmp_path)]
+    for wrong in ([], [*plan, *later]):
+        with pytest.raises(SystemExit):
+            measuring.main([*results, *wrong])
+    assert measuring.main([*results, *plan]) == 0
+    old.assert_called_once()
+    new.assert_not_called()
+    assert measuring.main([*results, *later]) == 1
+    old.assert_called_once()
+    assert "Start the same command" not in capsys.readouterr().out
+    assert measuring.main([*results, "--later-positions-from", str(ROOT)]) == 1
+    new.assert_called_once()
+
+
+def test_a_missing_image_stops_a_later_run_before_anything_is_written(
+    tmp_path: Path,
+) -> None:
+    folder, first = later_folders(tmp_path)
+    docker, results = Mock(return_value=CommandResult(1)), tmp_path / "later"
+    with pytest.raises(measuring.MeasuringStopped, match="not on this computer"):
+        measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    docker.assert_called_once()
+    assert not results.exists()
+
+
+def test_a_later_run_does_not_continue_with_another_freeze(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path, VERSIONS[:8])
+    results, docker = tmp_path / "later", FakeDocker({})
+    measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    path = folder / "freeze.json"
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(measuring.Refused, match="another measuring"):
+        measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+
+
+@pytest.mark.parametrize("change", [{"version": "1.1"}, {"case": "other-case"}])
+def test_the_pin_time_must_come_from_a_run_of_this_pin(
+    change: dict[str, str], tmp_path: Path
+) -> None:
+    _, first = later_folders(tmp_path)
+    path = first / "runs/sample-case/1.0/run-2.json"
+    path.write_text(json.dumps({**json.loads(path.read_bytes()), **change}))
+    case = replace(CASES[0], id="sample-case", pin="1.0")
+    with pytest.raises(measuring.Refused, match="runs of the pin"):
+        measuring.pin_seconds(first, case)
+
+
+def test_a_missing_third_run_of_the_pin_cannot_change_its_time(tmp_path: Path) -> None:
+    runs = [("timeout", 20.0), ("install_failed", 100.0), ("install_failed", 110.0)]
+    _, first = later_folders(tmp_path, pin_runs=runs)
+    case = replace(CASES[0], id="sample-case", pin="1.0")
+    assert measuring.pin_seconds(first, case) == 100.0
+    path = first / "runs/sample-case/1.0/run-3.json"
+    run = json.loads(path.read_bytes())
+    path.write_text(json.dumps({**run, "version": "1.1"}))
+    with pytest.raises(measuring.Refused, match="runs of the pin"):
+        measuring.pin_seconds(first, case)
+    path.unlink()
+    with pytest.raises(measuring.Refused, match="runs of the pin"):
+        measuring.pin_seconds(first, case)
+
+
+@pytest.mark.parametrize(
+    "change", [{"version": "1.10"}, {"case": "other-case"}, None], ids=str
+)
+def test_a_saved_run_of_another_version_is_never_used(
+    change: dict[str, str] | None, tmp_path: Path
+) -> None:
+    folder, first = later_folders(tmp_path, VERSIONS[:10])
+    results, docker = tmp_path / "later", FakeDocker({"1.9": TEST_FAILS})
+    measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    (results / "summary.json").unlink()
+    path = results / "runs/sample-case/1.9/run-1.json"
+    run = json.loads(path.read_bytes())
+    path.write_text("{" if change is None else json.dumps({**run, **change}))
+    with pytest.raises(measuring.Refused, match="saved run") as error:
+        measuring.measure_later(results, first, docker, Mock(), folder, Mock())
+    assert "1.9" not in str(error.value)
+    assert not (results / "summary.json").exists()
+
+
+def test_a_hard_link_cannot_change_a_file_of_the_first_measuring(
+    tmp_path: Path,
+) -> None:
+    folder, first = later_folders(tmp_path, VERSIONS[:9])
+    before, results = contents(first), tmp_path / "later"
+    measuring.measure_later(results, first, FakeDocker({}), Mock(), folder, Mock())
+    for name in ("summary.json", "summary.json.tmp"):
+        (results / name).unlink(missing_ok=True)
+        (results / name).hardlink_to(first / "summary.json")
+    measuring.measure_later(results, first, FakeDocker({}), Mock(), folder, Mock())
+    assert contents(first) == before
+    assert summary(results)["cases"][0]["working_positions"] == [9]
+
+
+def test_a_case_without_frozen_index_data_is_refused(tmp_path: Path) -> None:
+    folder, first = later_folders(tmp_path)
+    freeze = json.loads((folder / "freeze.json").read_bytes())
+    del freeze["index"][PACKAGE]
+    (folder / "freeze.json").write_text(json.dumps(freeze), encoding="utf-8")
+    fetch = Mock()
+    with pytest.raises(measuring.Refused, match="no index data"):
+        measuring.measure_later(
+            tmp_path / "later", first, FakeDocker({}), fetch, folder, Mock()
+        )
+    fetch.assert_not_called()
 
 
 # How the real pip reports a missing version. The wheel of pip 25.0.1 comes with
