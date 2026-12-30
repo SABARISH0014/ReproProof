@@ -12,17 +12,15 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 2. Status (30 December 2026)
 
-- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 27 are complete (tag `p59-d27-complete`).
-- **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
-- **Day 28:** `repair --strategy hybrid` and report version 2, on branch `p61-d28-hybrid-command`. Tag after the merge: `p61-d28-complete`. Both live runs passed on 30 December 2026 (decisions.md, Day 28).
-- **CI in parts:** `p60-ci-split` splits pytest into 8 parts, and `ci-result` checks them (tag `p60-ci-split-complete`).
-- **Last full suite:** 8211 passed, 10 skipped (p61). `check_g0_signoff` shows S7 as "partly", a known open item.
+- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 28 are complete (tag `p61-d28-complete`).
+- **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
+- **Last full suite:** 8255 passed, 10 skipped (p62). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**After Day 28 is merged: the plan for Day 29, in a new session.** The user approves it before any code. It covers one shared list for all three searches, the AI's own order, how the list is
-cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
+**The plan for Day 29, in a new session.** The user approves it before any code. It covers one shared list for all three searches, the AI's own order, how the list is
+cut, and fixed versions: read "Overview of Days 27 to 31" in decisions.md. No session that built or measured the harder cases may work on the searches.
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
@@ -32,18 +30,11 @@ cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No se
 
 ## 4. Open tasks with deadlines
 
-**Left from Day 25**
-- The live run passed on 29 December 2026 (decisions.md, Day 25). Own projects are allowed after the notice is accepted.
-- Later task: dependency conflicts as facts. Only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
-
 **For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
-**Day 29** (decided on 30 December, decisions.md)
-- One shared list for all three searches: only packages that the failure names, and the 8 nearest installable versions of each. The AI search uses its own order. If the list is too long, take the
-  nearest version of each package in turn.
-- Dependencies get upper limits (`PIP_CONSTRAINT`), one list for each case, without the package tested there. The user makes the lists with a script.
-- The same allowed changes, runs, second checks and 600 seconds. Waiting for a provider counts and is also reported separately.
+**Day 29:** the shared list and `PIP_CONSTRAINT` as decided on 30 December (decisions.md). The same allowed changes, runs, second checks and 600 seconds for all three searches.
+Waiting for a provider counts and is also reported separately.
 
 **Before Day 31**
 - Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
@@ -66,7 +57,10 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 **Before any parallel AI jobs:** check for a payment demand again directly before the first byte (gap A, decisions.md, Day 22). Until then, one job at a time.
 
+**At every gate, next G4 on Day 31:** review the known limits (AGENTS.md). Each one is fixed, accepted with a reason, or given a deadline.
+
 **Without a deadline**
+- Dependency conflicts as facts, only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
 - `check_golden_cases.py`: misleading "pinned image does not resolve" for a CPU mismatch. `find_wheel_gaps.py` still reads the old PyPI address.
 - `search_constraints.py:69` accepts a bare `str`. No test for backslashes in `failure_targets._is_system_diagnostic`.
 - Let the search skip unrelated lines it cannot read and files with mixed line endings, so that the fallback can go.
@@ -104,6 +98,7 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p61-d28-hybrid-command**: `repair --strategy hybrid` and report version 2. `verified` now needs a supplied oracle that passed twice. Read old and new reports with `read_report`
-  (`job_report_v1.py`), and never compare their `verified` values. When the single-pass method may follow is a table in decisions.md, Day 28. Older handovers are in HISTORY.md, section 13.
+- **p62-process-update**: `scripts/run_tests.py` runs the full suite in parallel parts, `scripts/run_deliberate_bugs.py` tries a list of deliberate bugs in copies (HISTORY.md, section 11).
+  Four new rules are in AGENTS.md. Day 29 already follows them. Older handovers are in HISTORY.md, sections 13 and 14.
+- From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.

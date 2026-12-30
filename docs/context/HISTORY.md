@@ -164,6 +164,9 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **`repair.py`** (Day 28): `hybrid=True` with `ai=` starts the hybrid search. `oracle_passed_twice` decides `verified`, and `check_repair_contract` checks limited repairs as the contract checks verified ones.
 - **`AiAgent.rules_may_repair`** (Day 28) says whether the single-pass method may follow a hybrid search. `HybridStrategy.chosen_from_ai` replaces `AiAgent.chosen` there.
 - **`tests/test_hybrid_command.py`** (Day 28) runs the whole hybrid command with fake services.
+- **`scripts/run_tests.py`** (p62): the full suite in 18 parts, 6 at a time. It is also the pytest plugin of each part. It uses the check of `ci_split.py`, but splits by test and not by file. A run fails if a part
+  fails or crashes, a test did not run exactly once, or a file of the project changed.
+- **`scripts/run_deliberate_bugs.py`** (p62): reads a JSON list outside the repository and tries each bug in its own copy. The named tests must first pass without a bug. Each bug is caught, missed or invalid. Broken code and tests that never end are invalid.
 
 ## 12. Moved from STATE.md on Day 27
 
@@ -183,3 +186,30 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
 - Open task until Day 28: **Day 28:** if no AI provider is available, normal use goes on with the rules, and research runs record "unavailable". A payment demand or a wrong model stops the job. Limited repairs get `verified: false`
 (report version 2). Until then, never count repairs by `verified`. Read `comparison` first: a hybrid or AI job can be `verified` and still be "unavailable". Such a job is no repair in the comparison.
+
+## 14. Moved from STATE.md after Day 28 (p62)
+
+Word for word. The parts that still count are in STATE.md in a shorter form, or in decisions.md.
+
+- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 27 are complete (tag `p59-d27-complete`).
+
+- **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
+- **Day 28:** `repair --strategy hybrid` and report version 2, on branch `p61-d28-hybrid-command`. Tag after the merge: `p61-d28-complete`. Both live runs passed on 30 December 2026 (decisions.md, Day 28).
+- **CI in parts:** `p60-ci-split` splits pytest into 8 parts, and `ci-result` checks them (tag `p60-ci-split-complete`).
+- **Last full suite:** 8211 passed, 10 skipped (p61). `check_g0_signoff` shows S7 as "partly", a known open item.
+
+**After Day 28 is merged: the plan for Day 29, in a new session.** The user approves it before any code. It covers one shared list for all three searches, the AI's own order, how the list is
+cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
+
+**Left from Day 25**
+- The live run passed on 29 December 2026 (decisions.md, Day 25). Own projects are allowed after the notice is accepted.
+- Later task: dependency conflicts as facts. Only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
+
+**Day 29** (decided on 30 December, decisions.md)
+- One shared list for all three searches: only packages that the failure names, and the 8 nearest installable versions of each. The AI search uses its own order. If the list is too long, take the
+  nearest version of each package in turn.
+- Dependencies get upper limits (`PIP_CONSTRAINT`), one list for each case, without the package tested there. The user makes the lists with a script.
+- The same allowed changes, runs, second checks and 600 seconds. Waiting for a provider counts and is also reported separately.
+
+- **p61-d28-hybrid-command**: `repair --strategy hybrid` and report version 2. `verified` now needs a supplied oracle that passed twice. Read old and new reports with `read_report`
+  (`job_report_v1.py`), and never compare their `verified` values. When the single-pass method may follow is a table in decisions.md, Day 28. Older handovers are in HISTORY.md, section 13.

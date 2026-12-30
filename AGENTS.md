@@ -35,6 +35,15 @@ Approved by the user on 28 Dec 2026. The review limits below apply to both.
 - While fixing, run only the tests and deliberate bugs for the changed code. Run the full suite and all deliberate bugs once on the final code, after the reviews and before the commit. If the code changes after that, repeat the parts it affects and the full suite.
 - Run the reviews before the long runs. Keep the laptop plugged in and awake during long runs.
 
+## Live runs, deliberate bugs and known limits
+
+Approved by the user on 30 Dec 2026.
+
+- Live runs come after the last code fix. If code changes later, repeat the live runs that use it.
+- Codex writes at least 5 of the deliberate bugs, without seeing Claude's first.
+- Report how many deliberate bugs were caught on the first try, not only the final number.
+- Review the known limits at every gate. Each one is fixed, accepted with a reason, or given a deadline.
+
 ## Review limits
 
 Approved by the user on 29 Dec 2026.
