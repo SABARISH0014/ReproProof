@@ -2322,3 +2322,57 @@ the repeated list of Day 28 25 of 25, none missed or invalid. **Caught on the fi
 - The same happens if a run ends early with code 0 after a passed test.
 - "Fails without a bug" is also shown if the tests were only skipped or did not end in time.
 - The first import of the package in a copy needs a time limit.
+
+## Day 29: the shared list, the AI order and the measuring of versions 9 to 18 (30 December 2026)
+
+Decided by the user before any measuring, coding or comparison run. Where this differs from "Overview of Days 27 to 31" and from the decision of 29 December ("8 nearest versions"), this section counts.
+
+**The shared list**
+
+- All three searches get the same list: the nearest installable versions of the packages that the failure names, **at most 18 places in total**. All have the same 8 tries, second checks and 600 seconds.
+- Reason: with 8 versions and 8 tries, the repair rate cannot differ if the failure names one package.
+- The user first wanted 20. A search may generate 24 candidates, and its first batch 18 (Day 14). More would change the published limits and make the check of the saved G2 evidence fail. So the number comes from the
+  old limit. **Nobody looked at which version repairs which case.**
+- A longer list is cut once, before any search sees it: the nearest version of each package in turn. One package gets 18 places, two get 9 each, three get 6 each.
+- The older single-pass method keeps its 3 versions. The hybrid search keeps its order and its 3 tries of the rules.
+- With several packages, the ranking still decides what is tested first, so one package can use all 8 tries. Known limit, accepted by the user.
+
+**The order of the AI search** (`--strategy ai` only)
+
+- The AI is asked after every failed try, as long as its limits allow it, and its newest answer is tested first. Older suggestions stay in the queue. This replaces the rule of Day 25, "when no candidate waits".
+- Reason: the newest answer knows the failed tries. With the old rule the feedback came too late, and older and newer suggestions almost never met.
+- **If a question cannot be asked or fails** (request limit, token limit, rate limit), the search goes on with the waiting suggestions.
+- **The stops of Day 27 still end the job at once,** also with suggestions waiting: a payment demand, an answer from a wrong model and an own key. Both rules get tests.
+- A job that goes on after a rate limit can still have `comparison` "unavailable". `comparison` still decides first.
+
+**Measuring the versions 9 to 18** (rules fixed before the measuring)
+
+- The ten harder cases were measured only for the pin and its 8 nearest versions. "No repair exists" was never checked for later versions, which the searches can now reach.
+- The user measures them with the same script rules as before, on the saved index data of the first measuring, so that the positions stay the same. The searches do not run on these cases before that.
+- **No frozen case file changes, and no case is dropped or moved to another group.**
+- **If a "no repair exists" case has a working version among 9 to 18, it counts as repairable in the main repair rate, for all three searches. The rate without these cases is reported too.** "Working" means what it
+  meant in the first measuring.
+- These cases are recorded in a new file outside `benchmarks/harder-cases`, because no file may be added there after the freeze. The file names only the cases, with no version and no position. It is added when the
+  code of the searches is final, after Day 29 and before the protocol is frozen.
+- **Kept separate:** a session that works on the searches does not open or use these results, and is not told them. They must not influence the ranking, the prompt or the limits. They are saved inside the
+  private folder of the first measuring, which our settings already block.
+
+**The cases of Day 31**
+
+- The 10 harder cases (7 with a repair, 3 without), `py-psutil-arm64-repair` and `py-ormsgpack-arm64-repair` as easy cases, and `py-orjson-ppc64le-compatible` as the compatible control: 13 cases, 39 jobs in one round.
+- The easy cases were used during development. They are reported separately, and the report says so.
+- Controls do not count in the repair rate. A false repair of a control is reported separately.
+- **To be said in the results:** in groups A and B a working version is among the 8 nearest. These groups can mostly show differences in tries and time, not in the repair rate.
+
+**The AI limits against the free limits** (Gemini `gemini-3.5-flash-lite`, limits checked on 26 December 2026)
+
+| | One job | Pilot, 24 AI jobs | Evaluation, 144 AI jobs | Free limit |
+|---|---|---|---|---|
+| Requests, at most | 8 | 192 | 1,152 | 500 a day, 15 a minute |
+| Tokens, at most | 30,000 | 720,000 | 4,320,000 | 250,000 a minute, no daily limit shown |
+| Days needed | - | 1 | 3 | 62 jobs a day, because a job starts only with 8 requests left |
+
+- The compatible control sends no AI request, so 12 cases with 2 searches give 24 AI jobs. Repeated "unavailable" jobs are not included.
+- On Day 31, before the protocol is frozen, the user checks the free limits again and sees this table with the new numbers and with the real use of our live runs. **After the first comparison run, no limit changes.**
+
+**Two pull requests for Day 29:** first the shared list and the AI order, then the fixed versions. The change of the measuring script is a task of its own, in another session.
