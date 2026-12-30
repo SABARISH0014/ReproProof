@@ -31,7 +31,7 @@ from test_repair import IMAGE, MANIFEST, TARGET, FakeDocker, FakeIndex
 from test_search_fallback import FileDocker
 from typer.testing import CliRunner, Result
 
-from reproproof import cli, job_output, job_report_v1, python_candidates
+from reproproof import cli, job_output, job_report_v1, repair
 from reproproof.ai_notice import privacy_notice
 from reproproof.ai_settings import GEMINI
 from reproproof.contracts import JobState, RepairResult
@@ -39,7 +39,6 @@ from reproproof.environment import CommandResult
 from reproproof.job_output import HybridOrigin, JobReport
 from reproproof.job_report_v1 import read_report
 from reproproof.jobs import JobInputError, JobRequest, JobService
-from reproproof.python_index import Release
 from reproproof.repair import (
     NOT_SHOWN,
     Attempt,
@@ -47,6 +46,7 @@ from reproproof.repair import (
     oracle_passed_twice,
     repair_project,
 )
+from reproproof.search_candidates import CandidateBatch
 from reproproof.search_fallback import Fallback, FallbackReason
 from scripts.report_schema import validate_report_schema
 
@@ -59,15 +59,19 @@ HINT = {"gemini": [turn(listing()), turn(fix("7.1.0"))]}
 @pytest.fixture(autouse=True)
 def terminal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "_at_terminal", lambda: True)
-    # The rules offer the nearest three.
     versions = ("5.9.8", "6.0.0", "6.1.0", "7.0.0", "7.1.0")
     monkeypatch.setattr(Index, "versions", versions)
 
 
-@pytest.fixture
-def eight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let the rules offer every version, as the shared list of Day 29 will."""
-    monkeypatch.setattr(python_candidates, "MAX_CANDIDATES", 8)
+def offer(count: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let the rules offer less than the shared list, as if there were no more room."""
+    real = repair.generate_candidates
+
+    def fewer(*args: Any, **options: Any) -> CandidateBatch:
+        batch = real(*args, **options)
+        return replace(batch, candidates=batch.candidates[:count])
+
+    monkeypatch.setattr(repair, "generate_candidates", fewer)
 
 
 def everywhere(make: Callable[[str], Step]) -> Script:
@@ -107,8 +111,9 @@ def test_a_repair_by_the_rules_asks_no_ai(tmp_path: Path) -> None:
 
 
 def test_an_ai_candidate_that_passes_the_oracle_twice_is_verified(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    offer(3, monkeypatch)
     setup = Setup(tmp_path, HINT, passing="7.1.0")
     done = run(setup)
     assert done.exit_code == 0, done.output
@@ -138,7 +143,6 @@ def test_an_ai_candidate_that_passes_the_oracle_twice_is_verified(
         assert text not in setup.files + done.output
 
 
-@pytest.mark.usefixtures("eight")
 def test_a_suggestion_of_both_names_both(tmp_path: Path) -> None:
     script: Script = {"gemini": [turn(listing()), turn(fix("7.0.0"))]}
     setup = Setup(tmp_path, script, passing="7.0.0")
@@ -166,7 +170,6 @@ def test_an_oracle_rejection_is_no_repair(tmp_path: Path) -> None:
 # An AI that is missing, and problems that must end the job
 
 
-@pytest.mark.usefixtures("eight")
 @pytest.mark.parametrize(
     ("make", "requests"),
     [
@@ -197,7 +200,6 @@ STOPS: list[tuple[Step, str]] = [
 ]
 
 
-@pytest.mark.usefixtures("eight")
 @pytest.mark.parametrize(("step", "words"), STOPS)
 def test_a_serious_problem_ends_the_job(tmp_path: Path, step: Step, words: str) -> None:
     """Candidates of the rules still wait, and one of them would work."""
@@ -229,34 +231,22 @@ def test_a_cancelled_job_keeps_its_counts(tmp_path: Path) -> None:
 # The single-pass method
 
 
-class LateIndex(Index):
-    """Knows no version during the search, so that nobody can suggest one."""
-
-    ready = False
-
-    def releases(self, package: str, *, timeout: float = 15) -> tuple[Release, ...]:
-        found = super().releases(package, timeout=timeout)
-        return found if self.ready else ()
-
-
-def allowed_fallback(
-    setup: Setup, monkeypatch: pytest.MonkeyPatch
-) -> tuple[LateIndex, list[str]]:
+def allowed_fallback(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Answer that the project itself would allow the single-pass method.
 
     Really, the AI is asked only after the search has found a line to edit, and
     `find_fallback` refuses then. So only this shows what the rule about the AI does.
+    The rules offer nothing here, so that the AI is asked at once.
     """
-    index, asked = LateIndex(), list[str]()
-    setup.service._index = index
+    asked = list[str]()
+    offer(0, monkeypatch)
 
     def find(*args: object) -> Fallback:
         asked.append("asked")
-        index.ready = True
         return Fallback((FallbackReason.COMMENT,))
 
     monkeypatch.setattr("reproproof.repair.find_fallback", find)
-    return index, asked
+    return asked
 
 
 @pytest.mark.parametrize(
@@ -273,7 +263,7 @@ def test_single_pass_may_follow_requests_without_a_usable_answer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: Script, requests: int
 ) -> None:
     setup = Setup(tmp_path, script, passing="6.0.0")
-    _, asked = allowed_fallback(setup, monkeypatch)
+    asked = allowed_fallback(monkeypatch)
     done = run(setup)
     assert done.exit_code == 0, done.output
     report = setup.report
@@ -308,7 +298,7 @@ def test_single_pass_never_follows_a_usable_answer(
     requests: int,
 ) -> None:
     setup = Setup(tmp_path, script, passing="6.0.0")
-    _, asked = allowed_fallback(setup, monkeypatch)
+    asked = allowed_fallback(monkeypatch)
     run(setup)
     report = setup.report
     assert not asked and report.outcome != "repaired" and report.fallback is None
@@ -321,7 +311,7 @@ def test_single_pass_never_follows_a_serious_problem(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: Step, words: str
 ) -> None:
     setup = Setup(tmp_path, {"gemini": [step]}, passing="6.0.0")
-    _, asked = allowed_fallback(setup, monkeypatch)
+    asked = allowed_fallback(monkeypatch)
     done = run(setup)
     report = setup.report
     assert not asked and (done.exit_code, report.outcome) == (3, "unavailable")
@@ -330,10 +320,12 @@ def test_single_pass_never_follows_a_serious_problem(
     assert (report.ai.requests, report.ai.usable_answers) == (1, 0)
 
 
-def test_really_the_project_decides_before_the_ai_is_asked(tmp_path: Path) -> None:
+def test_really_the_project_decides_before_the_ai_is_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The search found a line to edit, so the older method has nothing to add."""
     setup = Setup(tmp_path, everywhere(lambda name: http(name, 401)))
-    setup.service._index = LateIndex()
+    offer(0, monkeypatch)
     assert run(setup).exit_code == 3
     report = setup.report
     assert report.outcome == "unavailable" and report.fallback is None

@@ -25,6 +25,7 @@ from reproproof.python_index import (
 )
 from reproproof.search_candidates import (
     MAX_PACKAGES,
+    SHARED_PLACES,
     CandidateBatch,
     UnknownData,
     UnverifiedTarget,
@@ -153,6 +154,7 @@ def test_nearest_release_comes_first_whatever_the_index_order() -> None:
             "sample-widget==6.1.1",
             "sample-widget==6.1.0",
             "sample-widget==6.0.0",
+            "sample-widget==5.0",
         ]
         keys = [candidate.state.key for candidate in batch.candidates]
         assert keys == sorted(keys, reverse=True)
@@ -314,8 +316,12 @@ def test_index_failure_is_not_an_empty_result() -> None:
             "demo-two": IndexErrorResponse("Package index request failed"),
         }
     )
+    # The answer about the other package still counts, but the search must know the gap.
+    batch = generate(graph, index)
+    assert pins(batch) == ["demo-one==1.1"] and batch.index_failed
+    error = IndexErrorResponse("Package index request failed")
     with pytest.raises(IndexErrorResponse, match="request failed"):
-        generate(graph, index)
+        generate(graph, FakeIndex({"demo-one": error, "demo-two": error}))
     assert generate(graph, FakeIndex({"demo-one": (), "demo-two": ()})).candidates == ()
 
 
@@ -338,6 +344,12 @@ def test_package_limit_is_checked_before_any_request() -> None:
         generate(graph, index)
     assert index.calls == []
     assert len(generate(graph, index, rows_of(graph, *names[1:])).candidates) == 8
+    # A line that cannot be changed counts too.
+    lines = [f"{names[0]}==1.0", *(f"{name}==1.0rc1" for name in names[1:])]
+    index.calls.clear()
+    with pytest.raises(CapacityExceeded, match="package limit"):
+        generate(graph_of("\n".join(lines)), index)
+    assert index.calls == []
     with pytest.raises(ValueError, match="positive integer"):
         generate(graph, index, max_packages=0)
 
@@ -409,12 +421,12 @@ def test_time_limit_covers_the_selection(monkeypatch: pytest.MonkeyPatch) -> Non
         generate(graph, index, timeout=1)
 
 
-def test_each_package_offers_at_most_three_candidates() -> None:
+def test_the_shared_list_has_eighteen_places() -> None:
     graph = graph_of("sample-widget==2.0")
     index = FakeIndex(
         {"sample-widget": tuple(release(f"2.{minor}") for minor in range(1, 30))}
     )
-    assert len(generate(graph, index).candidates) == 3
+    assert len(generate(graph, index).candidates) == SHARED_PLACES == 18
 
 
 def test_time_limit_is_shared_by_all_packages() -> None:

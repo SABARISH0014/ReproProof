@@ -2,12 +2,14 @@
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from http.client import HTTPException
 from queue import Empty, Queue
 from threading import Thread
 from time import monotonic
 from typing import Any, Protocol
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from packaging.utils import (
@@ -29,7 +31,14 @@ PROJECT_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?\Z")
 
 
 class IndexErrorResponse(ValueError):
-    """Index input or response was unsuitable for candidate selection."""
+    """Index input or response was unsuitable for candidate selection.
+
+    `temporary` says that the same question can get an answer a moment later.
+    """
+
+    def __init__(self, message: str, *, temporary: bool = False) -> None:
+        super().__init__(message)
+        self.temporary = temporary
 
 
 @dataclass(frozen=True)
@@ -49,6 +58,48 @@ class IndexClient(Protocol):
     def releases(
         self, package: str, *, timeout: float = INDEX_TIMEOUT
     ) -> tuple[Release, ...]: ...
+
+
+class JobIndex:
+    """One answer of the package index for each package and job, also if it is an error.
+
+    Every strategy of a job reads the same one, so none of them can see other versions.
+    """
+
+    def __init__(self, index: IndexClient) -> None:
+        self._index = index
+        self._answers: dict[str, tuple[Release, ...] | None] = {}
+
+    @classmethod
+    def of(cls, index: "IndexClient | JobIndex") -> "JobIndex":
+        return index if isinstance(index, cls) else cls(index)  # type: ignore[arg-type]
+
+    def ask(self, package: str, time_left: Callable[[], float]) -> tuple[Release, ...]:
+        """Return the releases, or raise IndexErrorResponse now and at every later call.
+
+        A temporary error is tried once more. `time_left` raises an error of its own when
+        the time is over. That says nothing about the index, so it is not remembered.
+        """
+        if package not in self._answers:
+            self._answers[package] = self._fetch(package, time_left)
+        answer = self._answers[package]
+        if answer is None:
+            raise IndexErrorResponse("The package index gave no usable answer")
+        return answer
+
+    def _fetch(
+        self, package: str, time_left: Callable[[], float]
+    ) -> tuple[Release, ...] | None:
+        for last in (False, True):
+            timeout = min(INDEX_TIMEOUT, time_left())
+            try:
+                return self._index.releases(package, timeout=timeout)
+            except IndexErrorResponse as error:
+                if last or not error.temporary:
+                    break
+        # An answer that came too late is a matter of time, not of the index.
+        time_left()
+        return None
 
 
 class _NoRedirects(HTTPRedirectHandler):
@@ -184,7 +235,7 @@ class PyPIClient:
             raise IndexErrorResponse("Invalid normalized package name")
         timeout = min(timeout, INDEX_TIMEOUT)
         if timeout <= 0:
-            raise IndexErrorResponse("Package index deadline expired")
+            raise IndexErrorResponse("Package index deadline expired", temporary=True)
         url = f"https://pypi.org/simple/{package}/"
         deadline = monotonic() + timeout
         completed: Queue[tuple[Release, ...] | Exception] = Queue(maxsize=1)
@@ -203,7 +254,9 @@ class PyPIClient:
         try:
             result = completed.get(timeout=timeout)
         except Empty as error:
-            raise IndexErrorResponse("Package index deadline expired") from error
+            raise IndexErrorResponse(
+                "Package index deadline expired", temporary=True
+            ) from error
         if isinstance(result, Exception):
             raise result
         return result
@@ -234,7 +287,9 @@ class PyPIClient:
                     )
                 while True:
                     if monotonic() >= deadline:
-                        raise IndexErrorResponse("Package index deadline expired")
+                        raise IndexErrorResponse(
+                            "Package index deadline expired", temporary=True
+                        )
                     chunk = response.read1(min(65_536, MAX_INDEX_BYTES + 1 - len(data)))
                     if not chunk:
                         break
@@ -242,7 +297,13 @@ class PyPIClient:
                     if len(data) > MAX_INDEX_BYTES:
                         raise IndexErrorResponse(TOO_LARGE)
         except (HTTPException, OSError) as error:
-            raise IndexErrorResponse("Package index request failed") from error
+            # Such as 404: the same question gets the same answer again.
+            lasting = isinstance(error, HTTPError) and not (
+                error.code in (408, 429) or error.code >= 500
+            )
+            raise IndexErrorResponse(
+                "Package index request failed", temporary=not lasting
+            ) from error
         if monotonic() >= deadline:
-            raise IndexErrorResponse("Package index deadline expired")
+            raise IndexErrorResponse("Package index deadline expired", temporary=True)
         return parse_simple_index(bytes(data), package=package)

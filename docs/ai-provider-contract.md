@@ -95,16 +95,16 @@ projects and reports are refused: the new rules would match 7 of 57 package desc
 | --- | --- |
 | `read_failure` | the last lines of the failed install log and its first errors, at most 3,500 characters |
 | `read_target` | system, CPU and Python version from the probe |
-| `list_dependencies` | the lines with a plain `==` pin that may be changed; those that the failure names come first |
-| `list_versions` | other versions of one of these packages that install on the target, nearest first |
+| `list_dependencies` | the lines with a plain `==` pin that the failure names and that may be changed |
+| `list_versions` | the part of the shared list for one of these packages: versions that install on the target, nearest first |
 | `suggest_fix` | takes a package and a version, and collects a checked candidate |
 
 - **No tool runs a command, opens an address, reads a file or changes the project.** Only the package index is asked, only for
-  a package from the list, once for each package (again after a failure), and within one time limit.
+  the packages that the failure names, once for each package and job (a temporary error is tried once more), and within one time limit.
 - **A suggested fix is checked by the code of the rule-based search:** the same files, Python versions, withdrawn and
-  pre-release versions, and requirements of other packages. The search loop still has to test it. One difference: the AI
-  may choose any version that passes, and any pinned line. The rule-based search takes the three nearest versions
-  of the packages that the failure names.
+  pre-release versions, and requirements of other packages. The search loop still has to test it. Since Day 29 the AI
+  may choose only from the shared list, which the rule-based search uses too: at most 18 versions in total, of the packages
+  that the failure names.
 - **First the original log is searched for the user's own keys,** with and without its color codes. The tools cannot be made without the
   loaded keys, and do not keep them. If a key is found, `OwnKeyFound` names only the place `log`, and the job must stop. The search
   before sending stays as a second check. This first search is needed because hiding and shortening can leave a piece of a key that is
@@ -171,19 +171,20 @@ which is still checked and tested. The agent below never sends this text.
 | Part | Contents |
 | --- | --- |
 | System text | our fixed instructions |
-| First message | the facts from `ai_facts.py`: kind and rule of the failure, how sure we are, whether the log was cut, wheels only or not, at most 8 packages with their pins, and system, CPU, Python, ABI and C library of the target |
+| First message | the facts from `ai_facts.py`: kind and rule of the failure, how sure we are, whether the log was cut, wheels only or not, at most 8 packages with their pins, and system, CPU, Python, ABI and C library of the target. Since Day 29 also the shared list, with the same details as `list_versions` |
 | Tool results | pins of the project, and version numbers that the package index lists and our own check accepts |
 
 - **No text of the install log, no descriptions from the package index and no free text of our own.** A value that does not fit its format is left out, and
   the name of its field is recorded. A value that was not probed is "unknown".
-- **Nothing is sent** if the failure names no package that may be changed, or if one of the user's own keys is in the log.
+- **Nothing is sent** if the failure names no package that may be changed, if every version of the shared list was tested, or if one of the user's own keys is in the log.
   The log of every failed install is searched, also of tested candidates.
 - **A suggestion must name a version that an earlier message showed.** The conversation ends after a message with an accepted suggestion, or after 5 questions.
-- **If the package index fails for one package,** suggestions for others are still tested. Without a repair the search then says that the index was not available, or that a limit was reached and the index also failed.
+- **If the package index fails for one package,** suggestions for others are still tested. Without a repair the search then says that the index was not available, also if a limit was reached.
 - **The record has no text of the conversation.** For each suggestion it holds the order, package, version, kind of file, whether the failure named the package, and
   whether the rule-based search could have tried it. Refused suggestions have the order and a fixed reason. A name that is no line of the project, or a
   version in a wrong form, is recorded as empty.
-- **The order of the suggestions is only recorded.** The search sorts by its own cost, also before a limit cuts the list. A suggestion in a reply that was refused or came too
+- **At most 2 suggestions of one answer are used** (Day 29). The prompt says so. More are ignored: they are searched for credentials, but do not count as tool calls. The record counts them in `ignored_suggestions`.
+- **`--strategy ai` tests in the order of the AI,** the newest answer first (Day 29). The hybrid search sorts the suggestions by its own cost. A suggestion in a reply that was refused or came too
   late keeps its place in the order, without package and version. `RequestRecord.called` holds the names of our own tools that a reply called.
 
 ### Known limits
@@ -275,6 +276,7 @@ Known limit: if our own code builds a tool or a message with a credential in it,
 that prints local values shows it, because the caller's own frame holds the text. The CLI never
 prints local values, and a test keeps it that way.
 
+A tool can say how many of its calls are used in one reply (`Tool.per_reply`). The others are left out before the calls and the parts are counted.
 The limit of tool calls is checked after a reply, so that request is counted although its
 reply is not used. Adapters must turn empty provider data into `None`.
 

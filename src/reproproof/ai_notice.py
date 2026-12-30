@@ -40,8 +40,9 @@ def privacy_notice(providers: Collection[str], *, hybrid: bool = False) -> str:
             ),
             *(f"- {text}" for text in named),
             (
-                "Sent: names and pinned versions of the project's packages, the target system, "
-                "the type of failure, and which attempts failed."
+                "Sent: names and pinned versions of the project's packages, which other "
+                "versions of them can be installed on the target, how many versions were left "
+                "out, the target system, the type of failure, and which attempts failed."
             ),
             "Not sent: log text, source files or your API keys.",
             f"One run sends at most {MAX_REQUESTS} requests.",

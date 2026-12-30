@@ -14,15 +14,15 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 - Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 28 are complete (tag `p61-d28-complete`).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 8307 passed, 10 skipped (p64). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 8413 passed, 10 skipped (p65). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
 **Day 29. The plan is approved:** `E:\rp-logs\day29-plan.md`, and the last section of decisions.md. One session for each step, in this order:
-1. `p64-measure-9-to-18`: the script is ready (`--later-positions-from`). **The user still has to measure.** The results are private.
-2. `p65-d29-shared-list`: one list of at most 18 versions for all three searches, and the newest AI answer first.
-3. `p66-d29-fixed-versions`: upper limits and saved index data. It needs the user's measuring.
+1. `p64-measure-9-to-18`: done, and the measuring is finished.
+2. `p65-d29-shared-list`: done.
+3. `p66-d29-fixed-versions`: **next**, upper limits and saved index data.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 
@@ -37,9 +37,11 @@ No session that built or measured the harder cases may work on the searches, and
 **For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
-**Day 29:** the shared list and `PIP_CONSTRAINT` as decided on 30 December (decisions.md). The same allowed changes, runs, second checks and 600 seconds for all three searches.
-The user also repeats the five G2 cases and makes one live AI run with ormsgpack.
+**Day 29:** `PIP_CONSTRAINT` as decided on 30 December (decisions.md). The same allowed changes, runs, second checks and 600 seconds for all three searches.
 Waiting for a provider counts and is also reported separately.
+
+**Day 30, for the protocol:** report version distance (places in the shared list; major, minor or patch) and the number of changed packages for all three searches. Repair rate stays the main measure.
+Decide about one sentence in the AI prompt, "a smaller change is better" (decisions.md, "Day 29, part 1").
 
 **Before Day 31**
 - Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
@@ -56,6 +58,8 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 **Before Day 58:** choose separate held-out cases. After the pilot the 10 harder cases no longer count as unseen.
 
 **Day 44 and G6:** decide about hosting (AWS/EC2); Windows and macOS evidence.
+
+**Before Day 52 (engine freeze):** repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
 
 **Before Day 53 (API)**
 - Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
@@ -76,6 +80,7 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 - Hiding gaps: absolute paths, `xtoken=`, tokens split by NUL. `probe_ai.py` and `probe_throughput.py` still look for `.env` in the repo.
 - S7 native/emulated pair, Dependabot PRs, `ruff format` on `job_output.py`, `packaging>=26.4` is not a measured minimum.
 - Unrepairable cases for Rust, C++, Go and Maven, and a Python case that needs two packages changed.
+- Later, as an experiment of its own with its own cases: the AI may change packages that the failure does not name.
 
 ## 5. Rules that are not in AGENTS.md or CLAUDE.md
 
@@ -94,20 +99,16 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 ## 6. Known limits
 
-The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contract.md`.
-
-- The search tries only two candidates with several packages. Conflicts such as "X depends on Y" mostly end as `unsupported`.
-- An index that answers pip with HTTP 503 leaves no trace in pip's output.
-- The AI gets no log text. Without a named package it is not asked, and facts can miss details of a conflict.
-- During an AI search, the output of every install is searched for own keys, but not the output of a build, an import, a test or the oracle.
-- Our own logs, reports and accepted projects can hold `api_key=...` and other forms that only `ai_hiding.py` knows (the user's decision).
+The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contract.md`. A short list is in HISTORY.md, section 16.
 
 ## 7. Handover
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p64-measure-9-to-18**: `measure_harder_cases.py` can measure the positions 9 to 18 into a new private folder (decisions.md, last section). No search code changed.
-  Next: the user measures, and `p65-d29-shared-list` starts in a new session that never sees the results.
+- **p65-d29-shared-list**: one list of at most 18 versions for all three searches, only of packages that the failure names, also in the first message to the AI. The AI search asks after every failed try and tests the
+  newest answer first. One index answer per package and job (decisions.md, "Day 29, part 1").
+- **Live runs of p65 done:** no G2 case lost its repair, and the AI repaired ormsgpack with 1 request, but with a far version (1.13.1, the rules 1.4.2).
+- One answer of the AI has at most 2 suggestions. More are ignored and counted (decisions.md).
 - Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 15.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.

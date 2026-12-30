@@ -58,6 +58,9 @@ class Exhaustion(StrEnum):
 
 
 class BudgetExceeded(ValueError):
+    # The package index had already failed for a package when the limit was reached.
+    index_failed = False
+
     def __init__(self, reason: Exhaustion) -> None:
         self.reason = reason
         super().__init__(reason.value)

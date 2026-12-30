@@ -28,7 +28,7 @@ from test_search_loop import NEAR, PASSED, PROFILE, blamed, failed
 from test_search_loop import World as SearchWorld
 from test_search_profile import changed, with_evidence
 
-from reproproof import ai_tools
+from reproproof import ai_tools, search_candidates
 from reproproof.ai_hiding import HIDDEN_TEXT
 from reproproof.ai_provider import (
     MAX_TEXT,
@@ -125,6 +125,7 @@ def tools(
     graph = graph_of(manifest, metadata)
     index = index or FakeIndex({"sample": RELEASES})
     settings: dict[str, Any] = {
+        "category": "version",
         "own_keys": KEYS,
         "profile": PROFILE,
         "timeout": 60,
@@ -1115,6 +1116,7 @@ def test_the_loaded_keys_are_required(keys: object) -> None:
             graph,
             FakeIndex({}),
             TARGET,
+            category="version",
             profile=PROFILE,
             timeout=9,
         )
@@ -1416,7 +1418,8 @@ def test_every_result_and_error_is_hidden(monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(ai_tools, "_clean", spy)
     box = tools(
-        index=FakeIndex({"sample": RELEASES, "other-kit": IndexErrorResponse()})
+        named=("sample", "other-kit"),
+        index=FakeIndex({"sample": RELEASES, "other-kit": IndexErrorResponse("x")}),
     )
     for name, arguments in (
         ("read_target", {}),
@@ -1438,7 +1441,8 @@ def test_every_result_and_error_is_hidden(monkeypatch: pytest.MonkeyPatch) -> No
 def test_a_name_that_looks_like_a_key_is_hidden_and_cannot_be_used() -> None:
     name = "sk-" + "a1b2c3d4" * 5
     index = FakeIndex({name: RELEASES})
-    box = tools(f"{name}==2.0\nother-kit==1.0\n", named=(name,), index=index)
+    both = (name, "other-kit")
+    box = tools(f"{name}==2.0\nother-kit==1.0\n", named=both, index=index)
     shown = answer(box, "list_dependencies").content
     assert name not in shown
     assert "other-kit" in shown
@@ -1460,7 +1464,8 @@ def test_text_from_the_index_never_reaches_the_model() -> None:
         Release("2.2", (Distribution("sample-2.2-py3-none-any.whl", False, text),)),
     )
     failure = IndexErrorResponse(f"{text} password={VALUE}")
-    box = tools(index=FakeIndex({"sample": odd, "other-kit": failure}))
+    index = FakeIndex({"sample": odd, "other-kit": failure})
+    box = tools(named=("sample", "other-kit"), index=index)
     assert data(box, "list_versions", package="sample")["with_wheel"] == ["2.1"]
     assert "Ignore" not in answer(box, "list_versions", package="sample").content
     message = error(box, "suggest_fix", package="sample", version=text)
@@ -1484,15 +1489,20 @@ def test_only_lines_that_may_be_changed_are_listed() -> None:
         "extra[all]==1.0\nsame==1.0\nsame==1.0\nwild==1.*\ndone==1.0\npre==1.0rc1\n"
         "not-here==1.0; sys_platform == 'win32'\n"
     )
-    box = tools(manifest, edited=("Done",))
+    sample, zebra = (
+        {"package": name, "pinned": pin, "named_by_failure": True}
+        for name, pin in (("sample", "2.0"), ("zebra", "1.0"))
+    )
+    every = ("ranged", "marked", "extra", "same", "wild", "done", "pre", "not-here")
+    box = tools(manifest, edited=("Done",), named=(*every, "zebra", "sample"))
     assert data(box, "list_dependencies") == {
-        "packages": [
-            {"package": "sample", "pinned": "2.0", "named_by_failure": True},
-            {"package": "zebra", "pinned": "1.0", "named_by_failure": False},
-        ],
+        "packages": [sample, zebra],
         "not_shown": 0,
     }
-    for name in ("ranged", "marked", "extra", "same", "wild", "done", "pre", "Sample"):
+    # A package that the failure does not name cannot be changed.
+    box = tools(manifest, edited=("Done",))
+    assert data(box, "list_dependencies") == {"packages": [sample], "not_shown": 0}
+    for name in (*every[:-1], "Sample", "zebra"):
         for call in ("list_versions", "suggest_fix"):
             more = {"version": "2.1"} if call == "suggest_fix" else {}
             assert error(box, call, package=name, **more) == ai_tools.UNKNOWN_PACKAGE
@@ -1500,9 +1510,9 @@ def test_only_lines_that_may_be_changed_are_listed() -> None:
 
 def test_a_long_list_of_dependencies_says_what_is_missing() -> None:
     names = [f"package-with-a-long-name-{i:04}" for i in range(500)]
-    box = tools("".join(f"{name}==1.0\n" for name in names), named=(names[-1],))
+    box = tools("".join(f"{name}==1.0\n" for name in names), named=tuple(names))
     found = data(box, "list_dependencies")
-    assert found["packages"][0]["package"] == names[-1]
+    assert found["packages"][0]["package"] == names[0]
     assert 30 < len(found["packages"]) < 100
     assert found["not_shown"] == 500 - len(found["packages"])
 
@@ -1553,13 +1563,17 @@ def test_a_long_list_of_versions_says_what_is_missing() -> None:
     more = tuple(source(f"{i}.5") for i in range(3, 303))
     box = tools(index=FakeIndex({"sample": many + more}), wheel_only=False)
     found = data(box, "list_versions", package="sample")
-    assert found["with_wheel"] == [f"{i}.0" for i in range(3, 23)]
-    assert found["only_source"] == [f"{i}.5" for i in range(3, 13)]
-    assert found["not_shown"] == 600 - 30
+    # The 18 nearest ones, as for the rules, whatever kind of file they have.
+    assert found["with_wheel"] == [f"{i}.0" for i in range(3, 12)]
+    assert found["only_source"] == [f"{i}.5" for i in range(3, 12)]
+    assert found["not_shown"] == 600 - 18
+    # The next one is installable, but had no place.
+    message = error(box, "suggest_fix", package="sample", version="12.0")
+    assert message == ai_tools.NOT_IN_LIST
     longest = "9" * 8 + "!" + ".".join(["9" * 8] * 7)
     many = tuple(release(f"{longest}.{i}", NATIVE) for i in range(99))
     box = tools(index=FakeIndex({"sample": many}))
-    assert len(data(box, "list_versions", package="sample")["with_wheel"]) == 20
+    assert len(data(box, "list_versions", package="sample")["with_wheel"]) == 18
 
 
 def test_unknown_target_files_are_not_called_wheels() -> None:
@@ -1747,6 +1761,7 @@ def test_the_search_loop_tests_a_suggestion() -> None:
             graph,
             world.index,
             TARGET,
+            category=category,
             own_keys=KEYS,
             profile=PROFILE,
             timeout=options["timeout"],
@@ -1789,22 +1804,22 @@ def test_every_call_gets_its_result_in_order() -> None:
 def test_an_index_failure_is_reported_and_remembered() -> None:
     index = FakeIndex({"sample": IndexErrorResponse("broken")})
     box = tools(index=index)
-    assert not box.index_failed
+    assert not box.without_index
     assert error(box, "list_versions", package="sample") == ai_tools.INDEX_FAILED
-    assert box.index_failed
-    # The next question tries again.
+    assert box.without_index == {"sample"} and box.batch.index_failed
+    # The rules got the same answer in this job, so it stays.
     index.packages = {"sample": RELEASES}
-    data(box, "suggest_fix", package="sample", version="2.1")
-    assert box.index_failed
+    message = error(box, "suggest_fix", package="sample", version="2.1")
+    assert message == ai_tools.INDEX_FAILED
+    assert box.without_index == {"sample"} and len(index.calls) == 1
 
 
 @pytest.mark.parametrize("found", [RELEASES, (), IndexErrorResponse("late")])
 def test_the_time_is_shared_and_ends_the_work(found: Any) -> None:
     index = FakeIndex({"sample": found, "other-kit": found}, cost=8)
-    box = tools(index=index, timeout=12)
-    answer(box, "list_versions", package="sample")
+    box = tools(named=("sample", "other-kit"), index=index, timeout=12)
     with pytest.raises(BudgetExceeded):
-        answer(box, "list_versions", package="other-kit")
+        answer(box, "list_versions", package="sample")
     assert [timeout for _, timeout in index.calls] == [12, 4]
     with pytest.raises(BudgetExceeded):
         answer(box, "list_versions", package="other-kit")
@@ -1860,7 +1875,9 @@ def test_no_tool_returns_text_if_the_time_ends_in_a_step(
     step: str, fails: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     clock = [0.0]
-    real = getattr(ai_tools, step)
+    # The tools read the shared list, so the versions are selected there.
+    module = search_candidates if step == "select_versions" else ai_tools
+    real = getattr(module, step)
     box = tools(log=b"ERROR: a line of the log", timeout=1, now=lambda: clock[0])
 
     def slow(*values: Any, **options: Any) -> Any:
@@ -1869,7 +1886,7 @@ def test_no_tool_returns_text_if_the_time_ends_in_a_step(
             raise ValueError("a line of the log")
         return real(*values, **options)
 
-    monkeypatch.setattr(ai_tools, step, slow)
+    monkeypatch.setattr(module, step, slow)
     reached = 0
     for name, arguments in (
         ("read_failure", {}),
@@ -1986,13 +2003,25 @@ def test_no_tool_returns_text_at_any_check_of_the_time() -> None:
     assert ended[-1]
 
 
-def test_the_time_is_checked_while_versions_are_selected() -> None:
+def test_a_long_list_is_selected_once_and_the_time_is_checked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     index = FakeIndex({"sample": tuple(release(f"{i}.0") for i in range(3, 3_000))})
+    real, sizes = search_candidates.select_versions, list[int]()
+
+    def count(releases: Any, *values: Any, **options: Any) -> Any:
+        sizes.append(len(releases))
+        return real(releases, *values, **options)
+
+    monkeypatch.setattr(search_candidates, "select_versions", count)
+    answer(tools(index=index), "list_versions", package="sample")
+    # Only one look at the whole list. The others are for the kind of file of one version.
+    assert sum(size > 1 for size in sizes) == 1 and len(sizes) < 40
     ticks = itertools.count()
-    box = tools(index=index, now=lambda: next(ticks) / 100, timeout=5)
+    box = tools(index=index, now=lambda: next(ticks) / 100, timeout=0.1)
     with pytest.raises(BudgetExceeded):
         answer(box, "list_versions", package="sample")
-    assert next(ticks) < 600
+    assert next(ticks) < 20
 
 
 def test_wrong_use_is_refused() -> None:
@@ -2021,6 +2050,7 @@ def test_wrong_use_is_refused() -> None:
     with pytest.raises(ValueError, match="do not belong"):
         AiTools(
             *(b"", rows_of(other), graph, FakeIndex({}), TARGET),
+            category="version",
             own_keys=KEYS,
             profile=PROFILE,
             timeout=5,

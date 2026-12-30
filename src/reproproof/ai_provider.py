@@ -9,6 +9,7 @@ import json
 import math
 import re
 from base64 import b64encode
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -604,10 +605,14 @@ class Tool:
     name: str
     description: str
     parameters: tuple[Parameter, ...] = ()
+    # Only the first ones of a reply are used, and the rest is ignored. None means all.
+    per_reply: int | None = None
 
     def __post_init__(self) -> None:
         _require_name(self.name)
         _require_description(self.description)
+        if self.per_reply is not None:
+            require_positive_count(self.per_reply)
         if type(self.parameters) is not tuple:
             raise ValueError("Expected a tuple of parameters")
         names = [parameter.name for parameter in self.parameters]
@@ -1043,8 +1048,11 @@ class RequestRecord:
     # text can be hit by mistake, so this must be visible. It never holds the text.
     possible_keys: tuple[str, ...] = ()
     # The offered tools that the reply called, also if the reply was then refused. Not in
-    # `record`: the agent counts lost suggestions with it.
+    # `record`: the agent counts lost suggestions with it. Without the ignored calls.
     called: tuple[str, ...] = ()
+    # Calls that were more than a tool allows in one reply, also if the reply was then
+    # refused. Not in `record` either.
+    ignored: int = 0
 
     def record(self) -> dict[str, object]:
         return {
@@ -1134,6 +1142,9 @@ class AiUsage:
 
     def note_called(self, index: int, names: tuple[str, ...]) -> None:
         self._records[index] = replace(self._records[index], called=names)
+
+    def note_ignored(self, index: int, calls: int) -> None:
+        self._records[index] = replace(self._records[index], ignored=calls)
 
     def withdraw(self, index: int) -> None:
         """Forget the last request, because it was held back before sending."""
@@ -1560,11 +1571,52 @@ def _read_call(raw: RawCall, tools: Mapping[str, Tool]) -> tuple[str, str]:
     return tool.name, _compact(arguments)
 
 
+def _surplus(raw: RawReply, request: Request) -> frozenset[int]:
+    """Return the places of the calls that are more than their tool allows in a reply."""
+    tools = {tool.name: tool for tool in request.tools}
+    seen: Counter[str] = Counter()
+    found = set()
+    for place, part in enumerate(raw.parts if type(raw.parts) is tuple else ()):
+        name = part.read("name") if type(part) is RawCall else None
+        tool = tools.get(name) if type(name) is str else None
+        if tool is None or tool.per_reply is None:
+            continue
+        seen[tool.name] += 1
+        if seen[tool.name] > tool.per_reply:
+            found.add(place)
+    return frozenset(found)
+
+
+def _refuse_credentials(calls: list[RawCall]) -> None:
+    """Search all calls of a reply, because nobody reads the ignored ones later.
+
+    A credential in one of them still refuses the whole reply. Other mistakes do not.
+    """
+    arguments = []
+    for call in calls:
+        found, values = _look_at_arguments(call.read("arguments"))
+        if found:
+            raise PossibleKey("An argument contains a credential", "arguments")
+        call_id = call.read("id")
+        if type(call_id) is str and _secret(call_id[:MAX_ARGUMENTS]):
+            raise PossibleKey("A tool call ID contains a credential", "ID")
+        arguments.append(values)
+    if _split_arguments(arguments):
+        raise PossibleKey(
+            "The tool calls contain a credential", "arguments of all calls together"
+        )
+
+
 def _read_message(
     raw: RawReply, request: Request, used: frozenset[str]
 ) -> AssistantMessage:
-    """Check an untrusted reply. Anything unclear raises ValueError."""
-    if type(raw.parts) is not tuple or len(raw.parts) > MAX_REPLY_PARTS:
+    """Check an untrusted reply. Anything unclear raises ValueError.
+
+    Calls that are more than a tool allows in one reply are left out.
+    """
+    surplus = _surplus(raw, request)
+    # Calls that are ignored anyway must not make the reply too long.
+    if type(raw.parts) is not tuple or len(raw.parts) - len(surplus) > MAX_REPLY_PARTS:
         raise ValueError("Expected a bounded reply")
     provider = request.model.provider
 
@@ -1580,7 +1632,10 @@ def _read_message(
         tools = {}
     # An ID may not repeat one from this reply, from the history or from this job.
     taken = used | {call.id for call in _calls(request.messages)}
-    given = [part.read("id") for part in raw.parts if type(part) is RawCall]
+    if surplus:
+        _refuse_credentials([part for part in raw.parts if type(part) is RawCall])
+    kept = [part for place, part in enumerate(raw.parts) if place not in surplus]
+    given = [part.read("id") for part in kept if type(part) is RawCall]
     if any(type(call_id) is str and call_id in taken for call_id in given):
         raise ValueError("A tool call ID came back for another call")
     texts = [part.read("text") for part in raw.parts if type(part) is RawText]
@@ -1591,7 +1646,7 @@ def _read_message(
         raise ValueError("Too much text")
     cleaned = iter(_clean_parts(known))
     parts: list[TextPart | ToolCall] = []
-    for part in raw.parts:
+    for part in kept:
         if type(part) is RawCall:
             name, arguments = _read_call(part, tools)
             call_id = part.read("id")
@@ -1681,8 +1736,14 @@ def _exchange(
         usage.report(index, raw.read("model"), raw.usage)
         usage.note_possible_keys(index, _reply_places(raw))
         usage.note_called(index, _called(raw, request))
+        # Also for a reply that is refused below, so that they never count as lost.
+        usage.note_ignored(index, len(_surplus(raw, request)))
         if error is None:
             message, error = _judge(raw, request, usage.call_ids)
+            refused = error is not None and error.refusal is Refusal.CREDENTIAL
+            if refused and not usage.records[index].possible_keys:
+                # In an ignored call behind the part of a long reply that is listed.
+                usage.note_possible_keys(index, ["reply calls"])
     # A traceback keeps local values, so the reply must go before anything is raised.
     raw = None
     if message is not None:
@@ -1707,9 +1768,15 @@ def _exchange(
 
 
 def _called(raw: RawReply, request: Request) -> tuple[str, ...]:
-    """Return only names of tools that we offered, never other text of a reply."""
+    """Return only names of tools that we offered, never other text of a reply.
+
+    Calls that are more than their tool allows are left out.
+    """
     offered = {tool.name for tool in request.tools}
-    parts = raw.parts[:MAX_REPLY_PARTS] if type(raw.parts) is tuple else ()
+    surplus = _surplus(raw, request)
+    given = raw.parts if type(raw.parts) is tuple else ()
+    parts = [part for place, part in enumerate(given) if place not in surplus]
+    parts = parts[:MAX_REPLY_PARTS]
     names = [part.read("name") for part in parts if type(part) is RawCall]
     return tuple(name for name in names if type(name) is str and name in offered)
 

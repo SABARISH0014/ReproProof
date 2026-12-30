@@ -9,7 +9,7 @@ import pytest
 from test_repair import IMAGE, OBSERVATION, TARGET, FakeDocker
 from test_search_candidates import FakeIndex, generate, graph_of, pins, release, source
 
-from reproproof import python_candidates, search_candidates
+from reproproof import search_candidates
 from reproproof.environment import probe_target
 from reproproof.python_candidates import _version, select_versions
 from reproproof.python_index import Distribution, Release
@@ -78,9 +78,8 @@ def drain(queue: CandidateQueue) -> list[str]:
 
 @pytest.mark.parametrize("current", ["2.4.1", "1!2.4.1", "2.4.1.post2", "2", "0.0.9"])
 def test_distance_keeps_the_selector_order_for_one_wheel_status(
-    current: str, monkeypatch: pytest.MonkeyPatch
+    current: str,
 ) -> None:
-    monkeypatch.setattr(python_candidates, "MAX_CANDIDATES", 10_000)
     rng = random.Random(16)
     versions = {
         rng.choice(("", "", "1!"))
@@ -92,7 +91,11 @@ def test_distance_keeps_the_selector_order_for_one_wheel_status(
         for _ in range(400)
     }
     ordered = select_versions(
-        tuple(map(release, sorted(versions))), current, TARGET, wheel_only=True
+        tuple(map(release, sorted(versions))),
+        current,
+        TARGET,
+        wheel_only=True,
+        limit=None,
     )
     assert len(ordered) > 300
     pin = _version(current)

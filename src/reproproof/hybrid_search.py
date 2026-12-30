@@ -12,11 +12,10 @@ from reproproof.ai_agent import AiAgent
 from reproproof.contracts import EnvironmentProfile, TargetSpec
 from reproproof.dependency_graph import DependencyGraph
 from reproproof.python_candidates import _version
-from reproproof.python_index import IndexErrorResponse
-from reproproof.search_control import CapacityExceeded
 from reproproof.search_loop import (
     DEFAULT_LIMITS,
     NO_ROOM,
+    ContextProposer,
     LogEvidence,
     Proposer,
     RunKind,
@@ -28,6 +27,7 @@ from reproproof.search_loop import (
     StrategyStopped,
     _Ended,
     _Search,
+    _shared_order,
 )
 from reproproof.search_score import QueuedCandidate
 from reproproof.search_state import BOTH_RULE, ConstraintEdit, SearchState, StateKey
@@ -37,7 +37,6 @@ from reproproof.search_structures import (
     SearchNode,
     Termination,
 )
-from reproproof.search_trace import Action, Reason
 
 # The AI is asked after this many normal runs without a repair. The rules have offered 3
 # versions of each package since Day 14. This was fixed before any search ran on the
@@ -220,37 +219,15 @@ class _HybridSearch(_Search):
             cap = min(cap, self.limits.generated - AI_RESERVE)
         return super().expand(node, log, cap)
 
-    @property
-    def runs_left(self) -> bool:
-        """Whether any run is left for an answer about a changed project.
-
-        Without one, a request would be wasted, and its failure would still mark the job as
-        unavailable in the comparison.
-        """
-        return (
-            self.used[RunKind.NORMAL] < self.limits.runs
-            or self.used[RunKind.EXTRA] < self.limits.extra_runs
-        )
-
     def turn_to_ai(self) -> None:
         if self.strategy.turned_after is None:
             self.strategy.turned_after = self.used[RunKind.NORMAL]
         self.learned = False
 
     def start(self, baseline: LogEvidence) -> str:
-        try:
-            reason = super().start(baseline)
-        except CapacityExceeded as error:
-            # The failure names too many packages for the rules.
-            self.limited = True
-            self.note(Action.SKIPPED, Reason.BUDGET, str(error))
-            reason = NO_ROOM
-        except IndexErrorResponse:
-            # The AI can still help with another package. If it does not, the search still
-            # ends as unavailable, because nobody knows what the rules would have offered.
-            self.index_incomplete = True
-            self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
-            reason = "The package index request failed"
+        # If the index failed, or the failure names too many packages, the AI would get the
+        # same answer. So the error ends the search, as it ends that of the rules.
+        reason = super().start(baseline)
         if len(self.queue) or not self.expanded:
             return reason
         self.turn_to_ai()
@@ -311,19 +288,15 @@ class _HybridSearch(_Search):
         if error.final:
             # The rules must not hide this.
             self.strategy.stopped_by_ai = True
-            raise _Ended(error.status, error.reason)
         super().strategy_ended(error)
 
     # Origins
 
-    def known_changes(self, node: SearchNode) -> frozenset[tuple[str, str]]:
-        """Only tested candidates count, so that the AI can agree with the rules."""
-        paths = self.paths
-        self.paths = {key: path for key, path in paths.items() if key in self.visited}
-        try:
-            return super().known_changes(node)
-        finally:
-            self.paths = paths
+    def arrange(self, proposals: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
+        """The shared ranking also decides which suggestions of the AI get the places."""
+        if isinstance(self.propose, ContextProposer):
+            return tuple(sorted(proposals, key=_shared_order))
+        return proposals
 
     def respell(self, proposals: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
         self.suggested_as = {}

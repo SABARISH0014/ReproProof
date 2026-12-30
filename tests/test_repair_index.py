@@ -18,6 +18,8 @@ from reproproof.python_index import (
 
 URL = "https://pypi.org/simple/sample-widget/"
 MEDIA_TYPE = "application/vnd.pypi.simple.v1+json"
+# Answers that can be different a moment later.
+SHORT = {408, 429, 500, 502, 503, 504}
 
 
 class Response(io.BytesIO):
@@ -289,3 +291,29 @@ def test_index_caller_stops_waiting_for_a_blocked_transport(
     finally:
         release.set()
         assert returned.wait(2)
+
+
+@pytest.mark.parametrize(
+    ("answer", "temporary"),
+    [
+        *(
+            (HTTPError(URL, status, "made up", Message(), None), status in SHORT)
+            for status in (400, 403, 404, 408, 410, 429, 500, 502, 503, 504)
+        ),
+        (OSError("no connection"), True),
+        (TimeoutError(), True),
+        (IncompleteRead(b""), True),
+        (Response(b"{", URL), False),
+        (Response(b"{}", "https://other.invalid/"), False),
+    ],
+)
+def test_only_errors_that_can_pass_are_called_temporary(
+    monkeypatch: pytest.MonkeyPatch, answer: Response | Exception, temporary: bool
+) -> None:
+    opener = FakeOpener(answer)
+    monkeypatch.setattr(python_index, "build_opener", lambda *handlers: opener)
+    with pytest.raises(IndexErrorResponse) as error:
+        PyPIClient().releases("sample-widget")
+    assert error.value.temporary is temporary
+    # The client itself never repeats a request.
+    assert len(opener.calls) == 1

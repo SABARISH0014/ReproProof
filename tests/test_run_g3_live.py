@@ -142,7 +142,7 @@ def test_a_simulated_rate_limit_in_a_real_repair(tmp_path: Path) -> None:
     ]
     assert record["repeated_calls"] == 0
     assert record["repeats_of_refused_calls"] == []
-    assert record["index_requests"] == [{"package": "psutil", "ai_requests_before": 2}]
+    assert record["index_requests"] == [{"package": "psutil", "ai_requests_before": 0}]
     assert record["accounts_checked"] == ["gemini", "groq", "openrouter"]
     # The product's own report shows the switch, but not that it was simulated.
     report = run.setup.report
@@ -194,9 +194,9 @@ def test_a_repeated_call_with_another_answer_does_not_pass(
 
 
 def test_a_repeat_of_a_refused_call_is_counted_separately(tmp_path: Path) -> None:
-    # Gemini suggests a version before it has seen the list, so that is refused.
-    both = turn(listing(), fix("6.0.0"))
-    run = Run(tmp_path, [both])
+    # Gemini suggests a version that is not in the list, so that is refused.
+    far = ("suggest_fix", {"package": "psutil", "version": "9.9.9"})
+    run = Run(tmp_path, [turn(listing(), fix("9.9.9"))], (groq(far, FIX),))
     assert run.start() == 0
     assert run.order == ["gemini", "groq"]
     record = run.record()
@@ -252,9 +252,12 @@ def test_only_the_first_request_to_groq_is_looked_at(
 def test_a_product_that_asks_the_index_again_does_not_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from reproproof import ai_agent
+    from reproproof.python_index import JobIndex
 
-    monkeypatch.setattr(ai_agent, "_Remembered", lambda index: index)
+    def forget(self: JobIndex, package: str, time_left: Any) -> Any:
+        return self._index.releases(package, timeout=time_left())
+
+    monkeypatch.setattr(JobIndex, "ask", forget)
     run = Run(tmp_path)
     assert run.start() == 1
     assert "index_asked_once_for_each_package" in failed_checks(run.record())

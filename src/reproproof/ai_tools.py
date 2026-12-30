@@ -9,7 +9,7 @@ import json
 import re
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import replace
 from itertools import accumulate, pairwise
 from operator import itemgetter
 from time import monotonic, process_time
@@ -40,25 +40,22 @@ from reproproof.ai_provider import (
     _shared_hide,
     _within,
 )
-from reproproof.classifier import ANSI, MAX_LOG_BYTES
+from reproproof.classifier import ANSI, MAX_LOG_BYTES, FailureCategory
 from reproproof.contracts import EnvironmentProfile, TargetSpec
 from reproproof.dependency_graph import DependencyGraph
 from reproproof.execution import STEP_OUTPUT_LIMIT
 from reproproof.failure_targets import RepairTargets
 from reproproof.output_safety import decode_log
 from reproproof.python_candidates import _version, select_versions
-from reproproof.python_index import (
-    INDEX_TIMEOUT,
-    IndexClient,
-    IndexErrorResponse,
-    Release,
-)
+from reproproof.python_index import IndexClient, IndexErrorResponse, JobIndex
 from reproproof.search_candidates import (
     CandidateBatch,
+    PackageVersions,
+    SharedList,
     UnverifiedTarget,
-    _allowed_releases,
     _pin,
     _time_left,
+    shared_versions,
     unknown_data,
 )
 from reproproof.search_control import BudgetExceeded
@@ -76,8 +73,6 @@ MAX_LOG = 2 * STEP_OUTPUT_LIMIT + 1
 # Seconds of processor time to hide one log. An ordinary log of the full size needs up to
 # 6 on the laptop. A made-up one can need more than 20.
 MAX_HIDING = 10
-MAX_WHEEL_VERSIONS = 20
-MAX_SOURCE_VERSIONS = 10
 LAST_LINES = 10
 FIRST_ERRORS = 10
 GAP = "[...]"
@@ -175,6 +170,8 @@ SUGGEST_FIX = Tool(
         PACKAGE,
         Parameter("version", "string", "A version exactly as list_versions shows it."),
     ),
+    # A job has 10 tool calls, and an answer above that limit would be refused as a whole.
+    per_reply=2,
 )
 TOOLS = (READ_FAILURE, READ_TARGET, LIST_DEPENDENCIES, LIST_VERSIONS, SUGGEST_FIX)
 
@@ -186,13 +183,14 @@ INDEX_FAILED = "The package index gave no usable answer. The versions are unknow
 SAME_VERSION = "This version is already pinned."
 UNKNOWN_VERSION = "The package index does not list this version."
 OTHER_REQUIREMENT = "Another package of the project does not allow this version."
+NOT_IN_LIST = "This version is not among the nearest ones, so it cannot be used."
 NOT_INSTALLABLE = (
     "This version is a pre-release, was withdrawn or has no file for the target."
 )
 LOG_UNSAFE = "The log could not be read safely."
 ANSWER_UNSAFE = "The answer could not be checked safely."
 REPEATED = "This fix was already suggested."
-ALREADY_TRIED = "This version was already tried, or is waiting to be tried."
+ALREADY_TRIED = "This version was already tried."
 NOT_SHOWN = "list_versions has not shown this version to you."
 # Only for the record. The model is told by `Refusal`.
 REPLY_NOT_USED = "The reply with this fix was not used."
@@ -448,25 +446,22 @@ def shorten(text: str) -> str:
 # The tools
 
 
-@dataclass(frozen=True)
-class _Versions:
-    # In the order of the rule-based search, nearest first.
-    installable: dict[str, WheelStatus]
-    listed: frozenset[str]
-    excluded: frozenset[str]
-
-
 class AiTools:
-    """The tools for one failed install. Only this class sees the unhidden log."""
+    """The tools for one failed install. Only this class sees the unhidden log.
+
+    The model sees and may suggest only the shared list of all searches: the nearest
+    versions of the packages that the failure names.
+    """
 
     def __init__(
         self,
         log: bytes,
         targets: RepairTargets,
         graph: DependencyGraph,
-        index: IndexClient,
+        index: IndexClient | JobIndex,
         target: TargetSpec,
         *,
+        category: FailureCategory,
         own_keys: KeyRing,
         profile: EnvironmentProfile,
         timeout: float,
@@ -482,8 +477,9 @@ class AiTools:
 
         Only the `offered` tools exist for the model. Without `read_failure` the log is
         searched for own keys and then dropped. With `only_shown`, a fix must name a
-        version that an earlier answer of `list_versions` showed. `tried` holds packages
-        and versions that the search knows already. Suggesting them again is refused.
+        version that the first message or an earlier answer of `list_versions` showed.
+        `tried` holds packages and versions that were tested already. Suggesting them
+        again is refused.
 
         `log` is the output of the failed install before any other cut. `log_capped`
         says that its start is missing. `own_keys` holds the user's loaded keys and is
@@ -513,29 +509,28 @@ class AiTools:
         # Refuse an unsupported target before any request.
         select_versions((), "0", target)
         applicable = apply_facts(graph, facts, check_time=self._time_left)
-        self._graph = applicable.graph
+        self._graph = graph
+        self._category = category
         self._facts = facts
         self._unknown = unknown_data(applicable, facts)
         self._target = target
         self._profile = profile
-        self._index = index
+        self._index = JobIndex.of(index)
         self._wheel_only = wheel_only
         self._offered = offered
         self._log = log if READ_FAILURE in offered else b""
         self._log_capped = log_capped
         self._extract: str | None = None
         done = {canonicalize_name(name) for name in edited}
-        named = {row.name for row in targets.rows}
-        rows = sorted(
-            self._graph.manifest_rows, key=lambda row: (row.name not in named, row.name)
-        )
-        self._named = named
+        rows = tuple(row for row in targets.rows if row.name not in done)
+        self._targets = replace(targets, rows=rows)
+        # Only packages that the failure names. The rules cannot change others either.
         self._pins = {
             row.name: (row.specifier, pin)
-            for row in rows
-            if (pin := _pin(row)) is not None and row.name not in done
+            for row in sorted(rows, key=lambda row: row.name)
+            if (pin := _pin(row)) is not None
         }
-        self._versions: dict[str, _Versions] = {}
+        self._shared: SharedList | None = None
         self._suggested: list[Candidate] = []
         self._only_shown = only_shown
         self._tried = {(package, _version(version)) for package, version in tried}
@@ -551,10 +546,9 @@ class AiTools:
         # Order, package, version and fixed reason of each fix that was refused. What is
         # no name of the project or no version number is None.
         self.refused: list[tuple[int, str | None, str | None, str]] = []
-        # An answer to the model is not enough: the search must know this as well.
-        self.index_failed = False
-        # The packages about which the index never gave an answer, also not later.
-        self.without_index: set[str] = set()
+        # The packages about which the index gave no answer. An answer to the model is not
+        # enough: the search must know this as well.
+        self.without_index: frozenset[str] = frozenset()
         # The type of the error if hiding failed. Its message could hold a part of the log.
         self.hiding_error: str | None = None
 
@@ -680,7 +674,7 @@ class AiTools:
 
     def _list_dependencies(self) -> str:
         shown = [
-            {"package": name, "pinned": pin, "named_by_failure": name in self._named}
+            {"package": name, "pinned": pin, "named_by_failure": True}
             for name, (_, pin) in list(self._pins.items())[:MAX_LISTED]
         ]
         while True:
@@ -690,36 +684,65 @@ class AiTools:
             shown.pop()
 
     def _list_versions(self, package: str) -> str:
-        versions = self._find_versions(package)
-        by_status = {
-            status: [
-                version
-                for version, found in versions.installable.items()
-                if found is status
-            ]
+        found = self._find_versions(package)
+        self._listing = package, tuple(version for version, _ in found.versions)
+        return _json(self._entry(found))
+
+    def _entry(self, found: PackageVersions) -> dict[str, object]:
+        """Describe the versions of one package, for the tool and the first message."""
+        shown = {
+            status: [version for version, wheel in found.versions if wheel is status]
             for status in WheelStatus
         }
-        shown = {
-            WheelStatus.WHEEL: by_status[WheelStatus.WHEEL][:MAX_WHEEL_VERSIONS],
-            WheelStatus.SOURCE: by_status[WheelStatus.SOURCE][:MAX_SOURCE_VERSIONS],
-            WheelStatus.UNKNOWN: by_status[WheelStatus.UNKNOWN][:MAX_SOURCE_VERSIONS],
+        return {
+            "package": found.row.name,
+            "pinned": found.pin,
+            "with_wheel": shown[WheelStatus.WHEEL],
+            "only_source": shown[WheelStatus.SOURCE],
+            "wheel_unknown": shown[WheelStatus.UNKNOWN],
+            "source_allowed": not self._wheel_only,
+            "not_shown": len(found.left_out),
+            "refused_by_other_packages": len(found.excluded),
         }
-        self._listing = (
-            package,
-            tuple(version for listed in shown.values() for version in listed),
+
+    # The shared list in the first message
+
+    def first_list(self, packages: Collection[str]) -> list[dict[str, object]]:
+        """Return what `list_versions` would show for each of these packages.
+
+        IndexErrorResponse means that the index gave no answer about any package.
+        """
+        shared = self.shared()
+        entries = [
+            self._entry(item) for item in shared.packages if item.row.name in packages
+        ]
+        return entries + [
+            {"package": name, "pinned": self._pins[name][1], "error": INDEX_FAILED}
+            for name in shared.missing
+            if name in packages
+        ]
+
+    def can_suggest(
+        self, packages: Collection[str], tested: Collection[tuple[str, str]] = ()
+    ) -> bool:
+        """Whether the list holds a version that was not tested yet.
+
+        `tested` holds packages and versions that were tested after this object was made.
+        """
+        done = self._tried | {(name, _version(version)) for name, version in tested}
+        return any(
+            item.row.name in packages and (item.row.name, _version(version)) not in done
+            for item in self.shared().packages
+            for version, _ in item.versions
         )
-        return _json(
-            {
-                "package": package,
-                "pinned": self._pins[package][1],
-                "with_wheel": shown[WheelStatus.WHEEL],
-                "only_source": shown[WheelStatus.SOURCE],
-                "wheel_unknown": shown[WheelStatus.UNKNOWN],
-                "source_allowed": not self._wheel_only,
-                "not_shown": len(versions.installable) - sum(map(len, shown.values())),
-                "refused_by_other_packages": len(versions.excluded),
-            }
-        )
+
+    def note_first_list(self, packages: Collection[str]) -> None:
+        """Remember that the first message showed the list of these packages."""
+        for item in self.shared().packages:
+            if item.row.name in packages:
+                self._shown[item.row.name] = tuple(
+                    version for version, _ in item.versions
+                )
 
     def _suggest_fix(self, package: str, version: str) -> str:
         specifier, pin = self._pins[package]
@@ -731,8 +754,10 @@ class AiTools:
         if self._only_shown and version not in self._shown.get(package, ()):
             raise ToolError(NOT_SHOWN)
         versions = self._find_versions(package)
-        status = versions.installable.get(version)
+        status = dict(versions.versions).get(version)
         if status is None:
+            if version in versions.left_out:
+                raise ToolError(NOT_IN_LIST)
             if version in versions.excluded:
                 raise ToolError(OTHER_REQUIREMENT)
             raise ToolError(
@@ -748,63 +773,35 @@ class AiTools:
             {"accepted": True, "package": package, "version": version, "tested": False}
         )
 
-    def _find_versions(self, package: str) -> _Versions:
-        """Ask the index once for each package, and select as the rule search does."""
-        if package not in self._versions:
-            timeout = min(INDEX_TIMEOUT, self._time_left())
-            releases = None
-            try:
-                releases = self._index.releases(package, timeout=timeout)
-            except IndexErrorResponse:
-                self.index_failed = True
-                self.without_index.add(package)
-            # An answer that came too late is a matter of time, not of the index. This
-            # stands outside `except`, so that no error is linked to the bad answer.
-            self._time_left()
-            if releases is None:
-                raise ToolError(INDEX_FAILED)
-            self.without_index.discard(package)
-            self._versions[package] = self._select(package, releases)
-        return self._versions[package]
+    def shared(self) -> SharedList:
+        """Return the list that every search gets after this failure."""
+        if self._shared is None:
+            self._shared = shared_versions(
+                self._targets,
+                self._graph,
+                self._index,
+                self._target,
+                category=self._category,
+                timeout=self._time_left(),
+                profile=self._profile,
+                wheel_only=self._wheel_only,
+                now=self._now,
+            )
+            self.without_index = frozenset(self._shared.missing)
+        return self._shared
 
-    def _select(self, package: str, releases: tuple[Release, ...]) -> _Versions:
-        pin = self._pins[package][1]
-        allowed = _allowed_releases(package, releases, self._graph)
-        # A pin on 2.1 also installs files listed under 2.1.0.
-        groups: dict[tuple[int, ...], list[Release]] = {}
-        for release in allowed:
-            number = _version(release.version)
-            if number is not None:
-                groups.setdefault(number, []).append(release)
-        current = _version(pin)
-        assert current is not None
-        found: dict[str, WheelStatus] = {}
-        for number in sorted(
-            groups,
-            key=lambda item: (
-                tuple(abs(a - b) for a, b in zip(item, current, strict=True)),
-                item,
-            ),
-        ):
-            self._time_left()
-            for wheel_only in (True, False)[: 1 if self._wheel_only else 2]:
-                chosen = select_versions(
-                    tuple(groups[number]),
-                    pin,
-                    self._target,
-                    profile=self._profile,
-                    wheel_only=wheel_only,
-                )
-                if chosen:
-                    status = WheelStatus.WHEEL if wheel_only else WheelStatus.SOURCE
-                    if not self._facts.files_decidable:
-                        status = WheelStatus.UNKNOWN
-                    found[chosen[0]] = status
-                    break
-        listed = frozenset(release.version for release in releases)
-        return _Versions(
-            found, listed, listed - {release.version for release in allowed}
-        )
+    def _find_versions(self, package: str) -> PackageVersions:
+        found = None
+        try:
+            packages = self.shared().packages
+        except IndexErrorResponse:
+            self.without_index = frozenset(self._pins)
+        else:
+            found = next((item for item in packages if item.row.name == package), None)
+        # This stands outside `except`, so that no error is linked to the bad answer.
+        if found is None:
+            raise ToolError(INDEX_FAILED)
+        return found
 
 
 class HidingTooSlow(Exception):
