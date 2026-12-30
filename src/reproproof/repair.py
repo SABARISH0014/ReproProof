@@ -70,7 +70,12 @@ from reproproof.key_guard import (
     refuse_keys_in_validation,
 )
 from reproproof.python_candidates import CandidateRefused, propose_candidates
-from reproproof.python_index import INDEX_TIMEOUT, IndexClient, IndexErrorResponse
+from reproproof.python_index import (
+    INDEX_TIMEOUT,
+    IndexClient,
+    IndexErrorResponse,
+    JobIndex,
+)
 from reproproof.search_candidates import CandidateBatch, generate_candidates
 from reproproof.search_fallback import Fallback, find_fallback
 from reproproof.search_loop import (
@@ -1018,6 +1023,8 @@ def repair_project(
             baseline_log = install_log.evidence
             assert baseline_log is not None
             method = "search"
+            # The rules and the AI read the same answer about each package.
+            job_index = JobIndex(index)
 
             def run_candidate(candidate: RepairCandidate, label: str) -> RunResult:
                 attempt = run(label, candidate)
@@ -1034,7 +1041,7 @@ def repair_project(
                 return generate_candidates(
                     targets,
                     graph,
-                    index,
+                    job_index,
                     target,
                     category=category,
                     timeout=min(timeout, remaining()),
@@ -1058,7 +1065,7 @@ def repair_project(
                 agent = AiAgent(
                     # A later end than that of the search could wait for nothing.
                     ai(left),
-                    index,
+                    job_index,
                     target,
                     read_log=full_logs.read,
                     own_keys=own_keys,

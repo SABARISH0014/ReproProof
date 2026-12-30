@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_repair import FAILED, IMAGE, MANIFEST, OBSERVATION, TARGET, FakeDocker
+from test_repair import FAILED, IMAGE, MANIFEST, OBSERVATION, PINS, TARGET, FakeDocker
 from test_repair import FakeIndex as RepairIndex
 from test_search_candidates import FakeIndex, release, source
 
@@ -221,7 +221,9 @@ def test_the_first_batch_leaves_room_for_follow_ups() -> None:
     world = World(EIGHT, lambda pins: TESTS_FAILED)
     outcome = world.search(*EIGHT)
     assert outcome.generated == 18
-    assert "6 candidates over the generation limit" in outcome.trace.to_json()
+    # Eight packages with three versions each, but the shared list ends at 18.
+    left_out = "1 versions had no place in the shared list"
+    assert outcome.trace.to_json().count(left_out) == 6
     # One-edit candidates are left, but never use the extra runs.
     assert outcome.result.status is Termination.RESOURCE_LIMIT
     assert used(outcome) == (8, 0, 0)
@@ -702,7 +704,11 @@ def random_search(seed: int) -> None:
     assert all(limit - moment >= needed for moment in started)
     late = outcome.result.elapsed_seconds >= limit
     if late:
-        assert status in (Termination.TIMEOUT, Termination.REJECTED_BY_ORACLE)
+        # An index that gave no answer is told, also if the time ended the search.
+        no_answer = any(isinstance(found, Exception) for found in packages.values())
+        assert status in (Termination.TIMEOUT, Termination.REJECTED_BY_ORACLE) or (
+            no_answer and status is Termination.INFRASTRUCTURE_UNAVAILABLE
+        )
     # Two clean runs, and for a verified repair the oracle in both.
     twice = status in (Termination.VERIFIED, Termination.LIMITED_VALIDATION)
     assert (outcome.patch is not None) is twice is (outcome.result.validated == 1)
@@ -827,7 +833,8 @@ def test_a_limit_does_not_hide_an_index_failure() -> None:
         packages={"other-kit": IndexErrorResponse("no answer")},
     )
     outcome = world.search(*EIGHT)
-    assert outcome.result.status is Termination.RESOURCE_LIMIT
+    assert outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
+    assert used(outcome)[0] == 8
     assert "The package index also failed" in outcome.result.reason
     assert (
         "index"
@@ -1486,11 +1493,11 @@ def test_repair_reports_a_broken_baseline_environment(
 
 def test_repair_does_not_blame_a_candidate_for_the_index(tmp_path: Path) -> None:
     lost = CommandResult(1, stderr=NO_INDEX)
-    docker = FakeDocker(candidate_results=dict.fromkeys(("2.1", "2.2", "2.3"), lost))
+    docker = FakeDocker(candidate_results=dict.fromkeys(PINS, lost))
     report, _ = repair(tmp_path, docker)
     assert report.outcome == "unavailable"
     assert report.search is not None
-    assert [run.status for run in report.search.runs] == [RunStatus.INTERRUPTED] * 3
+    assert [run.status for run in report.search.runs] == [RunStatus.INTERRUPTED] * 4
     assert all(run.log is not None for run in report.search.runs)
     assert all(item.state is JobState.UNAVAILABLE for item in report.attempts[1:])
 
@@ -1792,9 +1799,9 @@ def test_the_published_file_is_the_recorded_patch(
 def test_repair_does_not_save_a_candidate_log(tmp_path: Path) -> None:
     marker = "synthetic-marker"
     log = CommandResult(1, stdout=marker.encode() + b"\n", stderr=FAILED.stderr)
-    docker = FakeDocker(candidate_results=dict.fromkeys(("2.1", "2.2", "2.3"), log))
+    docker = FakeDocker(candidate_results=dict.fromkeys(PINS, log))
     report, _ = repair(tmp_path, docker)
-    assert report.search is not None and len(report.search.runs) == 3
+    assert report.search is not None and len(report.search.runs) == 4
     assert all(run.log is not None for run in report.search.runs)
     assert marker not in repr(report.search.record()) + report.search.trace.to_json()
     assert marker not in repr(report.search.runs)
@@ -1890,12 +1897,12 @@ def test_repair_stops_when_the_environment_is_lost(
     installs: CommandResult | OSError,
     ends: bool,
 ) -> None:
-    results = dict.fromkeys(("2.1", "2.2", "2.3"), installs)
+    results = dict.fromkeys(PINS, installs)
     docker = FakeDocker(candidate_results=results, oracle_results=oracle)
     report, _ = repair(tmp_path, docker)
     assert report.outcome == "unavailable"
     assert report.search is not None
-    assert used(report.search) == (1 if ends else 3, 0, 0)
+    assert used(report.search) == (1 if ends else 4, 0, 0)
 
 
 def test_repair_reports_a_run_cut_off_by_the_time_limit(tmp_path: Path) -> None:
@@ -2026,7 +2033,9 @@ def only(name: str, version: str) -> Callable[[Pins], RunResult]:
 def test_the_real_logs_of_the_gate_cases_act_like_the_synthetic_ones() -> None:
     logs = [path.read_bytes() for path in RECORDED.parent.glob("real-wheel-only-*.log")]
     folders = sorted(Path("benchmarks/cases").glob("py-*-repair"))
-    for folder, expected in zip(folders, GATE_CANDIDATES, strict=True):
+    # The places in the shared list. The last two have fewer installable versions.
+    every = zip(folders, GATE_CANDIDATES, (18, 14, 11), strict=True)
+    for folder, expected, places in every:
         manifest = (folder / "project" / MANIFEST).read_text(encoding="utf-8")
         name, _, version = manifest.strip().partition("==")
         own = f"requirement {name}=={version} (from versions: ".encode()
@@ -2045,7 +2054,8 @@ def test_the_real_logs_of_the_gate_cases_act_like_the_synthetic_ones() -> None:
             outcome = world.search(baseline=evidence, manifest=manifest)
             assert [pins[name] for pins in world.ran] == [*expected, expected[-1]]
             assert outcome.result.status is Termination.VERIFIED, folder.name
-            assert outcome.generated == len(expected)
+            # The nearest three of a longer list. The first one passed in the live runs.
+            assert outcome.generated == places
         receipt = Path("docs/evidence/g2") / folder.name / "report.json"
         live = json.loads(receipt.read_bytes())["search"]["candidate"]
         assert live == [f"{name}=={expected[0]}"]

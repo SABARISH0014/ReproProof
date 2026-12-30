@@ -268,9 +268,13 @@ class CandidateQueue:
         if first is not None:
             preferred = self.cheapest(first)
             if preferred is not None:
-                self._queue.remove(preferred.state.key)
-                return self._waiting.pop(preferred.state.key)
+                return self.take(preferred.state.key)
         return self._waiting.pop(self._queue.pop().key)
+
+    def take(self, key: StateKey) -> QueuedCandidate:
+        """Remove this waiting candidate, whatever it costs."""
+        self._queue.remove(key)
+        return self._waiting.pop(key)
 
     def cheapest(
         self, source: CandidateSource, *, edits: int = 1

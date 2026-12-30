@@ -1,14 +1,14 @@
 """The AI search strategy: facts out, checked suggestions back.
 
-The model gets the facts of one failed install and three tools. It never gets text of
-the install log. The search loop tests every suggestion as it tests those of the rules.
+The model gets the facts of one failed install, the shared list of versions and three
+tools. It never gets text of the install log. The search loop tests every suggestion as it tests those of the rules.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from time import monotonic
 
-from reproproof.ai_facts import failure_facts
+from reproproof.ai_facts import FailureFacts, failure_facts
 from reproproof.ai_failover import (
     ANSWERED,
     HELD_BACK,
@@ -27,6 +27,7 @@ from reproproof.ai_provider import (
     Reply,
     Request,
     UserMessage,
+    _clean,
 )
 from reproproof.ai_settings import GEMINI
 from reproproof.ai_tools import (
@@ -38,19 +39,8 @@ from reproproof.ai_tools import (
     _holds_own_key,
 )
 from reproproof.contracts import EnvironmentProfile, TargetSpec
-from reproproof.python_candidates import _version
-from reproproof.python_index import (
-    INDEX_TIMEOUT,
-    IndexClient,
-    IndexErrorResponse,
-    Release,
-)
-from reproproof.search_candidates import (
-    MAX_PACKAGES,
-    CandidateBatch,
-    _pin,
-    generate_candidates,
-)
+from reproproof.python_index import IndexClient, IndexErrorResponse, JobIndex
+from reproproof.search_candidates import CandidateBatch, _pin, generate_candidates
 from reproproof.search_control import BudgetExceeded, Exhaustion
 from reproproof.search_loop import (
     ContextProposer,
@@ -71,10 +61,10 @@ OFFERED = (LIST_DEPENDENCIES, LIST_VERSIONS, SUGGEST_FIX)
 SYSTEM = (
     "You help to repair the pinned Python packages of a project whose install failed on "
     "a target system. The user message is a JSON object with checked facts about the "
-    "failure. Call list_versions to see which versions of a package can be installed on "
-    "the target. Then call suggest_fix with versions exactly as list_versions showed "
-    "them. Put all your suggestions into one message, the best one first, because the "
-    "conversation ends after an accepted suggestion. Every suggestion is tested later. "
+    "failure. Its field versions lists, for each package, which versions can be installed "
+    "on the target, as list_versions shows them. Call suggest_fix with versions exactly as "
+    f"they stand there. Put at most {SUGGEST_FIX.per_reply} suggestions into one message, the best one first, "
+    "because the conversation ends after an accepted suggestion. Every suggestion is tested later. "
     "failed_attempts, if it is there, lists the changes that were tested and failed, oldest "
     "first. Learn from it and never suggest the same change again. If still_applied is "
     "true, that change stays and your suggestion is added to it. "
@@ -87,7 +77,7 @@ IN_CONVERSATION = "AI conversation"
 @dataclass(frozen=True)
 class Suggestion:
     # Its place among all suggestions after this failure, counted from 1 with the refused
-    # ones. Only a record: the search sorts candidates by its own cost.
+    # ones. The AI search tests in this order. The hybrid search sorts by the shared cost.
     order: int
     package: str
     version: str
@@ -119,6 +109,8 @@ class Round:
     index_failed: bool = False
     suggestions: list[Suggestion] = field(default_factory=list)
     refused: list[dict[str, object]] = field(default_factory=list)
+    # Suggestions after the first ones of an answer. They have no place in the order.
+    ignored: int = 0
 
     def record(self) -> dict[str, object]:
         return {
@@ -129,22 +121,28 @@ class Round:
             "index_failed": self.index_failed,
             "suggestions": [item.record() for item in self.suggestions],
             "refused_suggestions": list(self.refused),
+            "ignored_suggestions": self.ignored,
         }
 
 
-class _Remembered:
-    """Ask the package index once for each package in the whole job."""
+def _stays(text: str) -> bool:
+    """Whether the hiding rules leave this text as it is, so that the model sees all of it."""
+    try:
+        return _clean(text) == text
+    except Exception:  # noqa: BLE001 - its message can hold the text
+        return False
 
-    def __init__(self, index: IndexClient) -> None:
-        self._index = index
-        self._known: dict[str, tuple[Release, ...]] = {}
 
-    def releases(
-        self, package: str, *, timeout: float = INDEX_TIMEOUT
-    ) -> tuple[Release, ...]:
-        if package not in self._known:
-            self._known[package] = self._index.releases(package, timeout=timeout)
-        return self._known[package]
+def _first_message(facts: FailureFacts, box: AiTools) -> UserMessage:
+    """Return the facts with the shared list.
+
+    An error report can print local values, so only this short function holds the text.
+    """
+    message = UserMessage(facts.with_versions(box.first_list(facts.packages)).text())
+    if _stays(message.text):
+        # Otherwise a part is hidden, and the model has to call list_versions.
+        box.note_first_list(facts.packages)
+    return message
 
 
 class AiAgent(ContextProposer):
@@ -158,7 +156,7 @@ class AiAgent(ContextProposer):
     def __init__(
         self,
         job: AiJob,
-        index: IndexClient,
+        index: IndexClient | JobIndex,
         target: TargetSpec,
         *,
         read_log: Callable[[LogEvidence], bytes],
@@ -168,7 +166,7 @@ class AiAgent(ContextProposer):
         now: Callable[[], float] = monotonic,
     ) -> None:
         self._job = job
-        self._index = _Remembered(index)
+        self._index = JobIndex.of(index)
         self._target = target
         self._read_log = read_log
         self._own_keys = own_keys
@@ -185,6 +183,8 @@ class AiAgent(ContextProposer):
         self._last_origins: dict[StateKey, tuple[str, str]] = {}
         # A payment demand or a wrong model. The user must see it, so nothing may follow.
         self._final_stop = False
+        # The packages and tools of the first question, to see what was never tried.
+        self._first: tuple[tuple[str, ...], AiTools] | None = None
 
     def record(self) -> dict[str, object]:
         """Return what happened, without any fact, text, log or key."""
@@ -267,6 +267,9 @@ class AiAgent(ContextProposer):
         try:
             return self._propose(context, deadline, this)
         except BaseException as error:
+            if isinstance(error, (BudgetExceeded, StrategyStopped)):
+                this.index_failed |= error.index_failed
+                error.index_failed = this.index_failed
             if this.result == "pending":
                 this.result = (
                     "time" if isinstance(error, BudgetExceeded) else "interrupted"
@@ -305,11 +308,24 @@ class AiAgent(ContextProposer):
                 Termination.UNSUPPORTED,
                 "The AI was not asked: no package it could change is named",
             )
-        messages: tuple[Message, ...] = (UserMessage(facts.text()),)
+        try:
+            can_suggest = box.can_suggest(facts.packages)
+        except IndexErrorResponse:
+            this.result, this.index_failed = "index_failed", True
+            raise
+        this.index_failed = bool(box.without_index)
+        if self._first is None:
+            self._first = facts.packages, box
+        if not can_suggest:
+            # Every suggestion would be refused, and requests are scarce.
+            this.result = "nothing_left"
+            return box.batch
+        messages: tuple[Message, ...] = (_first_message(facts, box),)
         try:
             while this.questions < MAX_ROUNDS:
                 this.questions += 1
-                answer = self._ask(messages, deadline, box)
+                ignored = this.ignored
+                answer = self._ask(messages, deadline, box, this)
                 if isinstance(answer, Ending):
                     self._end(answer, this)
                 elif not answer.message.calls:
@@ -321,11 +337,12 @@ class AiAgent(ContextProposer):
                     if box.batch.candidates:
                         origin = answer.requested.provider, answer.answered
                         self._note_origin(context, box.batch, origin)
-                    elif [item[3] for item in box.refused[refused:]] == [
-                        ALREADY_TRIED
-                    ] * len(answer.message.calls):
+                    elif this.ignored == ignored and [
+                        item[3] for item in box.refused[refused:]
+                    ] == [ALREADY_TRIED] * len(answer.message.calls):
                         # Every call only repeats what is known, so another question
-                        # would be wasted. Any other call can still lead to a new idea.
+                        # would be wasted. Any other call can still lead to a new idea,
+                        # and so can one that was ignored.
                         this.result = "nothing_new"
                         break
                 if box.batch.candidates:
@@ -344,11 +361,14 @@ class AiAgent(ContextProposer):
                 for order, package, version, reason in box.refused
             ]
         batch = box.batch
-        this.suggestions = [
-            self._describe(order, item, context, deadline)
-            for order, item in zip(box.accepted_order, batch.candidates, strict=True)
-        ]
         if batch.candidates:
+            by_rules = self._rule_choices(context, deadline)
+            this.suggestions = [
+                self._describe(order, item, context, by_rules)
+                for order, item in zip(
+                    box.accepted_order, batch.candidates, strict=True
+                )
+            ]
             this.result = "suggested"
             return batch
         if batch.index_failed:
@@ -359,6 +379,12 @@ class AiAgent(ContextProposer):
                 Termination.RESOURCE_LIMIT, "The AI used all its questions"
             )
         return batch
+
+    def has_untested(self, tested: frozenset[tuple[str, str]]) -> bool:
+        if self._first is None:
+            return False
+        packages, box = self._first
+        return box.can_suggest(packages, tested)
 
     def _note_origin(
         self, context: FailureContext, batch: CandidateBatch, origin: tuple[str, str]
@@ -378,6 +404,7 @@ class AiAgent(ContextProposer):
                 context.graph,
                 self._index,
                 self._target,
+                category=context.log.failure.category,
                 own_keys=self._own_keys,
                 profile=self._profile,
                 timeout=deadline - self._now(),
@@ -400,7 +427,11 @@ class AiAgent(ContextProposer):
         return left
 
     def _ask(
-        self, messages: tuple[Message, ...], deadline: float, box: AiTools
+        self,
+        messages: tuple[Message, ...],
+        deadline: float,
+        box: AiTools,
+        this: Round,
     ) -> Reply | Ending:
         def guard() -> float:
             try:
@@ -429,7 +460,9 @@ class AiAgent(ContextProposer):
             # late can hold suggestions as well, and they have their place in the order.
             records = self._job.usage.records
             for index in range(before, len(records)):
+                this.ignored += records[index].ignored
                 if index != used:
+                    # Ignored ones are not in `called`, so they get no place.
                     for _ in range(records[index].called.count(SUGGEST_FIX.name)):
                         box.note_lost_fix()
 
@@ -463,7 +496,7 @@ class AiAgent(ContextProposer):
         order: int,
         candidate: Candidate,
         context: FailureContext,
-        deadline: float,
+        by_rules: frozenset[StateKey],
     ) -> Suggestion:
         (edit,) = candidate.state.edits
         version = edit.to_constraint.removeprefix("==")
@@ -473,22 +506,18 @@ class AiAgent(ContextProposer):
             version,
             candidate.wheels[0].value,
             edit.package in context.log.failure.packages,
-            self._rule_could_try(edit.package, version, context, deadline),
+            candidate.state.key in by_rules,
         )
 
-    def _rule_could_try(
-        self, package: str, version: str, context: FailureContext, deadline: float
-    ) -> bool:
-        """Ask the rule-based search itself. The index data is already here."""
-        targets = context.targets
-        rows = tuple(row for row in targets.rows if row.name == package)
-        if (
-            not rows
-            or sum(_pin(row) is not None for row in targets.rows) > MAX_PACKAGES
-        ):
-            return False
+    def _rule_choices(
+        self, context: FailureContext, deadline: float
+    ) -> frozenset[StateKey]:
+        """Ask the rule-based search itself. The index data is already here.
+
+        Both use the shared list, so this only records that they really agree.
+        """
         batch = generate_candidates(
-            replace(targets, rows=rows),
+            context.targets,
             context.graph,
             self._index,
             self._target,
@@ -498,8 +527,4 @@ class AiAgent(ContextProposer):
             wheel_only=self._wheel_only,
             now=self._now,
         )
-        return any(
-            _version(item.state.edits[0].to_constraint.removeprefix("=="))
-            == _version(version)
-            for item in batch.candidates
-        )
+        return frozenset(item.state.key for item in batch.candidates)

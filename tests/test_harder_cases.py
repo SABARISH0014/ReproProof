@@ -1367,22 +1367,20 @@ def test_a_package_with_fewer_versions_has_fewer_positions(
     assert docker.runs() == 2 * expected
 
 
-def test_the_script_and_the_searches_sort_versions_alike(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_script_and_the_searches_sort_versions_alike() -> None:
     versions = ["0.9", "1.9.9", "2.0", "2.1.4", "2.2.1", "2.2.3", "2.2.2.post1"]
     versions += ["2.2.10", "2.3", "2.3.0.post1", "2.4.1", "2.10", "3.0", "3.0.1"]
     versions += ["4.1", "5.0", "2.5rc1", "1.2.3.4", "2.2.2.1", "6.0", "1!2.2.2"]
     data = index_data(versions)
     ordered = measuring.ordered_versions(data, PACKAGE, "2.2.2")
     assert len(ordered) == len(versions) - 1
-    monkeypatch.setattr(python_candidates, "MAX_CANDIDATES", 100)
     assert ordered == list(
         python_candidates.select_versions(
             measuring.parse_simple_index(data, package=PACKAGE),
             "2.2.2",
             resolve_python_target(measuring.PLATFORM)[0],
             wheel_only=True,
+            limit=None,
         )
     )
     assert measuring.nearest_versions(data, PACKAGE, "2.2.2") == ordered[:8]

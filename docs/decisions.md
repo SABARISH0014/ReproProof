@@ -1821,18 +1821,19 @@ to the CLI: `--strategy ai`, loading the key file and the privacy notice are pla
   already wait are tested first.
 - **An index failure is kept also if the AI suggests something for another package** (found by the independent review). The suggestion is tested. If nothing is
   repaired, the search ends with `infrastructure_unavailable`, as for the rules, not with `exhausted`. If a limit also left candidates out, it ends with `resource_limit`, and the reason names the index too. `index_failed` is in the record of each failed install. If
-  the index answers a later question about the package after the same failed install, it does not count as failed.
+  the index answers a later question about the package after the same failed install, it does not count as failed. *(Replaced on Day 29, part 1: one answer of the index counts for the whole job, and an
+  index failure without a repair is always `infrastructure_unavailable`, also if a limit was reached.)*
 - **Suggestions in a reply that was not used are counted too** (found by Codex): if one call is wrong, the whole reply is refused, and the provider is asked again inside the
   same question. Each `suggest_fix` in such a reply, or in one that came too late, gets its place in the order, with a fixed reason and without package and version.
 - **Recorded for each suggestion:** its order, whether the failure named the package, and whether the rule-based search could have tried the version. For
   the last one the rule-based search itself is asked, with the index data that is already there.
-- **The order of the AI is recorded but not used** (the user, 29 December 2026). `order` counts from 1 for each failed install, together with the refused
+- *(Replaced on Day 29: `--strategy ai` tests in the order of the AI, the newest answer first.)* **The order of the AI is recorded but not used** (the user, 29 December 2026). `order` counts from 1 for each failed install, together with the refused
   suggestions. The queue still sorts by our own cost, and since the Codex review suggestions are sorted in the same way before the limit of 24 candidates cuts them.
   Before, the first ones of the AI were kept. The rule-based search still cuts in its own order (nearest of each package in turn), so this belongs to the shared
   scoring of Day 29. To decide by Day 29: keep the shared order or let the AI's order count.
 - **Choices that the plan did not name, approved by the user on 29 December 2026:** `read_target` is not offered, because the facts hold the target. The
   conversation ends after the first message with an accepted suggestion. A version counts as shown only from the next message on.
-  `list_dependencies` still shows all plain pins of the project.
+  `list_dependencies` still shows all plain pins of the project. *(Replaced on Day 29, part 1: it shows only the packages that the failure names.)*
 - **`Request`, `UserMessage`, `AssistantMessage`, `TextPart` and `ToolCall` print only their size.** Tests for a missing secret must read the real contents,
   such as `str(asdict(request))`.
 - **The rule-based search is unchanged.** 80 searches on the five recorded failures (with and without a working index, with and without an oracle, and
@@ -2008,7 +2009,7 @@ text for AI providers and the search.
 - **Learning from failed attempts.** A question lists the failed runs: package, old and new version, step, kind of failure, our own rule name, and which packages of the
   project the failure named. No log text. A name that only the log has is left out. A failed oracle ends the search and is never told.
 - **One more question about the original failure** follows when no candidate waits and a run has failed since the last such question. Versions that are known already are
-  refused with a fixed sentence. If the AI only repeats them, the conversation ends. The search always ends, because every new question needs a new failed run.
+  refused with a fixed sentence. *(Replaced on Day 29, part 1: the AI is asked after every failed try, and only tested versions are refused.)* If the AI only repeats them, the conversation ends. The search always ends, because every new question needs a new failed run.
 - **A failed AI never becomes a rule-based repair.** The older single-pass method is not used after an AI search. If the AI is not available, the job ends as `unavailable`. If it has
   no idea or reached a limit, it ends as `not_repaired`. The reason is in the report.
 - **An own key in the output of an install** ends the job as `unavailable`. The report names only the place. The output of all attempts is replaced by a fixed sentence.
@@ -2126,6 +2127,7 @@ because an origin never affects the cost. The hybrid search would be the rule se
 Approved by the user on 30 December 2026. Full process, because it changes the search. `hybrid_search.py` is not connected to a command yet, and no real AI call was made.
 
 - **The rules go first, for 3 tries.** A try is a normal run of a new candidate, also if it was interrupted. The AI is asked earlier only if no rule candidate waits.
+  *(Since Day 29, part 1, both have the same list. So the AI is not asked if the rules have nothing, if the index failed, or if the failure names more than 8 packages.)*
 - **Why 3:** the rule search has offered 3 versions of each package since Day 14, and 5 of the 8 runs are left. The number was fixed before any search ran on the harder cases. **It must never be
   changed because of results from the harder cases.**
 - **If the rules find a repair in the first 3 tries, the AI is not asked.** If the second check of the third try fails, there is no repair, so the AI is asked.
@@ -2414,3 +2416,122 @@ The plan and four additions were approved by the user before coding. Nothing is 
   measuring. Nobody checked whether one of the ten packages has such a version.
 - **Deliberate bugs, caught on the first try:** 20 of 20 from Claude, 16 of 21 from the independent review, 6 of 7 from Codex. Tests were added for all missed ones except a second check of the case files, which a
   later check repeats. On the final code, all 31 in our list were caught.
+
+## Day 29, part 1: how the shared list and the AI order work (30 December 2026)
+
+Full process, because it changes the search. Before coding, the user approved the points marked with (U). They complete the rules of the section "Day 29: the shared list, the AI order and the measuring of versions 9 to 18".
+The measuring of the versions 9 to 18 is finished. This session did not see its results, and used none of the ten harder cases.
+
+**The shared list** (`shared_versions` in `search_candidates.py`)
+
+- The rules, the tools of the AI and the first message to the AI all read this one function. It sorts all installable versions, takes the nearest of each package in turn, and stops at 18 places.
+- **Only packages that the failure names (U).** The AI could change every plain pin of the project before. **This removes a real ability of the AI.** Reason: the frozen cases were measured only for the named packages, so
+  nobody knows whether a change of another package repairs them. **The results may only claim how well each strategy chooses from the same list,** not how good an AI without this limit would be.
+- **More than 8 named packages (U):** all three searches refuse them before any request to the index or the AI. Every package that the failure names counts, also one that cannot be changed or was changed already. If one of them is no line of the project, the job ends as `unsupported`, as before, also without any request. The job ends as `resource_limit`. Before, the hybrid search asked the AI then.
+- **The first message holds the list (U),** with the same details for each version as `list_versions`, for `ai` and `hybrid`. So one request can be enough for one question. Before, two were needed, and a job had only 4 questions.
+  The tools are still offered. If the hiding rules would change the message, it does not count as shown, and the AI must call `list_versions`.
+- The instructions to the AI changed only where they say where the versions come from and how many suggestions an answer may have (below). The privacy notice now also names the versions that can be installed and how many were left out.
+- If every version of the list was tested, or the list is empty, no request is sent. The record says `nothing_left`.
+
+**The package index** (`JobIndex` in `python_index.py`)
+
+- One answer for each package and job, also if it is an error. The rules and the AI read the same one. The single-pass method still asks by itself.
+- **A temporary error is tried once more, at once (U):** no connection, a timeout, HTTP 408, 429 and 5xx. Others, such as 404 or a broken answer, are not. If the time of the job is over, this says nothing about the index and is not remembered.
+- **If one package has no answer and nothing is repaired, the job ends as `infrastructure_unavailable` (U),** also if a limit or the time ended it. A repair, a rejection by the oracle and a cancellation keep their status.
+  A limit of the AI or the end of the time cannot hide a failure of the index that is already known.
+
+**The order of the AI search** (`--strategy ai`)
+
+- After every failed run the AI is asked, and its newest answer is tested first. Inside one answer, its own order counts, and also decides who gets the last places of the 24.
+- If the failure of a changed project was already answered with something new, the original failure is not asked about again after the same run. This saves a request.
+- **A version that still waits can be suggested again (U).** It moves to the front and needs no new place. A tested version stays refused.
+- After the last run no question is sent. If versions of the list are then still untested, the job ends as `resource_limit`, as for the rules.
+- The hybrid search keeps its order: 3 tries of the rules, then the AI by the shared ranking, then the rest of the rules.
+
+**Requests and tokens** (fake services, 18 places, 8 failed tries; the same for 1 and for 3 packages)
+
+| Suggestions in each answer | Answers of the service | Tries | Questions | Requests | Tool calls | Tokens counted |
+|---|---|---|---|---|---|---|
+| 1 | ordinary, with 1,000 in and 120 out (assumed) | 8 | 8 | 8 | 8 | 8,960 |
+| 1 | 1,500 in and the full 2,000 out | 8 | 8 | 8 | 8 | 28,000 |
+| 1 | no numbers at all, so the full reservations count | 7 | 7 | 7 | 7 | 26,223 to 28,308 |
+| 2 | ordinary, with 1,000 in and 180 out (assumed) | 8 | 6 | 6 | 10 | 7,080 |
+| 2 | 1,500 in and the full 2,000 out | 8 | 6 | 6 | 10 | 21,000 |
+| 2 | no numbers at all | 8 | 6 | 6 | 10 | 22,127 to 23,905 |
+
+- **With 2 suggestions in every answer, 5 answers are used.** The sixth reaches the limit of 10 tool calls and is not used. The waiting suggestions are still tested, so all 8 tries are made.
+- If the AI calls `list_versions` anyway, one question needs 2 requests again, and a job has at most 4 questions.
+- The hybrid search needs less, because the rules make the first 3 tries: 2 to 5 requests in the same measurement.
+- In our recorded live runs, every accepted reply had numbers. The limits of 8 requests, 30,000 tokens and 10 tool calls stay.
+
+**At most 2 suggestions in one answer** (decided by the user on 30 December 2026, before any live or comparison run with this code; for `ai` and `hybrid`)
+
+- The prompt asks for at most 2 suggestions, the best one first. Before, it asked for all of them. Nothing else in it changed.
+- **If an answer has more, the first 2 are used and the rest is ignored.** Ignored suggestions are no tool calls, need no place and never end the job. Their number does not matter: the limit of 32 parts for one reply counts without them. `ignored_suggestions` in the record of each failed install counts them. They have no
+  place in the order of the AI, also if the whole reply was refused.
+- Reason: every suggestion is one tool call, and a job has 10. An answer with 11 or more was refused as a whole, and the job ended with no try at all. The independent review found it. That would have been a fault of our
+  limits, counted as a failure of the AI. With few suggestions in one answer, the AI also sees more results before it chooses again.
+- **An ignored suggestion is still searched for credentials.** One of the user's own keys ends the job, and any other credential refuses the whole reply, as in every reply (Day 22). Other mistakes in an ignored
+  suggestion do no harm.
+- If the first 2 were both tested before and others were ignored, the AI is asked again, because an ignored one can be new (the same reason as on Day 26).
+
+**Changed results in the recorded searches.** 240 searches (five recorded failures, index working or not, with and without an oracle, four patterns of runs, three strategies) on `main` and on this branch. The fake AI gives 2 suggestions in each answer. 100 are the same. The others differ for these reasons only:
+
+- The rules test up to 8 versions instead of 3. So the fifth nearest version is now found, and a search without a repair ends as `resource_limit` instead of `exhausted`.
+- The AI search tests in the order of the AI. If the AI puts the right version last, it needs more tries than before.
+- With a list that is empty or an index that failed, no request goes to the AI (before: 5). The status is the same.
+- **Repairs that need two packages have fewer tries.** If the first change leads to a failure of another package, the rules used to test 3 single changes and then 7 pairs. Now they test 8 single changes, and only the 2 extra
+  runs are left for pairs. The first list also uses 18 of the 24 places, and the first later failure the other 6, so a pair with the second nearest version of the first package is never made. In a made-up project with two
+  packages, `main` repairs 7 of 28 pairs and this branch 2. The AI search uses places only for its suggestions, so it can reach pairs that the rules cannot. **No result may be claimed for repairs that need two packages.**
+  The ten frozen cases need one package only. **Accepted by the user as a known limit for now. Deadline: fixed or decided again before the engine freeze on Day 52.**
+
+**What the tests changed on purpose:** the 3 versions became 18, packages that the failure does not name are refused, the order of the AI counts, and an index failure without a repair is "unavailable". `tests/test_shared_list.py` is new.
+
+**Known limits:**
+
+- If the first list fills 18 of the 24 places, 6 are left for later failures. In the hybrid search 3 of them are for the AI.
+- Because of that, a hybrid search whose AI has no idea can differ from the rule search in the 2 extra runs (never in the 8 normal ones).
+- A search without a repair takes longer than before, because it tests up to 8 versions.
+- `rule_could_try` is now true for every suggestion, and a repair by the hybrid search almost always has the label `hybrid`, because the rules offered the same version. **`first_difference` and the place say what the AI changed, not the label.**
+- The second request to the index follows at once, without a pause.
+- `scripts/run_g3_live.py` waits until Gemini has called `list_versions`. Gemini has no need for that now, so a new G3 run may not reach the simulated rate limit. The saved record stays valid.
+
+- The reason of an AI search that ended at the limit of the runs does not say that the AI was missing for later questions. `comparison` says it.
+- When all 24 places are used, the AI is not asked again, although it could move a waiting version to the front.
+- After a switch of the provider, a waiting version that the second model suggests again is still credited to the first one. This cannot happen in the comparison.
+
+- The provider data of an ignored call (such as a thought signature) is searched only for the user's own keys, like all provider data (docs/ai-provider-contract.md). It is thrown away with the call, so it is not sent on.
+
+- If the AI answers without an idea exactly when the time ends, a known failure of the index can still be reported as `timeout`. The recheck saw it only at exactly 600.0 seconds, not at 599.0 or 600.5. No repair is lost or invented.
+
+**From the Codex review (four findings blocked, all fixed):** packages that cannot be changed did not count towards the 8; a limit or the end of the time could hide a known failure of the index; an answer with more than 32
+suggestions was refused as a whole; and ignored suggestions of a refused reply got places in the order. While fixing the second one, Claude found one more way: a list that came after the end of the time lost its mark. The independent recheck of the fixes found nothing that blocks.
+
+**Deliberate bugs, caught on the first try:** 8 of 8 from Codex, 11 of 13 from Claude for the fixes after it (the other two have tests now), 8 of 9 from the recheck (the ninth changes no result), 22 of 23 from Claude, 17 of 22 from the independent review. Tests were added for all six. On the final code, all 68 in our list were caught. For the rule of 2 suggestions, which was built after that review, 8 of 9 from Claude; the ninth has a test now.
+
+**Live runs by the user on the final code (30 December 2026):**
+
+- **The five G2 cases:** all have the same result and the same repaired version as in the saved evidence, and the checker passed. Only the length of the list changed: orjson 18, ormsgpack 14 and psutil 11 instead of 3 each. Every repair
+  worked with the first version, so this does not show how the search goes on after a failed try. The saved evidence was not replaced.
+- **One AI run on `py-ormsgpack-arm64-repair` with its oracle:** `verified` with ormsgpack 1.13.1, 1 try, 1 request, 641 tokens (Gemini `gemini-3.5-flash-lite`), no switch, no input above our estimate. The list in the first message was
+  enough. The AI did not call `list_versions`.
+- **The AI chose a far version, the rules the nearest one (1.4.2).** Both passed the same oracle. A repair with a far version changes more than needed, and the number of tries does not show that. The prompt was not changed because of it.
+- The reports are outside the repository, in `E:\rp-logs\p65-g2` and `E:\rp-logs\p65-ai-ormsgpack`.
+
+**Version distance and number of changes: a requirement for the Day 30 protocol** (decided by the user on 30 December 2026). The Revision 4 plan already lists version deviation and edit count as secondary measures. The comparison
+must therefore report these for `rule`, `ai` and `hybrid`, for every repair by the search:
+
+- the distance in places in the shared list from the original version (the nearest version of a package is place 1)
+- whether the major, minor or patch number changed
+- the number of changed packages
+
+The verified repair rate stays the main measure. For a repair with several changed packages, the protocol must say how their distances are reported.
+
+**Proposal for Day 30, not approved and not built: tell the AI that a smaller change is better.** The prompt does not say it today. Only the description of `list_versions` says "nearest first". The rules already prefer near
+versions through the shared ranking. One sentence for `ai` and `hybrid`, which share the prompt: "If several versions seem equally likely to work, suggest the one nearest to the current version, because a smaller change is better."
+
+- **Where the idea came from:** the live run with ormsgpack above. ormsgpack is also comparison case 12, so the report must say this.
+- **The reason is the measure in the Revision 4 plan,** not the result of that case.
+- If it is approved, it is built before the protocol is frozen and before the first comparison run. The requests and tokens are then measured again, and the live AI run is repeated.
+
+**Later, not planned yet:** "the AI may change packages that the failure does not name", as an experiment of its own with its own cases.

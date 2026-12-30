@@ -8,7 +8,7 @@ left out, and only the name of its field is recorded.
 import json
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import get_args
 
 from reproproof.ai_provider import _clean
@@ -59,6 +59,10 @@ class FailureFacts:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(<{len(self.packages)} packages>)"
+
+    def with_versions(self, versions: Sequence[Mapping[str, object]]) -> "FailureFacts":
+        """Add the shared list, in the form in which `list_versions` shows it."""
+        return replace(self, values={**self.values, "versions": list(versions)})
 
     def text(self) -> str:
         return json.dumps(self.values, separators=(",", ":"))

@@ -14,7 +14,12 @@ from reproproof.contracts import EnvironmentProfile, TargetSpec
 from reproproof.dependency_graph import DependencyGraph, ManifestRow
 from reproproof.failure_targets import RepairTargets, TargetStatus
 from reproproof.python_candidates import STABLE, _version, select_versions
-from reproproof.python_index import INDEX_TIMEOUT, IndexClient, Release
+from reproproof.python_index import (
+    IndexClient,
+    IndexErrorResponse,
+    JobIndex,
+    Release,
+)
 from reproproof.search_control import (
     BudgetExceeded,
     CapacityExceeded,
@@ -32,6 +37,9 @@ from reproproof.search_structures import Candidate, WheelStatus
 from reproproof.search_trace import Action, Reason, SearchTrace
 
 MAX_PACKAGES = 8
+# All places of the list that every search gets for one failure. It is the size of the first
+# batch since Day 14, and was fixed before anybody knew which version repairs which case.
+SHARED_PLACES = 18
 WHEEL_RULE = "python.nearest-wheel"
 RELEASE_RULE = "python.nearest-release"
 PIN = re.compile(r"==([^=*,]+)")
@@ -65,7 +73,7 @@ class CandidateBatch:
 
     candidates: tuple[Candidate, ...]
     unknown: tuple[UnknownData, ...]
-    # The index gave no answer about another package that the strategy asked for.
+    # The index gave no answer about another package that the failure names.
     index_failed: bool = False
 
     @property
@@ -77,6 +85,33 @@ class CandidateBatch:
         if not self.target_verified:
             raise UnverifiedTarget("A probed target profile is required")
         return self.candidates
+
+
+@dataclass(frozen=True)
+class PackageVersions:
+    """The part of the shared list for one package."""
+
+    row: ManifestRow
+    pin: str
+    # Nearest first, with the kind of file that would be installed.
+    versions: tuple[tuple[str, WheelStatus], ...]
+    # Installable, but the list had no place left.
+    left_out: frozenset[str]
+    listed: frozenset[str]
+    # Refused by a known requirement of another package.
+    excluded: frozenset[str]
+
+
+@dataclass(frozen=True)
+class SharedList:
+    """The versions that a search may try after one failure. Every search gets the same."""
+
+    packages: tuple[PackageVersions, ...]
+    # The package and version of each place, the nearest of each package in turn.
+    order: tuple[tuple[str, str], ...]
+    # Packages about which the index gave no answer.
+    missing: tuple[str, ...]
+    unknown: tuple[UnknownData, ...]
 
 
 def _pin(row: ManifestRow) -> str | None:
@@ -130,10 +165,10 @@ def _time_left(deadline: float, now: Callable[[], float]) -> float:
     return remaining
 
 
-def generate_candidates(
+def shared_versions(
     targets: RepairTargets,
     graph: DependencyGraph,
-    index: IndexClient,
+    index: IndexClient | JobIndex,
     target: TargetSpec,
     *,
     category: FailureCategory,
@@ -143,14 +178,13 @@ def generate_candidates(
     max_packages: int = MAX_PACKAGES,
     trace: SearchTrace | None = None,
     now: Callable[[], float] = monotonic,
-) -> CandidateBatch:
-    """Propose replacement pins, nearest first for each package.
+) -> SharedList:
+    """List the nearest installable versions of the packages that the failure names.
 
-    Packages alternate: every package's nearest release comes before any
-    package's second nearest. An index failure is raised, never reported as
-    an empty result. A profile of another target is refused before any index
-    request. Pass the graph from apply_facts to repair_targets as well, so that
-    requirements that do not apply on the target are not blamed.
+    The rules, the tools of the AI and the hybrid search all use this list, and nothing
+    else. It is cut once, here: every package's nearest version comes before any package's
+    second nearest. An index failure is raised if no package got an answer, and
+    otherwise recorded in `missing`, so that it never looks like an empty result.
     """
     require_positive_count(max_packages)
     if max_packages > MAX_PACKAGES:
@@ -171,20 +205,59 @@ def generate_candidates(
                 trace.append(
                     Action.SKIPPED, Reason.NOT_ALLOWED, "requirement is not a plain pin"
                 )
-    if len(pins) > max_packages:
+    # Every named line counts, also one that cannot be changed.
+    if len({row.name for row in targets.rows}) > max_packages:
         raise CapacityExceeded("Candidate package limit reached")
     if pins:
         # Refuse an unsupported target before any index request.
         select_versions((), pins[0][1], target)
 
-    ranked: list[tuple[int, str, Candidate]] = []
-    rule = WHEEL_RULE if wheel_only else RELEASE_RULE
-    scope = "complete" if graph.complete else "unknown"
-    verified = "verified" if facts.verified else "unverified"
+    missing: list[str] = []
+    try:
+        return _list_versions(
+            pins,
+            missing,
+            applicable,
+            JobIndex.of(index),
+            target,
+            facts=facts,
+            category=category,
+            profile=profile,
+            wheel_only=wheel_only,
+            trace=trace,
+            time_left=lambda: _time_left(deadline, now),
+        )
+    except BudgetExceeded as error:
+        # The end of the time must not hide what is already known about the index.
+        error.index_failed = bool(missing)
+        raise
+
+
+def _list_versions(
+    pins: list[tuple[ManifestRow, str]],
+    missing: list[str],
+    applicable: ApplicableGraph,
+    index: JobIndex,
+    target: TargetSpec,
+    *,
+    facts: TargetFacts,
+    category: FailureCategory,
+    profile: EnvironmentProfile | None,
+    wheel_only: bool,
+    trace: SearchTrace | None,
+    time_left: Callable[[], float],
+) -> SharedList:
+    """Ask the index and choose. `missing` gets each package without an answer at once."""
+    graph = applicable.graph
+    found: list[tuple[ManifestRow, str, tuple[Release, ...], tuple[Release, ...]]] = []
+    ranked: list[tuple[int, str, str]] = []
     for row, pin in pins:
-        remaining = _time_left(deadline, now)
-        releases = index.releases(row.name, timeout=min(INDEX_TIMEOUT, remaining))
-        _time_left(deadline, now)
+        try:
+            releases = index.ask(row.name, time_left)
+        except IndexErrorResponse:
+            missing.append(row.name)
+            continue
+        time_left()
         # Filter before selecting, so refused releases do not use up the limit.
         allowed = _allowed_releases(row.name, releases, graph)
         versions = select_versions(
@@ -195,10 +268,24 @@ def generate_candidates(
             platform_failure=category in ("platform", "build"),
             profile=profile,
             wheel_only=wheel_only,
+            limit=None,
         )
-        _time_left(deadline, now)
-        for rank, version in enumerate(versions):
-            edit = ConstraintEdit(row.name, row.specifier, f"=={version}", rule)
+        time_left()
+        found.append((row, pin, releases, allowed))
+        ranked += [(rank, row.name, version) for rank, version in enumerate(versions)]
+    if missing and not found:
+        raise IndexErrorResponse("The package index request failed")
+    ranked.sort(key=lambda item: item[:2])
+    order = tuple((name, version) for _, name, version in ranked[:SHARED_PLACES])
+
+    scope = "complete" if graph.complete else "unknown"
+    verified = "verified" if facts.verified else "unverified"
+    packages = []
+    for row, pin, releases, allowed in found:
+        kept = []
+        for name, version in order:
+            if name != row.name:
+                continue
             if not facts.files_decidable:
                 # The missing facts could rule this wheel out or allow another.
                 wheel = WheelStatus.UNKNOWN
@@ -217,21 +304,89 @@ def generate_candidates(
                 wheel = WheelStatus.WHEEL
             else:
                 wheel = WheelStatus.SOURCE
-            _time_left(deadline, now)
-            candidate = Candidate(SearchState((edit,)), "rule", rule, (wheel,))
-            ranked.append((rank, row.name, candidate))
+            time_left()
+            kept.append((version, wheel))
+        left_out = frozenset(
+            version for _, name, version in ranked[SHARED_PLACES:] if name == row.name
+        )
+        listed = frozenset(release.version for release in releases)
+        excluded = listed - {release.version for release in allowed}
+        packages.append(
+            PackageVersions(row, pin, tuple(kept), left_out, listed, excluded)
+        )
         if trace is not None:
             trace.append(
-                Action.GENERATED if versions else Action.SKIPPED,
-                Reason.RULE if versions else Reason.CONSTRAINT,
-                f"{len(versions)} candidates, {len(releases) - len(allowed)} releases "
+                Action.GENERATED if kept else Action.SKIPPED,
+                Reason.RULE if kept else Reason.CONSTRAINT,
+                f"{len(kept)} candidates, {len(releases) - len(allowed)} releases "
                 f"excluded, other requirements {scope}, "
                 f"candidate dependencies unknown, target {verified}, "
                 f"{applicable.undecided} undecided markers",
             )
+            if left_out:
+                trace.append(
+                    Action.SKIPPED,
+                    Reason.BUDGET,
+                    f"{len(left_out)} versions had no place in the shared list",
+                )
+    return SharedList(
+        tuple(packages), order, tuple(missing), unknown_data(applicable, facts)
+    )
+
+
+def generate_candidates(
+    targets: RepairTargets,
+    graph: DependencyGraph,
+    index: IndexClient | JobIndex,
+    target: TargetSpec,
+    *,
+    category: FailureCategory,
+    timeout: float,
+    profile: EnvironmentProfile | None = None,
+    wheel_only: bool = True,
+    max_packages: int = MAX_PACKAGES,
+    trace: SearchTrace | None = None,
+    now: Callable[[], float] = monotonic,
+) -> CandidateBatch:
+    """Propose every version of the shared list, in its order. This is the rule search.
+
+    A profile of another target is refused before any index request. Pass the graph from
+    apply_facts to repair_targets as well, so that requirements that do not apply on the
+    target are not blamed.
+    """
+    shared = shared_versions(
+        targets,
+        graph,
+        index,
+        target,
+        category=category,
+        timeout=timeout,
+        profile=profile,
+        wheel_only=wheel_only,
+        max_packages=max_packages,
+        trace=trace,
+        now=now,
+    )
+    rule = WHEEL_RULE if wheel_only else RELEASE_RULE
+    rows = {item.row.name: item.row for item in shared.packages}
+    wheels = {
+        (item.row.name, version): wheel
+        for item in shared.packages
+        for version, wheel in item.versions
+    }
     # merge_candidates sorts by state key and would lose the nearest-first order.
-    ranked.sort(key=lambda item: item[:2])
     return CandidateBatch(
-        tuple(candidate for _, _, candidate in ranked),
-        unknown_data(applicable, facts),
+        tuple(
+            Candidate(
+                SearchState(
+                    (ConstraintEdit(name, rows[name].specifier, f"=={version}", rule),)
+                ),
+                "rule",
+                rule,
+                (wheels[name, version],),
+            )
+            for name, version in shared.order
+        ),
+        shared.unknown,
+        bool(shared.missing),
     )

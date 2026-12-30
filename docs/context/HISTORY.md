@@ -144,7 +144,7 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 ## 11. Module notes since Day 25
 
 - **`ai_notice.py`** (Day 25): the text of the privacy notice. It names only providers with a loaded key. Change it whenever a provider gets something new.
-- **`search_loop.py`:** `ask_again` asks a `ContextProposer` about the original failure when nothing waits. It does nothing for the rule search. `FailureContext` has `edits`, `failed` and `known`.
+- **`search_loop.py`:** `ask_again` asks a `ContextProposer` about the original failure after every failed run (since Day 29; before, when nothing waited). It does nothing for the rule search. `FailureContext` has `edits`, `failed` and `known`.
 - **`ai_facts.py`:** `_failed_attempt` builds one failed attempt from checked values. The step `oracle` is never described.
 - **`ai_agent.py`:** `chosen` says which provider and model suggested each change of a candidate.
 - **`repair.py`:** `_FullLogs` keeps the output of failed installs from before the second cut, only to search it for own keys. `ai=` starts the AI search and switches the single-pass method off.
@@ -157,7 +157,7 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
   `HybridStrategy.record()` has the origins, places and the first difference, also after `OwnKeyFound`. One strategy belongs to one search. `join_paths` keeps the label right if a state was found in two ways.
 - **Hooks in `search_loop.py`** for it: `start`, `take`, `is_waiting`, `strategy_ended`, and `follow_up` returns a reason. In the other searches they do what the code did before.
 - **`search_state.py`** (Day 27): `BOTH_RULE` marks an edit that both proposed. `SearchState.strategy` gives `rule`, `agentic` or `hybrid`.
-- **`tests/test_hybrid_search.py`:** the fixture `eight` lets the rules offer 8 versions, as Day 29 will.
+- **`tests/test_hybrid_search.py`:** `offer` lets the rules offer less than the shared list (Day 29; the fixture `eight` is gone).
 - CI in parts (scripts/ci_split.py, 30 Dec 2026): a pytest plugin (`-p scripts.ci_split`) that keeps the files of one part and writes a record, and a script that `ci-result` runs on all records. PARTS must match the matrix in ci.yml; a test compares them. SLOW only balances the parts.
 - **Report versions** (Day 28): `job_output.py` writes version 2, `ReportBase` holds what both share, and `job_report_v1.py` reads version 1. A new field belongs only into `JobReportDraft`, with a new
   `v2.schema.json`. The schema of version 1 must never change, and a test holds its hash.
@@ -215,11 +215,29 @@ cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No se
 
 - **p61-d28-hybrid-command**: `repair --strategy hybrid` and report version 2. `verified` now needs a supplied oracle that passed twice. Read old and new reports with `read_report`
   (`job_report_v1.py`), and never compare their `verified` values. When the single-pass method may follow is a table in decisions.md, Day 28. Older handovers are in HISTORY.md, section 13.
+- **The shared list** (Day 29): `shared_versions` in `search_candidates.py` is the only place that chooses versions, for the rules, the tools of the AI and the first message. `SHARED_PLACES` is 18.
+  `MAX_CANDIDATES` (3) in `python_candidates.py` is only for the single-pass method.
+- **`JobIndex`** (Day 29) in `python_index.py`: one answer for each package and job. `repair.py` makes one and gives it to the rules and the AI. `IndexErrorResponse.temporary` says whether a second request makes sense.
+- **Order in `search_loop.py`** (Day 29): `suggested` holds the answer and the place of each AI candidate, and `take` uses it. `arrange` says who gets the last places. The hybrid search overrides both.
+- **`Tool.per_reply`** (Day 29) in `ai_provider.py`: how many calls of a tool are used in one reply. `suggest_fix` has 2. `_read_message` leaves out the rest, after a search for credentials.
+- **`tests/test_shared_list.py`** (Day 29): the same list for all searches, the order, the limits with waiting suggestions, the index and the token budget.
 
 ## 15. Moved from STATE.md after p64
 
 Word for word.
 
+- **p64-measure-9-to-18**: `measure_harder_cases.py` can measure the positions 9 to 18 into a new private folder (decisions.md, last section). No search code changed.
+  Next: the user measures, and `p65-d29-shared-list` starts in a new session that never sees the results.
 - **p63-d29-decisions** (documents only): the rules for Day 29, the measuring of 9 to 18 and the cases of Day 31 are fixed. Nothing is coded yet.
 - **p62-process-update**: `scripts/run_tests.py` runs the full suite in parallel parts, `scripts/run_deliberate_bugs.py` tries a list of deliberate bugs in copies (HISTORY.md, section 11).
   Four new rules are in AGENTS.md. Day 29 already follows them. Older handovers are in HISTORY.md, sections 13 and 14.
+
+## 16. Known limits, moved from STATE.md on Day 29
+
+Word for word.
+
+- The search tries only two candidates with several packages. Conflicts such as "X depends on Y" mostly end as `unsupported`.
+- An index that answers pip with HTTP 503 leaves no trace in pip's output.
+- The AI gets no log text. Without a named package it is not asked, and facts can miss details of a conflict.
+- During an AI search, the output of every install is searched for own keys, but not the output of a build, an import, a test or the oracle.
+- Our own logs, reports and accepted projects can hold `api_key=...` and other forms that only `ai_hiding.py` knows (the user's decision).

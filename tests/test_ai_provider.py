@@ -72,6 +72,7 @@ from reproproof.ai_provider import (
     RawCall,
     RawReply,
     RawText,
+    Refusal,
     Reply,
     Request,
     TextPart,
@@ -1883,6 +1884,62 @@ def test_the_tool_call_limit_covers_the_whole_job() -> None:
     assert not usage.records[1].estimated
     assert send(raw(call), usage=usage)
     assert usage.tool_calls == 3
+
+
+FEW = replace(ask(MODEL), tools=(replace(LOOKUP, per_reply=2),))
+
+
+def test_only_the_first_calls_of_a_limited_tool_are_used() -> None:
+    usage = AiUsage(AiLimits(max_tool_calls=2))
+    names = [{"name": f"kit{number}"} for number in range(18)]
+    reply = send(
+        raw(*(RawCall("look_up", name) for name in names)), request=FEW, usage=usage
+    )
+    assert [call.arguments for call in reply.message.calls] == names[:2]
+    assert usage.tool_calls == 2
+    assert usage.records[0].ignored == 16
+    with pytest.raises(ValueError):
+        replace(LOOKUP, per_reply=0)
+
+
+def test_a_mistake_in_an_ignored_call_does_no_harm() -> None:
+    good = [RawCall("look_up", CALL, id="1"), RawCall("look_up", CALL, id="2")]
+    for bad in (
+        RawCall("look_up", '{"extra": 1}'),
+        RawCall("look_up", "{"),
+        RawCall("look_up", CALL, id="1"),
+        RawCall("look_up", CALL, id=["3"]),
+    ):
+        reply = send(raw(*good, bad), request=FEW)
+        assert [call.id for call in reply.message.calls] == ["1", "2"]
+        # Among the first two, the same mistake still counts.
+        assert refused(raw(good[0], bad, good[1]), request=FEW)
+
+
+def test_an_ignored_call_may_repeat_an_older_id() -> None:
+    usage = AiUsage()
+    old, new = RawCall("look_up", CALL, id="old"), RawCall("look_up", CALL)
+    assert send(raw(old), request=FEW, usage=usage)
+    assert len(send(raw(new, new, old), request=FEW, usage=usage).message.calls) == 2
+    # A call that is used may not.
+    assert refused(raw(new, old), request=FEW, usage=usage)
+
+
+def test_a_credential_in_an_ignored_call_refuses_the_reply() -> None:
+    good = RawCall("look_up", CALL)
+    for last in (
+        RawCall("look_up", {"name": KEY_SHAPE}),
+        RawCall("look_up", CALL, id=KEY_SHAPE),
+    ):
+        usage = AiUsage()
+        error = refused(raw(good, good, last), request=FEW, usage=usage)
+        assert error.refusal is Refusal.CREDENTIAL
+        assert usage.records[0].possible_keys and usage.tool_calls == 0
+    # The start of it is in a call that would be used.
+    split = [
+        RawCall("look_up", {"name": part}) for part in (KEY_SHAPE[:15], KEY_SHAPE[15:])
+    ]
+    assert refused(raw(good, *split), request=FEW).refusal is Refusal.CREDENTIAL
 
 
 def test_the_estimate_counts_everything_that_is_sent() -> None:

@@ -39,6 +39,7 @@ from reproproof.python_candidates import STABLE, CandidateRefused
 from reproproof.python_index import IndexErrorResponse
 from reproproof.requirements_files import OTHER_LINE_ENDS, pip_decodes_differently
 from reproproof.search_candidates import (
+    MAX_PACKAGES,
     PIN,
     CandidateBatch,
     UnknownData,
@@ -285,7 +286,8 @@ class FailureContext:
     edits: tuple[ConstraintEdit, ...] = ()
     # Every run that failed until now, oldest first. Its names can come from a log.
     failed: tuple[RunRecord, ...] = field(default=(), repr=False)
-    # Packages and versions that would only repeat a known candidate here.
+    # Packages and versions that were already tested here. One that still waits is not
+    # among them, so the AI can suggest it again.
     known: frozenset[tuple[str, str]] = frozenset()
 
     def __repr__(self) -> str:
@@ -306,12 +308,19 @@ class ContextProposer(ABC):
     @abstractmethod
     def propose(self, context: FailureContext) -> CandidateBatch: ...
 
+    def has_untested(self, tested: frozenset[tuple[str, str]]) -> bool:
+        """Whether a version for the original failure was offered, but never tested."""
+        return False
+
 
 class StrategyStopped(Exception):
     """The strategy could not propose anything, for a reason of its own.
 
     `final` means that no other strategy may take over, because that would hide it.
     """
+
+    # The package index had already failed for a package when the strategy stopped.
+    index_failed = False
 
     def __init__(
         self, status: Termination, reason: str, *, final: bool = False
@@ -476,6 +485,11 @@ class _Search:
         self.strategy_limit: str | None = None
         # How many failed runs the strategy knew when it was last asked about the original.
         self.answered = 0
+        # The same for the last answer about a changed project.
+        self.followed = 0
+        # When the AI suggested each candidate last: the answer, and the place in it.
+        # The newest answer has the smallest number.
+        self.suggested: dict[StateKey, tuple[int, int]] = {}
         self.nothing_new = False
 
     def check_time(self) -> None:
@@ -558,6 +572,13 @@ class _Search:
         targets = repair_targets(
             log.failure, graph, tuple(self.allowed_edits), trace=self.trace
         )
+        if (
+            targets.status is TargetStatus.TARGETS_FOUND
+            and len(log.failure.packages) > MAX_PACKAGES
+        ):
+            # Before any strategy, so that all of them refuse the same failures. Packages
+            # that cannot be changed, or were changed already, count as named too.
+            raise CapacityExceeded("Candidate package limit reached")
         edited = {edit.package for edit in node.state.edits}
         rows = tuple(row for row in targets.rows if row.name not in edited)
         if targets.status is not TargetStatus.TARGETS_FOUND:
@@ -576,31 +597,43 @@ class _Search:
             self.limited = True
             self.reject(Rejection(Reason.BUDGET, "no candidate left to generate"))
             return NO_ROOM
+        if isinstance(self.propose, ContextProposer) and not self.runs_left:
+            # No answer could be tested, so do not ask the AI either.
+            self.limited = True
+            return NO_ROOM
         # Building the graph takes time too, so this check comes last.
         left = self.limits.wall_seconds - self.meter.begin()
         self.expanded += 1
         targets = replace(targets, rows=rows)
-        if isinstance(self.propose, ContextProposer):
-            batch = self.propose.propose(
-                FailureContext(
+        try:
+            if isinstance(self.propose, ContextProposer):
+                batch = self.propose.propose(
+                    FailureContext(
+                        targets,
+                        graph,
+                        log,
+                        frozenset(edited),
+                        left,
+                        node.state.edits,
+                        self.failed_runs(),
+                        self.known_changes(node),
+                    )
+                )
+            else:
+                batch = self.propose(
                     targets,
                     graph,
-                    log,
-                    frozenset(edited),
-                    left,
-                    node.state.edits,
-                    self.failed_runs(),
-                    self.known_changes(node),
+                    log.failure.category,
+                    timeout=left,
+                    trace=self.trace,
                 )
-            )
-        else:
-            batch = self.propose(
-                targets,
-                graph,
-                log.failure.category,
-                timeout=left,
-                trace=self.trace,
-            )
+        except (BudgetExceeded, StrategyStopped) as error:
+            # A limit must not hide that the index had already failed for a package.
+            self.index_incomplete |= error.index_failed
+            raise
+        if isinstance(batch, CandidateBatch) and batch.index_failed is True:
+            # Noted before the time is checked, for the same reason.
+            self.index_incomplete = True
         self.check_time()
         if (
             not isinstance(batch, CandidateBatch)
@@ -615,27 +648,26 @@ class _Search:
         proposals = batch.for_execution()
         self.unknown.update(item.value for item in batch.unknown)
         if batch.index_failed:
-            self.index_incomplete = True
             self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
-        if isinstance(self.propose, ContextProposer):
-            # The limit below must not depend on the order of the suggestions.
-            proposals = tuple(sorted(proposals, key=_shared_order))
-        proposals = self.respell(proposals)
+        proposals = self.respell(self.arrange(proposals))
         repeats = tuple(item for item in proposals if self.is_known(node, item))
-        proposals = tuple(item for item in proposals if item not in repeats)
+        new = tuple(item for item in proposals if item not in repeats)
         room = max(0, cap - self.meter.generated)
-        if len(proposals) > room:
+        if len(new) > room:
             self.limited = True
             self.reject(
                 Rejection(
                     Reason.BUDGET,
-                    f"{len(proposals) - room} candidates over the generation limit",
+                    f"{len(new) - room} candidates over the generation limit",
                 )
             )
+            new = new[:room]
         lifted = []
-        for proposal in repeats + proposals[:room]:
-            if proposal not in repeats:
+        for proposal in proposals:
+            if proposal in new:
                 self.meter.generate(len(edited) + 1)
+            elif proposal not in repeats:
+                continue
             candidate = self.lift(node, proposal, graph)
             if candidate is None:
                 continue
@@ -643,9 +675,21 @@ class _Search:
             key = candidate.state.key
             self.paths.setdefault(key, (node, proposal.state.edits))
         self.queue.add(replace(batch, candidates=tuple(lifted)))
+        if isinstance(self.propose, ContextProposer):
+            self.suggested |= {
+                item.state.key: (-self.expanded, place)
+                for place, item in enumerate(lifted)
+            }
         if lifted:
             return ""
         return NO_ROOM if self.limited else "no installable candidate"
+
+    def arrange(self, proposals: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
+        """Say which proposals get the last places. The order of the strategy counts.
+
+        What cannot be scored is refused later, so it takes no place from another one.
+        """
+        return tuple(sorted(proposals, key=lambda item: _shared_order(item)[0]))
 
     def respell(self, proposals: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
         """Give equal versions one spelling, if two strategies can spell them."""
@@ -653,16 +697,25 @@ class _Search:
 
     def is_known(self, node: SearchNode, proposal: Candidate) -> bool:
         """Tell whether this only repeats a known candidate and so needs no room."""
-        return False
+        if not isinstance(self.propose, ContextProposer):
+            return False
+        try:
+            state = SearchState(node.state.edits + proposal.state.edits)
+        except ValueError:
+            # A package twice. `lift` refuses it.
+            return False
+        return state.key in self.paths
 
     def failed_runs(self) -> tuple[RunRecord, ...]:
         return tuple(run for run in self.runs if run.status is RunStatus.FAILED)
 
     def known_changes(self, node: SearchNode) -> frozenset[tuple[str, str]]:
-        """Return the single changes that lead from this node to a known candidate."""
+        """Return the single changes that lead from this node to a tested candidate."""
         before = set(node.state.key)
         found = set()
         for key in self.paths:
+            if key not in self.visited:
+                continue
             added = set(key) - before
             if len(added) == 1 and before < set(key):
                 ((package, constraint),) = added
@@ -675,8 +728,14 @@ class _Search:
         Return why nothing was queued, or an empty text.
         """
         try:
-            return self.expand(node, log, self.limits.generated)
+            before = self.expanded
+            reason = self.expand(node, log, self.limits.generated)
+            if not reason and self.expanded > before:
+                self.followed = len(self.failed_runs())
+            return reason
         except IndexErrorResponse:
+            # The end of the time can cut a request short. That says nothing about the index.
+            self.check_time()
             # Other candidates are still waiting, so go on without it.
             self.index_failed = True
             self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
@@ -690,6 +749,9 @@ class _Search:
 
     def strategy_ended(self, error: StrategyStopped) -> None:
         """Note why the strategy stopped. Candidates that already wait still count."""
+        if error.final:
+            # Such as a payment demand. The user must see it, so nothing may follow.
+            raise _Ended(error.status, error.reason)
         if error.status is Termination.RESOURCE_LIMIT:
             self.limited = True
             self.strategy_limit = error.reason
@@ -698,26 +760,43 @@ class _Search:
         self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
 
     def ask_again(self, baseline: LogEvidence) -> None:
-        """Let the AI learn: ask about the original failure when nothing waits.
+        """Let the AI learn: ask about the original failure after every failed run.
 
+        An answer about the changed project counts as well, as long as something waits.
         This ends, because every new question needs a new failed run, the runs are
-        limited, and a known candidate is never queued again.
+        limited, and a tested candidate is never queued again.
         """
         failed = len(self.failed_runs())
         if (
             not isinstance(self.propose, ContextProposer)
-            or len(self.queue)
             or failed == self.answered
-            or self.used[RunKind.NORMAL] >= self.limits.runs
+            or (failed == self.followed and len(self.queue))
             or self.strategy_limit is not None
             or self.strategy_stopped is not None
         ):
+            return
+        if self.used[RunKind.NORMAL] >= self.limits.runs:
+            if self.propose.has_untested(self.known_changes(self.root)):
+                # As for the rules, whose other candidates would still wait.
+                self.limited = True
             return
         self.answered = failed
         self.follow_up(self.root, baseline)
         self.nothing_new = not len(self.queue)
 
     # Runs
+
+    @property
+    def runs_left(self) -> bool:
+        """Whether any run is left for an answer about a changed project.
+
+        Without one, a request would be wasted, and its failure would still mark the job as
+        unavailable in the comparison.
+        """
+        return (
+            self.used[RunKind.NORMAL] < self.limits.runs
+            or self.used[RunKind.EXTRA] < self.limits.extra_runs
+        )
 
     def next_candidate(self) -> tuple[QueuedCandidate, RunKind]:
         if self.used[RunKind.NORMAL] < self.limits.runs:
@@ -735,6 +814,10 @@ class _Search:
         raise self.finished()
 
     def take(self) -> QueuedCandidate:
+        """The rules test the cheapest first, the AI search its newest answer first."""
+        waiting = [key for key in self.suggested if key in self.queue]
+        if waiting:
+            return self.queue.take(min(waiting, key=self.suggested.__getitem__))
         return self.queue.pop()
 
     def finished(self) -> _Ended:
@@ -935,6 +1018,7 @@ class _Search:
         except CapacityExceeded as error:
             status, reason = Termination.RESOURCE_LIMIT, str(error)
         except IndexErrorResponse:
+            self.index_failed = self.meter.exhausted() is not Exhaustion.TIME
             status = Termination.INFRASTRUCTURE_UNAVAILABLE
             reason = "The package index request failed"
         except (
@@ -963,7 +1047,23 @@ class _Search:
                 self.passed_once = self.candidate
                 self.patch = None
                 self.validated = 0
-            result = self.result(Termination.TIMEOUT, "The time limit was reached")
+            status, reason = Termination.TIMEOUT, "The time limit was reached"
+            result = self.result(status, reason)
+        if (self.index_failed or self.index_incomplete) and status in (
+            Termination.EXHAUSTED,
+            Termination.NO_REPAIR,
+            Termination.RESOURCE_LIMIT,
+            Termination.TIMEOUT,
+            Termination.UNSUPPORTED,
+        ):
+            # Nobody knows what the missing versions would have changed. A limit or the
+            # time must not hide that.
+            result = self.result(
+                Termination.INFRASTRUCTURE_UNAVAILABLE,
+                reason
+                if "package index" in reason
+                else f"The package index failed for a package. {reason}",
+            )
         return SearchOutcome(
             result,
             self.limits,

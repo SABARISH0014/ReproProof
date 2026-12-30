@@ -4,6 +4,7 @@ import json
 import re
 import traceback
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -65,7 +66,11 @@ from reproproof.python_index import (
     Release,
     parse_simple_index,
 )
-from reproproof.search_candidates import CandidateBatch, generate_candidates
+from reproproof.search_candidates import (
+    SHARED_PLACES,
+    CandidateBatch,
+    generate_candidates,
+)
 from reproproof.search_control import BudgetExceeded
 from reproproof.search_loop import (
     DEFAULT_LIMITS,
@@ -113,6 +118,16 @@ REPAIRS = {
 }
 
 
+def evidence_of(log: bytes, *names: str) -> LogEvidence:
+    """The evidence of this log. With names, the failure names these packages instead."""
+    evidence = read_log(classify(log, "python"), log)
+    if not names:
+        return evidence
+    pins = dict(line.split("==") for line in MANIFEST.split())
+    named = tuple(RequestedRequirement(name, f"=={pins[name]}") for name in names)
+    return replace(evidence, failure=replace(evidence.failure, requirements=named))
+
+
 def call(name: str, **arguments: object) -> dict[str, object]:
     return {"functionCall": {"name": name, "args": arguments}}
 
@@ -148,10 +163,12 @@ class Case:
         scripts: Mapping[str, list[Step]] | None = None,
         limits: AiLimits | None = None,
         cost: float = 0,
+        named: Sequence[str] = (),
         **options: Any,
     ) -> None:
         self.world = World(gemini=list(script) or [GIVE_UP], **(scripts or {}))
         self.log = pip_log("sample") if log is None else log
+        self.evidence = evidence_of(self.log, *named)
         self.index = FakeIndex(index or {"sample": RELEASES}, cost)
         self.job = self.world.job(*providers, limits=limits)
         self.agent = AiAgent(
@@ -173,7 +190,7 @@ class Case:
         edited: Sequence[str] = (),
     ) -> FailureContext:
         graph = graph_of(manifest)
-        evidence = read_log(classify(self.log, "python"), self.log)
+        evidence = self.evidence
         return FailureContext(
             repair_targets(evidence.failure, graph, ALLOWED),
             graph,
@@ -248,8 +265,12 @@ def test_the_ai_lists_versions_and_suggests_some() -> None:
     facts = failure_facts(
         context.log, context.targets, PROFILE, TARGET, wheel_only=True
     )
-    # The first question holds the facts, our fixed instructions and nothing else.
-    assert first["contents"] == [{"role": "user", "parts": [{"text": facts.text()}]}]
+    # The first question holds the facts, the shared list, our fixed instructions and
+    # nothing else.
+    shown = json.loads(case.results(1)[0])
+    text = facts.with_versions([shown]).text()
+    assert first["contents"] == [{"role": "user", "parts": [{"text": text}]}]
+    assert shown["with_wheel"] == ["2.1", "2.3", "2.4", "2.5", "3.0", "1.8"]
     assert first["systemInstruction"]["parts"][0]["text"] == SYSTEM
     assert [tool["name"] for tool in first["tools"][0]["functionDeclarations"]] == [
         "list_dependencies",
@@ -276,28 +297,42 @@ def test_the_ai_lists_versions_and_suggests_some() -> None:
                         "named_by_failure": True,
                         "rule_could_try": rule,
                     }
-                    for order, version, rule in ((1, "3.0", False), (2, "2.1", True))
+                    for order, version, rule in ((1, "3.0", True), (2, "2.1", True))
                 ],
                 "refused_suggestions": [],
+                "ignored_suggestions": 0,
             }
         ],
         "ai": case.job.record(),
     }
 
 
-def test_a_package_that_the_failure_does_not_name_is_marked() -> None:
+def test_a_package_that_the_failure_does_not_name_cannot_be_changed() -> None:
     index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
-    case = Case(turn(listing("other-kit")), turn(fix("1.1", "other-kit")), index=index)
-    assert case.propose() == ["==1.1"]
-    (suggestion,) = case.failure["suggestions"]
-    assert suggestion["named_by_failure"] is suggestion["rule_could_try"] is False
+    case = Case(
+        turn(listing("other-kit")), turn(fix("1.1", "other-kit")), GIVE_UP, index=index
+    )
+    assert case.propose() == []
+    assert case.results(1) == case.results(2)[-1:] == [UNKNOWN_PACKAGE]
+    # The index was not even asked about it.
+    assert [name for name, _ in case.index.calls] == ["sample"]
 
 
 def test_rule_could_try_agrees_with_the_rule_based_search() -> None:
     every = [item.version for item in RELEASES if item.version != "2.2"]
-    case = Case(turn(listing()), turn(*map(fix, every)))
-    context = case.context()
-    case.agent.propose(context)
+    marked = []
+    # One answer can hold two suggestions.
+    for place in range(0, len(every), 2):
+        case = Case(turn(listing()), turn(*map(fix, every[place : place + 2])))
+        context = case.context()
+        # Not every one of these versions is on the shared list.
+        with suppress(StrategyStopped):
+            case.agent.propose(context)
+        marked += [
+            f"=={item['version']}"
+            for item in case.failure["suggestions"]
+            if item["rule_could_try"]
+        ]
     rule = generate_candidates(
         context.targets,
         context.graph,
@@ -308,12 +343,7 @@ def test_rule_could_try_agrees_with_the_rule_based_search() -> None:
         profile=PROFILE,
         now=case.index.now,
     )
-    marked = [
-        f"=={item['version']}"
-        for item in case.failure["suggestions"]
-        if item["rule_could_try"]
-    ]
-    assert len(marked) == 3
+    assert len(marked) == 6
     assert sorted(marked) == sorted(versions(rule))
     # The index was asked once by the agent, and once by this test.
     assert len(case.index.calls) == 2
@@ -419,10 +449,12 @@ def test_the_rule_based_search_is_unchanged(path: Path) -> None:
         now=index.now,
     )
     expected = RULE_CHOICES[path.stem]
-    assert [versions(batch) for batch in seen] == (
+    # Since Day 29 the list is longer, but it still starts with the same versions.
+    assert [versions(batch)[:3] for batch in seen] == (
         [] if expected is None else [expected]
     )
-    assert [f"=={version}" for version in ran] == (expected or [])
+    assert all(len(batch.candidates) <= SHARED_PLACES for batch in seen)
+    assert [f"=={version}" for version in ran[:3]] == (expected or [])
 
 
 def test_a_log_with_orders_for_the_ai_changes_nothing() -> None:
@@ -447,6 +479,7 @@ def test_the_model_cannot_read_the_log() -> None:
         context.graph,
         case.index,
         TARGET,
+        category="version",
         own_keys=ALL_KEYS,
         profile=PROFILE,
         timeout=60,
@@ -499,12 +532,11 @@ def test_only_checked_facts_of_the_package_index_are_sent() -> None:
 @pytest.mark.parametrize(
     ("first", "refused"),
     [
-        # Nothing was listed yet.
-        ([fix("2.1")], "2.1"),
-        # Both in one message: the model has not seen the answer.
-        ([listing(), fix("2.1")], "2.1"),
         # It exists, but was not shown because it has no file for the target.
+        ([fix("2.2")], "2.2"),
         ([listing(), fix("2.2")], "2.2"),
+        # It is not in the index at all.
+        ([fix("9.9")], "9.9"),
     ],
 )
 def test_a_version_that_no_tool_has_shown_is_refused(
@@ -523,7 +555,7 @@ def test_a_version_beyond_the_end_of_the_list_is_refused() -> None:
     many = tuple(release(f"2.{number}", NATIVE) for number in range(1, 30))
     case = Case(turn(listing()), turn(fix("2.29")), GIVE_UP, index={"sample": many})
     assert case.propose() == []
-    assert json.loads(case.results(1)[0])["not_shown"] == 9
+    assert json.loads(case.results(1)[0])["not_shown"] == 29 - 18
     assert case.failure["refused_suggestions"][0]["reason"] == NOT_SHOWN
 
 
@@ -538,10 +570,14 @@ def test_a_refused_suggestion_is_recorded_without_free_text() -> None:
     assert case.failure["result"] == "no_suggestion"
 
 
-def test_the_order_of_the_ai_is_recorded_but_not_used() -> None:
-    # The far version comes first, then a refused one, a repeated one and the near one.
-    fixes = [fix(version) for version in ("3.0", "2.2", "3.0", "2.1")]
-    case = Case(turn(listing()), turn(*fixes))
+def test_the_order_of_the_ai_is_recorded_and_used() -> None:
+    # Two refused ones, then the far version and its repeat. The near one comes later.
+    case = Case(
+        turn(listing()),
+        turn(fix("2.2"), fix("2.2")),
+        turn(fix("3.0"), fix("3.0")),
+        turn(fix("2.1")),
+    )
     ran: list[str] = []
 
     def result(pins: dict[str, str]) -> RunResult:
@@ -551,30 +587,29 @@ def test_the_order_of_the_ai_is_recorded_but_not_used() -> None:
     search(case, result)
     failure = case.first
     assert [(item["order"], item["version"]) for item in failure["suggestions"]] == [
-        (1, "3.0"),
-        (4, "2.1"),
+        (3, "3.0"),
     ]
     assert [
         (item["order"], item["version"], item["reason"])
         for item in failure["refused_suggestions"]
-    ] == [(2, "2.2", NOT_SHOWN), (3, "3.0", REPEATED)]
-    # The search still tests the nearest version first.
-    assert ran == ["2.1", "3.0"]
+    ] == [(1, "2.2", NOT_SHOWN), (2, "2.2", NOT_SHOWN), (4, "3.0", REPEATED)]
+    # The far version was the best one for the AI, so it is tested first.
+    assert ran == ["3.0", "2.1"]
 
 
 @pytest.mark.parametrize("order", [("2.1", "1.8", "3.0"), ("3.0", "1.8", "2.1")])
-def test_a_limit_does_not_depend_on_the_order_of_the_ai(order: tuple[str, ...]) -> None:
+def test_the_last_places_go_to_the_best_ones_of_the_ai(order: tuple[str, ...]) -> None:
     case = Case(turn(listing()), turn(*map(fix, order)))
     ran: list[str] = []
 
     def result(pins: dict[str, str]) -> RunResult:
         ran.append(pins["sample"])
-        return PASSED if pins["sample"] == "2.1" else failed("sample", "2.3")
+        return failed("sample", "2.3")
 
-    limits = SearchLimits(generated=2, follow_up_reserve=1)
+    limits = SearchLimits(generated=3, follow_up_reserve=1)
     outcome = search(case, result, limits=limits)
-    assert outcome.result.status is Termination.VERIFIED
-    assert ran == ["2.1", "2.1"]
+    assert ran == [*order[:2], order[2]][: len(ran)] and len(ran) >= 2
+    assert outcome.result.status is Termination.RESOURCE_LIMIT
 
 
 def test_a_malformed_suggestion_comes_last_and_is_refused() -> None:
@@ -664,6 +699,8 @@ def test_a_list_that_was_hidden_does_not_count_as_shown(
         return "[redacted]"
 
     monkeypatch.setattr("reproproof.ai_tools._clean", hide)
+    # The same list in the first message.
+    monkeypatch.setattr("reproproof.ai_agent._clean", hide)
     case = Case(turn(listing()), turn(fix("2.1")), GIVE_UP)
     assert case.propose() == []
     assert "with_wheel" not in case.results(1)[0]
@@ -671,7 +708,9 @@ def test_a_list_that_was_hidden_does_not_count_as_shown(
 
 
 def test_a_package_that_was_already_changed_cannot_be_changed_again() -> None:
-    case = Case(turn(listing()), GIVE_UP)
+    index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
+    both = ("sample", "other-kit")
+    case = Case(turn(listing()), GIVE_UP, index=index, named=both)
     assert case.propose(edited=["sample"]) == []
     assert case.results(1) == [UNKNOWN_PACKAGE]
 
@@ -966,7 +1005,7 @@ def search(
 
     return search_repair(
         manifest,
-        baseline or read_log(classify(case.log, "python"), case.log),
+        baseline or case.evidence,
         target=TARGET,
         profile=PROFILE,
         allowed_edits=ALLOWED,
@@ -986,8 +1025,10 @@ def test_the_search_tests_every_suggestion_twice() -> None:
     )
     assert outcome.result.status is Termination.VERIFIED
     assert outcome.used(RunKind.NORMAL) == 2 and outcome.used(RunKind.CHECK) == 1
-    # The second failure names only a package that was already changed.
-    assert len(case.agent.record()["failures"]) == 1  # type: ignore[arg-type]
+    # The second failure names only a package that was already changed. But the AI is asked
+    # again about the original failure, although 2.3 still waits.
+    assert results_of(case) == ["suggested", "suggested"]
+    assert outcome.generated == 2
 
 
 def test_the_agent_gets_the_failure_of_a_changed_project() -> None:
@@ -1071,7 +1112,8 @@ def test_a_failing_index_is_not_hidden_by_a_suggestion() -> None:
         "other-kit": IndexErrorResponse("x"),
     }
     script = [turn(listing(), listing("other-kit")), turn(fix("2.1"))]
-    case = Case(*script, index=index)
+    both = ("sample", "other-kit")
+    case = Case(*script, index=index, named=both)
     outcome = search(case, lambda pins: failed("sample", "2.1"))
     # The suggestion is still tested, but this was no complete search.
     assert outcome.used(RunKind.NORMAL) == 1
@@ -1080,20 +1122,20 @@ def test_a_failing_index_is_not_hidden_by_a_suggestion() -> None:
     assert case.first["result"] == "suggested"
     assert case.first["index_failed"] is True
     # A repair that passes counts as always.
-    passed = Case(*script, index=index)
+    passed = Case(*script, index=index, named=both)
     result = search(passed, lambda pins: PASSED).result
     assert result.status is Termination.VERIFIED
 
 
 @pytest.mark.parametrize("works", [False, True])
-def test_an_index_that_answers_later_is_no_failure(works: bool) -> None:
-    case = Case(turn(listing()), turn(listing()), turn(fix("2.1")))
+def test_an_index_that_answers_the_second_time_is_no_failure(works: bool) -> None:
+    case = Case(turn(listing()), turn(fix("2.1")))
     real, asked = case.index.releases, []
 
     def releases(package: str, *, timeout: float) -> tuple[Release, ...]:
         asked.append(package)
         if len(asked) == 1:
-            raise IndexErrorResponse("x")
+            raise IndexErrorResponse("x", temporary=True)
         return real(package, timeout=timeout)
 
     case.index.releases = releases  # type: ignore[assignment,method-assign]
@@ -1122,10 +1164,13 @@ def test_an_empty_batch_after_an_index_failure_is_no_missing_repair() -> None:
     assert ending(True) is Termination.INFRASTRUCTURE_UNAVAILABLE
 
 
-def test_versions_of_two_packages_stay_shown() -> None:
+def test_versions_of_two_packages_stay_shown(monkeypatch: pytest.MonkeyPatch) -> None:
     index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
     script = [turn(listing()), turn(listing("other-kit")), turn(fix("2.1"))]
-    assert Case(*script, index=index).propose() == ["==2.1"]
+    case = Case(*script, index=index, named=("sample", "other-kit"))
+    # The first message was hidden, so only the answers of the tool count.
+    monkeypatch.setattr("reproproof.ai_agent._clean", lambda text: "[redacted]")
+    assert case.propose() == ["==2.1"]
 
 
 @pytest.mark.parametrize("wheel_only", [True, False])
@@ -1209,11 +1254,17 @@ def test_a_printed_request_shows_no_text() -> None:
     assert "message = " in shown and PRIVATE not in shown
 
 
-def test_an_error_in_the_agent_shows_no_conversation() -> None:
+def test_an_error_in_the_agent_shows_no_conversation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class Broken(Exception):
         pass
 
-    case = Case(turn({"text": PRIVATE}, listing()), index={"sample": Broken("made up")})
+    def broken(box: AiTools, message: AssistantMessage) -> None:
+        raise Broken("made up")
+
+    monkeypatch.setattr(AiTools, "run", broken)
+    case = Case(turn({"text": PRIVATE}, listing()))
     with pytest.raises(Broken) as found:
         case.propose()
     report = traceback.TracebackException.from_exception(
@@ -1448,8 +1499,7 @@ def test_a_failed_test_run_is_told_without_its_output() -> None:
 
 def test_a_change_that_stays_is_marked_and_other_names_are_not_sent() -> None:
     index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
-    script = [turn(listing()), turn(fix("2.1")), GIVE_UP]
-    case = Case(*script, index=index)
+    case = Case(GIVE_UP, index=index, named=("sample", "other-kit"))
     log = failed("other-kit", "1.0").log
     assert log is not None
     extra = replace(
@@ -1539,7 +1589,7 @@ def test_the_rule_based_search_is_not_asked_again() -> None:
         propose=propose,
         has_oracle=True,
     )
-    assert len(asked) == 1 and outcome.used(RunKind.NORMAL) == 3
+    assert len(asked) == 1 and outcome.used(RunKind.NORMAL) == 6
     assert "AI" not in outcome.result.reason
 
 

@@ -17,6 +17,7 @@ from reproproof.contracts import (
 from reproproof.python_index import IndexClient, Release
 from reproproof.source_tree import read_regular_file
 
+# Only for the older single-pass method. The searches share a longer list.
 MAX_CANDIDATES = 3
 ARCH = {
     "arm64": "aarch64",
@@ -198,7 +199,9 @@ def select_versions(
     platform_failure: bool = False,
     profile: EnvironmentProfile | None = None,
     wheel_only: bool = False,
+    limit: int | None = MAX_CANDIDATES,
 ) -> tuple[str, ...]:
+    """Return installable versions, nearest first. `limit=None` returns all of them."""
     pin = _version(current)
     runtime = RUNTIME.fullmatch(target.runtime)
     if pin is None or runtime is None or target.os != "linux" or target.cpu not in ARCH:
@@ -233,7 +236,7 @@ def select_versions(
             version,
         ),
     )
-    return tuple(viable[version][1] for version in ordered[:MAX_CANDIDATES])
+    return tuple(viable[version][1] for version in ordered[:limit])
 
 
 def propose_candidates(
