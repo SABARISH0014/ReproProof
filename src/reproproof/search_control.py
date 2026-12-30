@@ -210,5 +210,13 @@ class PriorityQueue:
             raise EmptyQueue("Priority queue is empty")
         return heapq.heappop(self._heap)[2]
 
+    def remove(self, key: StateKey) -> None:
+        """Take one waiting state out, wherever it stands."""
+        heap = [item for item in self._heap if item[1] != key]
+        if len(heap) == len(self._heap):
+            raise EmptyQueue("This state is not waiting")
+        heapq.heapify(heap)
+        self._heap = heap
+
     def __len__(self) -> int:
         return len(self._heap)

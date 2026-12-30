@@ -9,7 +9,14 @@ from dataclasses import dataclass, field, replace
 from time import monotonic
 
 from reproproof.ai_facts import failure_facts
-from reproproof.ai_failover import HELD_BACK, SHORTEST_TIMEOUT, AiJob, Ending, Status
+from reproproof.ai_failover import (
+    HELD_BACK,
+    SHORTEST_TIMEOUT,
+    AiJob,
+    Ending,
+    Mode,
+    Status,
+)
 from reproproof.ai_provider import (
     ErrorKind,
     HeldBack,
@@ -172,6 +179,9 @@ class AiAgent(ContextProposer):
         self._own_key: str | None = None
         # Which provider and model suggested each candidate. No candidate comes twice.
         self._origins: dict[StateKey, tuple[str, str]] = {}
+        # The same for the last suggestion of a state. In a hybrid search two models can
+        # suggest the same one.
+        self._last_origins: dict[StateKey, tuple[str, str]] = {}
 
     def record(self) -> dict[str, object]:
         """Return what happened, without any fact, text, log or key."""
@@ -185,6 +195,15 @@ class AiAgent(ContextProposer):
     def asked(self) -> bool:
         """Whether any request was sent to a provider."""
         return self._job.usage.requests > 0
+
+    @property
+    def one_model(self) -> bool:
+        """Whether this is a run of the research comparison, with one fixed model."""
+        return self._job.mode is Mode.FIXED
+
+    def origin_of(self, key: StateKey) -> tuple[str, str]:
+        """Return the provider and model that suggested this state last."""
+        return self._last_origins[key]
 
     def chosen(self, candidate: SearchNode) -> list[dict[str, object]]:
         """Say who suggested each change of a candidate, in the order of the changes."""
@@ -328,6 +347,7 @@ class AiAgent(ContextProposer):
         for item in batch.candidates:
             key = SearchState(context.edits + item.state.edits).key
             self._origins.setdefault(key, origin)
+            self._last_origins[key] = origin
 
     def _tools(self, context: FailureContext, deadline: float) -> AiTools | None:
         """Return the tools, or None if one of the user's own keys is in the log."""
@@ -411,6 +431,11 @@ class AiAgent(ContextProposer):
         raise StrategyStopped(
             Termination.INFRASTRUCTURE_UNAVAILABLE,
             f"The AI was not available: {ending.reason}",
+            # The user must see these. A reason can name the provider as well.
+            final=any(
+                kind.value in ending.reason
+                for kind in (ErrorKind.PAYMENT_REQUIRED, ErrorKind.MODEL_MISMATCH)
+            ),
         )
 
     def _describe(

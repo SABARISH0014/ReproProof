@@ -153,3 +153,15 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **Tests:** `tests/test_ai_command.py` runs the whole command with fake services.
 - **`scripts/run_g3_live.py`** (Day 26, user only): gate G3. `Board` stands between the product and the providers, answers two Gemini requests with a made-up 429, and notes what was real. `judge`
   reads only the saved record, so `tests/test_run_g3_live.py` can judge it again. A new option of `repair` must be added to the list in that test, on purpose.
+- **`hybrid_search.py`** (Day 27): `hybrid_repair` runs `_HybridSearch`, a subclass of the shared loop, with a `HybridStrategy(rules, ai)`. It swaps `self.propose` between the rules and the `AiAgent`.
+  `HybridStrategy.record()` has the origins, places and the first difference, also after `OwnKeyFound`. One strategy belongs to one search. `join_paths` keeps the label right if a state was found in two ways.
+- **Hooks in `search_loop.py`** for it: `start`, `take`, `is_waiting`, `strategy_ended`, and `follow_up` returns a reason. In the other searches they do what the code did before.
+- **`search_state.py`** (Day 27): `BOTH_RULE` marks an edit that both proposed. `SearchState.strategy` gives `rule`, `agentic` or `hybrid`.
+- **`tests/test_hybrid_search.py`:** the fixture `eight` lets the rules offer 8 versions, as Day 29 will.
+
+## 12. Moved from STATE.md on Day 27
+
+- **p57-d25-ai-command** (merged as `8bb922e`, tag `p57-d25-complete`): `repair --strategy ai --key-file` works, and one live run passed. The notice is asked before every run, only at a terminal. The AI learns
+  from failed attempts, and no rule repair ever follows it. The report has `strategy` and `ai`.
+- **p58-d26-g3** (merged as `3f2d61c`, tag `p58-d26-complete`): the AI goes on if one message repeats a known version and also asks something new. The G3 live run passed at the first attempt.
+- Day 24: `p54-d24-ai-agent` was merged as `9c36db5`, tag `p54-d24-complete`.

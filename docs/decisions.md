@@ -2074,3 +2074,97 @@ Approved by the user on 29 December 2026. Full process, because it touches the s
 - From the independent review (nothing blocked): the script does not count the attempts, and no test notices if the code changes after the live run. Both are up to the user.
 - From the recheck of the Codex fixes (nothing blocked): no test covers a call of Gemini that was refused first and finished later. The code treats it as finished, so the strict rule holds.
 - The rate limit is simulated, and the case is simple. `docs/gates/g3.md` lists what G3 does not prove.
+
+## Overview of Days 27 to 31, up to gate G4 (30 December 2026)
+
+Approved by the user on 30 December 2026. The details come with the plan of each day, which needs its own approval. Every day uses the full process.
+
+| Day | Work | Needs |
+|---|---|---|
+| 27 | Hybrid search inside the search loop: rules first, when to ask the AI, both origins. It combines the old Days 27, 28 and 30. No command, no real AI call. | - |
+| 28 | `repair --strategy hybrid`, and report version 2 with a correct `verified` and the origins. One live run by the user. | 27 |
+| 29 | One shared list, the AI's own order, how the list is cut, fixed versions | 27 |
+| 30 | Fixed-model mode, saved request counts, comparison script, draft of the protocol | 28, 29 |
+| 31 | Check the free limits, freeze the protocol, pilot run by the user, report, G4 | all |
+
+**Why the order inside the hybrid search matters.** With the shared list the rules try the 8 nearest versions, and there are 8 runs. If the AI were asked only when the rules have
+nothing left, it would never be asked for a failure that names one package. If its suggestions were then sorted together with the waiting rule candidates, they would change nothing,
+because an origin never affects the cost. The hybrid search would be the rule search under another name.
+
+- **`verified` (Day 28):** true only if a supplied oracle passed in both clean runs. Limited repairs are still published, with `verified: false`. The frozen contract allows this. Old
+  reports stay readable.
+- **Shared list (Day 29):** only packages that the failure names, and the 8 nearest installable versions of each. The AI search tests in its own order.
+- **Cutting the list (Day 29), decided:** the nearest version of each package in turn, so that each package keeps an equal share. With 3 packages of 8 versions and 18 places, each keeps 6.
+  This closes the open point of 29 December.
+- **Fixed versions (Day 29), decided:** upper limits for pip (`PIP_CONSTRAINT`), so pip 25.0.1 and its messages stay. There is one shared source of limits, and the list is made for each case:
+  only the package that is tested in that case is left out, because it can be a dependency in another case. The user makes the lists with a script, because the source is in the private folder.
+  All searches also read the same saved index data.
+- **Fixed model (Day 30), decided:** Gemini `gemini-3.5-flash-lite` for all AI and hybrid runs of the comparison, without switching. At 500 requests a day, 144 jobs with 8 requests need 3
+  days. Groq and OpenRouter would need about 24 days. Its free limits are checked again on Day 31.
+- **Request counts (Day 30):** saved outside the repository and counted before sending. A job does not start if fewer than 8 requests are left for that day.
+- **Comparison script (Day 30):** one job at a time, a check for leftover containers between the jobs, 120 seconds for a step of the new cases, access to their folder, and one consent for each
+  session.
+- **Protocol (draft on Day 30, frozen on Day 31 before the first run):** cases, order, limits, model, repeats, how a job that Docker stopped is repeated, and what is reported: repairs within 1, 2,
+  4 and 8 tries, total tries and time, waiting for the AI separately, groups A, B and C separately, how many group B cases share a cause, and all "unavailable", "stopped" and "interrupted" jobs.
+  Fallback repairs do not count as rule search.
+- **Unavailable jobs (for the protocol of Day 30), decided by the user:** every "unavailable" job is repeated in the same way, whether or not it found a repair. Its first run stays in the raw results.
+  The number of unavailable jobs is reported for each strategy.
+- **Pilot (Day 31):** the 10 harder cases may be used, with psutil and ormsgpack as a proposal for the other two. One round is 36 jobs, with at most 192 AI requests and 6 hours. The user first
+  repeats the measuring of the harder cases.
+- **After the pilot the 10 harder cases no longer count as unseen.** New task: choose separate held-out cases before the freeze on Day 58.
+
+| Day | What blocks, besides the list in AGENTS.md | Known limit |
+|---|---|---|
+| 27 | The rule or AI search changes, a wrong origin, an exceeded limit | The number of rule tries is not tuned |
+| 28 | A limited repair says `verified: true`, a key leaks | Old reports keep the old meaning |
+| 29 | The searches see different versions | Packages that are not in the list of limits stay open |
+| 30 | The model switches, counts are too low, a gap in the protocol | Requests from outside our program are not counted |
+| 31 | A run before the freeze, a dropped job | Few cases, so weak statistics |
+
+## Day 27: the hybrid search (30 December 2026)
+
+Approved by the user on 30 December 2026. Full process, because it changes the search. `hybrid_search.py` is not connected to a command yet, and no real AI call was made.
+
+- **The rules go first, for 3 tries.** A try is a normal run of a new candidate, also if it was interrupted. The AI is asked earlier only if no rule candidate waits.
+- **Why 3:** the rule search has offered 3 versions of each package since Day 14, and 5 of the 8 runs are left. The number was fixed before any search ran on the harder cases. **It must never be
+  changed because of results from the harder cases.**
+- **If the rules find a repair in the first 3 tries, the AI is not asked.** If the second check of the third try fails, there is no repair, so the AI is asked.
+- **The suggestions of the AI go next,** sorted by the shared ranking. The other candidates of the rules follow. The user approved this. It refines "rules first, then the shared ranking" of 29 December.
+- **A duplicate keeps both origins.** The AI can agree with a candidate of the rules that still waits. It is tested once, and no place of the 24 is used for the repeat. Only versions that were already
+  tested are refused. The first spelling of a version that any strategy offered is kept, so "2.3.0" repeats "2.3".
+- **A later failure** that names a new package is answered by the rules, and after the turn to the AI also by the AI. The AI is asked again about the original failure only after one of its own
+  suggestions has failed. If it then has no new idea, the rules go on.
+- **The limits are those of every search.** At least 3 of the 24 candidates stay for the AI. The first batch of the rules can still use 18, as in the rule search.
+- **If the AI is not available,** normal use goes on with the rules. A repair counts as usual. Without one the search ends as `infrastructure_unavailable`, not as "no repair", because a part of it could not
+  run. If a limit also left out candidates, it ends as `resource_limit`, and the reason names the AI too. In the fixed-model mode the waiting suggestions are tested, and then the search ends as unavailable. The mode of the `AiJob` decides, so there is no second switch.
+- **After a payment demand or an answer from a wrong model, the search stops at once,** also with candidates waiting. An own key stops the whole job, also while only the rules work.
+  Every other failed request, such as a refused one, counts as an AI that is not available.
+- **The record of every candidate** has the origins of each change (rule, or provider and model), who proposed the candidate, its place in the test order, and whether it was tested before or after the
+  AI was asked, which means that a request was sent. `rules_would_choose` says whether the rules alone would have tested it next. `first_difference` is the first place at which the AI changed the order, or nothing.
+  `stopped_by_ai` marks a stop inside the loop because the AI was missing or had to be stopped. Rule candidates may or may not have been waiting then. **A report must also read the status of the
+  search and the record of the AI:** the time of the AI can end a search as `timeout`, and a payment demand can come when the rules had nothing. Neither sets one of these two fields. Day 28 must not
+  conclude "the AI changed nothing" from the two fields alone. Day 28 puts this into the report.
+- **The label of a repair** is `hybrid` if both strategies had a part in it. The frozen contract already allows this word.
+- **The rule search and the AI search are unchanged.** 160 searches (five recorded failures, with and without a working index, with and without an oracle, four patterns of runs, both strategies)
+  gave the same complete records, traces and candidates before and after.
+
+**Known limits:**
+
+- The number 3 is not tuned. The hybrid search can differ from the rule search only from the fourth try on, or earlier if the rules have nothing left.
+- Until Day 29 the AI still sees more versions than the rules.
+- `rules_would_choose` compares one step, after the same earlier runs. After the first difference it does not tell what a whole rule search would have done.
+- The rules can use 21 of the 24 candidates, not 24. In rare searches with many two-package candidates this changes the last runs, although `first_difference` is empty. The independent review
+  saw it in 3 of 4,000 random searches, late in the search (places 8 to 10).
+- Suggestions that a limit cut are only in the record of the AI, not in the list of candidates.
+- When all 24 candidates are used, the AI is not asked any more, although it could still choose among the waiting ones.
+- The AI does not see the failures of the first 3 tries as questions of their own. It gets them as failed attempts.
+- From the independent review (nothing blocked): it found that the fixed-model mode could use an extra run for a candidate of the rules after the AI had become unavailable. This, the reason that
+  hid the missing AI, and missing tests were fixed.
+- **From the Codex review.** Fixed: an index error of the rules skipped the AI; a request after the very last run could mark a job as unavailable; a tested candidate that came back used a place;
+  "2.3" and "2.3.0" were two candidates; and only the first of two models was named for a change. Not changed, because the AI search does the same and both must stay comparable:
+  - *A waiting suggestion can be a repair after the AI became unavailable.* The status is `verified`, because two clean runs and the oracle passed. The `comparison` of the job is "unavailable".
+    **Days 28, 30 and 31 must decide by `comparison` first, and never count such a job as a repair in the comparison.** The user confirmed this on 30 December. The mark is a field of its own in the
+    saved report (`ai.details.ai.comparison`), so no script has to read the reason. Tests cover it for both searches.
+  - *A failed second check is not used as a new failure.* If it names another package, nobody is asked about it. This is so in all three searches since the bounded loop was built.
+  - *After a cancellation during a run, further AI requests can be sent,* within the limit of 8 for the job. No further candidate runs.
+- `AiAgent.chosen` works only for an AI search. Day 28 must take the origins of a hybrid repair from `HybridStrategy.record`.

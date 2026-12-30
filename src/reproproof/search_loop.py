@@ -308,9 +308,14 @@ class ContextProposer(ABC):
 
 
 class StrategyStopped(Exception):
-    """The strategy could not propose anything, for a reason of its own."""
+    """The strategy could not propose anything, for a reason of its own.
 
-    def __init__(self, status: Termination, reason: str) -> None:
+    `final` means that no other strategy may take over, because that would hide it.
+    """
+
+    def __init__(
+        self, status: Termination, reason: str, *, final: bool = False
+    ) -> None:
         if status not in (
             Termination.UNSUPPORTED,
             Termination.RESOURCE_LIMIT,
@@ -319,6 +324,7 @@ class StrategyStopped(Exception):
             raise ValueError("A strategy cannot end a search in this way")
         self.status = status
         self.reason = reason
+        self.final = final
         super().__init__(reason)
 
 
@@ -379,6 +385,10 @@ class SearchOutcome:
             "diff": self.patch.diff if self.patch is not None else None,
             "unknown": list(self.unknown),
         }
+
+
+# Why an expansion queued nothing, although the failure names a line to edit.
+NO_ROOM = "a limit left no candidate"
 
 
 class _Ended(Exception):
@@ -565,7 +575,7 @@ class _Search:
             # No candidate could be used, so do not ask the index either.
             self.limited = True
             self.reject(Rejection(Reason.BUDGET, "no candidate left to generate"))
-            return "a limit left no candidate"
+            return NO_ROOM
         # Building the graph takes time too, so this check comes last.
         left = self.limits.wall_seconds - self.meter.begin()
         self.expanded += 1
@@ -610,6 +620,9 @@ class _Search:
         if isinstance(self.propose, ContextProposer):
             # The limit below must not depend on the order of the suggestions.
             proposals = tuple(sorted(proposals, key=_shared_order))
+        proposals = self.respell(proposals)
+        repeats = tuple(item for item in proposals if self.is_known(node, item))
+        proposals = tuple(item for item in proposals if item not in repeats)
         room = max(0, cap - self.meter.generated)
         if len(proposals) > room:
             self.limited = True
@@ -620,8 +633,9 @@ class _Search:
                 )
             )
         lifted = []
-        for proposal in proposals[:room]:
-            self.meter.generate(len(edited) + 1)
+        for proposal in repeats + proposals[:room]:
+            if proposal not in repeats:
+                self.meter.generate(len(edited) + 1)
             candidate = self.lift(node, proposal, graph)
             if candidate is None:
                 continue
@@ -631,9 +645,15 @@ class _Search:
         self.queue.add(replace(batch, candidates=tuple(lifted)))
         if lifted:
             return ""
-        return (
-            "a limit left no candidate" if self.limited else "no installable candidate"
-        )
+        return NO_ROOM if self.limited else "no installable candidate"
+
+    def respell(self, proposals: tuple[Candidate, ...]) -> tuple[Candidate, ...]:
+        """Give equal versions one spelling, if two strategies can spell them."""
+        return proposals
+
+    def is_known(self, node: SearchNode, proposal: Candidate) -> bool:
+        """Tell whether this only repeats a known candidate and so needs no room."""
+        return False
 
     def failed_runs(self) -> tuple[RunRecord, ...]:
         return tuple(run for run in self.runs if run.status is RunStatus.FAILED)
@@ -649,26 +669,33 @@ class _Search:
                 found.add((package, constraint.removeprefix("==")))
         return frozenset(found)
 
-    def follow_up(self, node: SearchNode, log: LogEvidence) -> None:
-        """Ask for more after a failure. A strategy that cannot answer ends nothing."""
+    def follow_up(self, node: SearchNode, log: LogEvidence) -> str:
+        """Ask for more after a failure. A strategy that cannot answer ends nothing.
+
+        Return why nothing was queued, or an empty text.
+        """
         try:
-            self.expand(node, log, self.limits.generated)
+            return self.expand(node, log, self.limits.generated)
         except IndexErrorResponse:
             # Other candidates are still waiting, so go on without it.
             self.index_failed = True
             self.note(Action.SKIPPED, Reason.FAILED, "package index request failed")
         except StrategyStopped as error:
-            # Candidates that are already waiting still count.
-            if error.status is Termination.RESOURCE_LIMIT:
-                self.limited = True
-                self.strategy_limit = error.reason
-            elif error.status is Termination.INFRASTRUCTURE_UNAVAILABLE:
-                self.strategy_stopped = error.reason
-            self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
+            self.strategy_ended(error)
         except CapacityExceeded as error:
             # This failure names too many packages. Others may still work.
             self.limited = True
             self.note(Action.SKIPPED, Reason.BUDGET, str(error))
+        return ""
+
+    def strategy_ended(self, error: StrategyStopped) -> None:
+        """Note why the strategy stopped. Candidates that already wait still count."""
+        if error.status is Termination.RESOURCE_LIMIT:
+            self.limited = True
+            self.strategy_limit = error.reason
+        elif error.status is Termination.INFRASTRUCTURE_UNAVAILABLE:
+            self.strategy_stopped = error.reason
+        self.note(Action.SKIPPED, Reason.BUDGET, error.reason)
 
     def ask_again(self, baseline: LogEvidence) -> None:
         """Let the AI learn: ask about the original failure when nothing waits.
@@ -695,10 +722,10 @@ class _Search:
     def next_candidate(self) -> tuple[QueuedCandidate, RunKind]:
         if self.used[RunKind.NORMAL] < self.limits.runs:
             if len(self.queue):
-                return self.queue.pop(), RunKind.NORMAL
+                return self.take(), RunKind.NORMAL
         elif self.used[RunKind.EXTRA] < self.limits.extra_runs:
             while len(self.queue):
-                item = self.queue.pop()
+                item = self.take()
                 if len(item.state.edits) > 1:
                     return item, RunKind.EXTRA
                 # One-edit candidates never use the extra runs.
@@ -706,6 +733,9 @@ class _Search:
         elif len(self.queue):
             self.limited = True
         raise self.finished()
+
+    def take(self) -> QueuedCandidate:
+        return self.queue.pop()
 
     def finished(self) -> _Ended:
         """Describe a search that has nothing left it may run."""
@@ -836,6 +866,12 @@ class _Search:
         if isinstance(self.propose, ContextProposer):
             self.propose.check_log(log)
 
+    def start(self, baseline: LogEvidence) -> str:
+        """Ask about the original failure. Return why nothing was queued."""
+        return self.expand(
+            self.root, baseline, self.limits.generated - self.limits.follow_up_reserve
+        )
+
     def search(self, baseline: LogEvidence) -> None:
         self.check_log(baseline)
         try:
@@ -859,9 +895,7 @@ class _Search:
         self.facts = target_facts(self.profile, self.target)
         if not self.facts.verified:
             raise UnverifiedTarget("A probed target profile is required")
-        reason = self.expand(
-            self.root, baseline, self.limits.generated - self.limits.follow_up_reserve
-        )
+        reason = self.start(baseline)
         if not len(self.queue):
             raise _Ended(
                 Termination.UNSUPPORTED
