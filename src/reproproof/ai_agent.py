@@ -10,6 +10,7 @@ from time import monotonic
 
 from reproproof.ai_facts import failure_facts
 from reproproof.ai_failover import (
+    ANSWERED,
     HELD_BACK,
     SHORTEST_TIMEOUT,
     AiJob,
@@ -182,6 +183,8 @@ class AiAgent(ContextProposer):
         # The same for the last suggestion of a state. In a hybrid search two models can
         # suggest the same one.
         self._last_origins: dict[StateKey, tuple[str, str]] = {}
+        # A payment demand or a wrong model. The user must see it, so nothing may follow.
+        self._final_stop = False
 
     def record(self) -> dict[str, object]:
         """Return what happened, without any fact, text, log or key."""
@@ -195,6 +198,22 @@ class AiAgent(ContextProposer):
     def asked(self) -> bool:
         """Whether any request was sent to a provider."""
         return self._job.usage.requests > 0
+
+    @property
+    def usable_answers(self) -> int:
+        """How many replies passed all checks and could be used."""
+        return sum(step.action == ANSWERED for step in self._job.steps)
+
+    @property
+    def rules_may_repair(self) -> bool:
+        """Whether the older rule-based method may still follow a hybrid search.
+
+        A request that got no usable answer does not forbid it. A usable answer does,
+        and so does every problem that must end the job.
+        """
+        return (
+            self.usable_answers == 0 and not self._final_stop and self._own_key is None
+        )
 
     @property
     def one_model(self) -> bool:
@@ -428,14 +447,15 @@ class AiAgent(ContextProposer):
             raise StrategyStopped(
                 Termination.RESOURCE_LIMIT, f"The AI reached a limit: {ending.reason}"
             )
+        # The user must see these. A reason can name the provider as well.
+        self._final_stop = any(
+            kind.value in ending.reason
+            for kind in (ErrorKind.PAYMENT_REQUIRED, ErrorKind.MODEL_MISMATCH)
+        )
         raise StrategyStopped(
             Termination.INFRASTRUCTURE_UNAVAILABLE,
             f"The AI was not available: {ending.reason}",
-            # The user must see these. A reason can name the provider as well.
-            final=any(
-                kind.value in ending.reason
-                for kind in (ErrorKind.PAYMENT_REQUIRED, ErrorKind.MODEL_MISMATCH)
-            ),
+            final=self._final_stop,
         )
 
     def _describe(

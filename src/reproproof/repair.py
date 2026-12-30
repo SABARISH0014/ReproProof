@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from difflib import unified_diff
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile, mkdtemp
 from time import monotonic
@@ -61,6 +62,7 @@ from reproproof.execution import (
     step_subprocess_executor,
 )
 from reproproof.failure_targets import RepairTargets
+from reproproof.hybrid_search import HybridStrategy, hybrid_repair
 from reproproof.interfaces import Argv, CommandPlan
 from reproproof.key_guard import (
     copy_safely,
@@ -137,13 +139,39 @@ class RepairReport:
     # What the AI did, and who suggested the candidate. Set only if the AI search began.
     ai: dict[str, object] | None = None
     ai_chosen: tuple[dict[str, object], ...] = ()
+    # Who proposed each candidate of a hybrid search. Set only if that search began.
+    hybrid: dict[str, object] | None = None
 
     @property
     def repair_validation(self) -> RepairValidation | None:
-        """Tell how far a published repair was checked. `verified` does not."""
+        """Tell how far a published repair was checked."""
         if self.outcome != "repaired":
             return None
-        return "full" if self.validation_mode == "supplied-oracle" else "limited"
+        return "full" if self.result.verified else "limited"
+
+
+def oracle_passed_twice(attempts: Sequence[Attempt]) -> bool:
+    """Whether the last two runs were candidate runs that a supplied oracle passed.
+
+    A repair is published directly after its second check. This reads the runs
+    themselves, so that no announced mode can make a repair verified. The step "oracle"
+    exists only with a supplied oracle.
+    """
+    # The first run is the baseline.
+    checked = attempts[1:][-2:]
+    return len(checked) == 2 and all(
+        item.step == "oracle" and item.state == JobState.SUCCESS for item in checked
+    )
+
+
+def check_repair_contract(result: RepairResult) -> RepairResult:
+    """Apply the contract's rules for verified repairs, whatever `verified` says.
+
+    The frozen contract checks the edits and the evidence only if `verified` is true. A
+    limited repair is published too, so it must pass the same checks. Raises ValueError.
+    """
+    RepairResult.model_validate(dict(result) | {"verified": True})
+    return result
 
 
 @dataclass(frozen=True)
@@ -605,6 +633,7 @@ def repair_project(
     own_keys: KeyRing | None = None,
     searched: tuple[str, KeyRing | None] | None = None,
     ai: StartAi | None = None,
+    hybrid: bool = False,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation.
 
@@ -615,7 +644,9 @@ def repair_project(
     `searched` is the hash of a source tree that `refuse_api_keys` has already searched,
     and the keys that it searched for. With other keys, everything is searched again.
     With `ai`, the AI chooses the candidates of the bounded search. The rule-based
-    methods are then never used, whatever happens to the AI.
+    methods are then never used, whatever happens to the AI. With `hybrid` as well, the
+    rules go first and the AI helps them. The single-pass method may then follow under the
+    same conditions as after the rules, but never after a usable answer of the AI.
     """
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
@@ -625,6 +656,8 @@ def repair_project(
         raise ValueError("Invalid install policy")
     if ai is not None and (search is None or own_keys is None):
         raise ValueError("The AI search needs search limits and the loaded keys")
+    if hybrid and ai is None:
+        raise ValueError("The hybrid search needs the AI")
     budget = JobBudget(
         timeout_seconds=wall_seconds,
         memory_mb=2048,
@@ -639,6 +672,7 @@ def repair_project(
     found: SearchOutcome | None = None
     fallback: Fallback | None = None
     agent: AiAgent | None = None
+    both: HybridStrategy | None = None
     full_logs = _FullLogs() if ai is not None else None
     validation_mode: Literal["install-only", "declared-tests", "supplied-oracle"] = (
         "supplied-oracle" if supplied_validation else "install-only"
@@ -764,17 +798,25 @@ def repair_project(
                 diff=diff,
                 tests=validation.tests if validation is not None else (),
             )
+            result = RepairResult(
+                job=job,
+                execution=execution,
+                candidate=candidate,
+                validation=validation,
+                evidence=evidence,
+                verified=outcome == "repaired" and oracle_passed_twice(attempts),
+            )
+            chosen: list[dict[str, object]] = []
+            if agent is not None and found is not None and found.candidate is not None:
+                chosen = (
+                    agent.chosen(found.candidate)
+                    if both is None
+                    else both.chosen_from_ai()
+                )
             return RepairReport(
                 outcome,
                 reason,
-                RepairResult(
-                    job=job,
-                    execution=execution,
-                    candidate=candidate,
-                    validation=validation,
-                    evidence=evidence,
-                    verified=outcome == "repaired",
-                ),
+                check_repair_contract(result) if outcome == "repaired" else result,
                 tuple(attempts),
                 install_policy,
                 validation_mode,
@@ -782,11 +824,8 @@ def repair_project(
                 method,
                 fallback,
                 agent.record() if agent is not None else None,
-                tuple(agent.chosen(found.candidate))
-                if agent is not None
-                and found is not None
-                and found.candidate is not None
-                else (),
+                tuple(chosen),
+                both.record() if both is not None else None,
             )
 
         if step_timeout is not None and step_timeout > wall_seconds:
@@ -1027,15 +1066,21 @@ def repair_project(
                     wheel_only=install_policy == "wheel-only",
                     now=clock,
                 )
+                if hybrid:
+                    both = HybridStrategy(propose, agent)
+            start = (
+                partial(search_repair, propose=agent or propose)
+                if both is None
+                else partial(hybrid_repair, strategy=both)
+            )
             try:
-                found = search_repair(
+                found = start(
                     text,
                     baseline_log,
                     target=target,
                     profile=profile,
                     allowed_edits=job.allowed_edits if text else (),
                     run=run_candidate,
-                    propose=agent or propose,
                     has_oracle=supplied_validation is not None,
                     # The job's own deadline can come before its time limit.
                     limits=replace(
@@ -1067,7 +1112,7 @@ def repair_project(
                         "unavailable", "Budget exhausted before publishing", chosen
                     )
                 return report("repaired", reason, chosen, two_clean_runs(), diff)
-            if agent is None:
+            if agent is None or (both is not None and agent.rules_may_repair):
                 fallback = find_fallback(
                     source.workspace,
                     text,
@@ -1075,10 +1120,10 @@ def repair_project(
                     found,
                     lambda: remaining() <= 0,
                 )
-            elif not agent.asked:
+            if agent is not None and not agent.asked:
                 reason = f"The AI was not asked. {reason}"
             # The older method uses rules, so it never follows an AI search.
-            if agent is not None or fallback is None:
+            if fallback is None:
                 return report(
                     "unavailable"
                     if status is Termination.INFRASTRUCTURE_UNAVAILABLE
@@ -1122,7 +1167,10 @@ def repair_project(
                 return report(
                     "not_repaired", "The candidate contains credential-shaped text"
                 )
-            accepted = run(candidate.candidate_id, candidate)
+            try:
+                accepted = run(candidate.candidate_id, candidate)
+            except OwnKeyFound as error:
+                return stopped_for_own_key(error)
             if accepted.step == "oracle" and accepted.state != JobState.SUCCESS:
                 return oracle_rejection(accepted, candidate)
             if accepted.startup_failed:
@@ -1135,7 +1183,10 @@ def repair_project(
                     "Budget exhausted before clean validation",
                     candidate,
                 )
-            confirmed = run(f"{candidate.candidate_id}-validation", candidate)
+            try:
+                confirmed = run(f"{candidate.candidate_id}-validation", candidate)
+            except OwnKeyFound as error:
+                return stopped_for_own_key(error)
             if confirmed.step == "oracle" and confirmed.state != JobState.SUCCESS:
                 return oracle_rejection(confirmed, candidate)
             if confirmed.state != JobState.SUCCESS:

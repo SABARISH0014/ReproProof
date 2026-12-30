@@ -33,7 +33,7 @@ from reproproof.search_structures import Termination
 from scripts.report_schema import validate_report_schema
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = ROOT / "docs/reports/v1.schema.json"
+SCHEMA = ROOT / "docs/reports/v2.schema.json"
 PLAIN = b"sample-widget==2.0"
 PINNED = re.compile(rb"^\xef?\xbb?\xbf?sample-widget[^=\r\n]*==([0-9.]+)", re.MULTILINE)
 

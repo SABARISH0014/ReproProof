@@ -19,6 +19,7 @@ from reproproof.contracts import JobState
 from reproproof.environment import CommandResult
 from reproproof.execution import Step
 from reproproof.job_output import JobReport, SearchReport
+from reproproof.job_report_v1 import read_report
 from reproproof.jobs import JobService
 from reproproof.repair import TIME_EXPIRED, Attempt
 from reproproof.search_loop import DEFAULT_LIMITS, RunKind
@@ -402,16 +403,27 @@ REPAIR_CHANGES: dict[str, tuple[Change, str]] = {
 }
 
 
+@pytest.mark.parametrize("version", ["1", "2"])
 @pytest.mark.parametrize("name", REPAIR_CHANGES)
 def test_a_repair_that_breaks_one_rule_does_not_count(
-    accepted: Path, name: str
+    accepted: Path, name: str, version: str
 ) -> None:
     spec, data = evidence_of(accepted, FIRST)
     inspect(accepted, spec, data)
     change, message = REPAIR_CHANGES[name]
     report = json.loads(data["report.json"])
     assert report["result"]["verified"] is True
+    if version == "1":
+        # The version of the retained evidence.
+        del report["hybrid"]
+        report["report_version"] = "1"
+        inspect(accepted, spec, {**data, "report.json": json.dumps(report).encode()})
     change(report)
+    if version == "2" and name in ("limited", "old report"):
+        # Version 2 refuses this contradiction by itself.
+        with pytest.raises(ValueError, match="does not match its checks"):
+            read_report(json.dumps(report))
+        return
     # Still `verified`: that field alone never makes a repair count.
     assert report["result"]["verified"] is True
     with pytest.raises(GateError, match=message):

@@ -12,17 +12,17 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 2. Status (30 December 2026)
 
-- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 26 are complete (tag `p58-d26-complete`).
+- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 27 are complete (tag `p59-d27-complete`).
 - **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
-- **Day 27:** the hybrid search is merged (tag `p59-d27-complete`). It is not connected to a command.
-- **CI in parts:** `p60-ci-split` splits pytest into 8 parts, and `ci-result` checks them (tag `p60-ci-split-complete` after the merge).
-- **Last full suite:** 8100 passed, 10 skipped (p60). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Day 28:** `repair --strategy hybrid` and report version 2, on branch `p61-d28-hybrid-command`. Tag after the merge: `p61-d28-complete`. Both live runs passed on 30 December 2026 (decisions.md, Day 28).
+- **CI in parts:** `p60-ci-split` splits pytest into 8 parts, and `ci-result` checks them (tag `p60-ci-split-complete`).
+- **Last full suite:** 8211 passed, 10 skipped (p61). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**After `p60-ci-split` is merged: the plan for Day 28, in a new session.** The user approves it before any code. It covers `repair --strategy hybrid` and report version 2 with a correct `verified` and
-the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
+**After Day 28 is merged: the plan for Day 29, in a new session.** The user approves it before any code. It covers one shared list for all three searches, the AI's own order, how the list is
+cut, and fixed versions. The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
@@ -36,8 +36,8 @@ the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decis
 - The live run passed on 29 December 2026 (decisions.md, Day 25). Own projects are allowed after the notice is accepted.
 - Later task: dependency conflicts as facts. Only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
 
-**Day 28:** if no AI provider is available, normal use goes on with the rules, and research runs record "unavailable". A payment demand or a wrong model stops the job. Limited repairs get `verified: false`
-(report version 2). Until then, never count repairs by `verified`. Read `comparison` first: a hybrid or AI job can be `verified` and still be "unavailable". Such a job is no repair in the comparison.
+**For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
+Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
 **Day 29** (decided on 30 December, decisions.md)
 - One shared list for all three searches: only packages that the failure names, and the 8 nearest installable versions of each. The AI search uses its own order. If the list is too long, take the
@@ -97,15 +97,13 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 - The search tries only two candidates with several packages. Conflicts such as "X depends on Y" mostly end as `unsupported`.
 - An index that answers pip with HTTP 503 leaves no trace in pip's output.
 - The AI gets no log text. Without a named package it is not asked, and facts can miss details of a conflict.
-- During an AI search, the output of every install is searched for own keys, but not the output of an import, a test or the oracle.
+- During an AI search, the output of every install is searched for own keys, but not the output of a build, an import, a test or the oracle.
 - Our own logs, reports and accepted projects can hold `api_key=...` and other forms that only `ai_hiding.py` knows (the user's decision).
 
 ## 7. Handover
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **From p56** (merged as `8c63242`): before the comparison the user repeats the measuring of the harder cases, to see whether the package index changed. Docker once stopped removing
-  containers (`CleanupFailed`); a restart helped.
-- **p59-d27-hybrid**: the rules go first for 3 tries, then the AI, and its suggestions are tested before the remaining rule candidates. The 3 must never be changed because of the harder cases.
-  Every candidate has its origins, its place and whether the AI was asked before. Module notes are in HISTORY.md, section 11. Merged as `616bd04`.
-- **p60-ci-split**: before the merge the user adds `ci-result` to the ruleset of `main`, because the `checks (...)` jobs no longer run pytest. Open Dependabot PRs then need a rebase.
+- **p61-d28-hybrid-command**: `repair --strategy hybrid` and report version 2. `verified` now needs a supplied oracle that passed twice. Read old and new reports with `read_report`
+  (`job_report_v1.py`), and never compare their `verified` values. When the single-pass method may follow is a table in decisions.md, Day 28. Older handovers are in HISTORY.md, section 13.
+- Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.

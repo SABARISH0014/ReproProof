@@ -24,14 +24,20 @@ RECEIVERS = {
 }
 
 
-def privacy_notice(providers: Collection[str]) -> str:
+def privacy_notice(providers: Collection[str], *, hybrid: bool = False) -> str:
     """Name only the providers whose key is loaded, because only they can get data."""
     named = [RECEIVERS[name] for name in ORDER if name in providers]
     if not named or len(named) != len(set(providers)):
         raise ValueError("Expected known AI providers with a loaded key")
     return "\n".join(
         (
-            "This sends data to free online AI services. Each of these may receive it:",
+            (
+                "The rules search first. If they need help, this sends data to free online "
+                "AI services. Each of these may receive it:"
+                if hybrid
+                else "This sends data to free online AI services. Each of these may "
+                "receive it:"
+            ),
             *(f"- {text}" for text in named),
             (
                 "Sent: names and pinned versions of the project's packages, the target system, "

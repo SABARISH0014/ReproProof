@@ -113,6 +113,23 @@ class HybridStrategy:
     # rules may or may not have been waiting then.
     stopped_by_ai: bool = False
 
+    def chosen_from_ai(self) -> list[dict[str, object]]:
+        """Name the models that proposed changes of the final candidate, if any did."""
+        if self.final is None:
+            return []
+        final = self.candidates[self.final]
+        return [
+            {
+                "package": package,
+                "version": final.versions[package],
+                "provider": origin["provider"],
+                "model": origin["model"],
+            }
+            for package in sorted(final.changes)
+            for origin in final.origins(package)
+            if origin["source"] == "ai"
+        ]
+
     def record(self) -> dict[str, object]:
         places = [
             item.place
@@ -240,6 +257,14 @@ class _HybridSearch(_Search):
         self.propose = self.strategy.ai
         try:
             return self.expand(self.root, baseline, self.limits.generated)
+        except StrategyStopped as error:
+            # This ends the search before its loop, so nothing else would note it.
+            if error.final or (
+                self.strategy.ai.one_model
+                and error.status is Termination.INFRASTRUCTURE_UNAVAILABLE
+            ):
+                self.strategy.stopped_by_ai = True
+            raise
         finally:
             self.propose = self.strategy.rules
 

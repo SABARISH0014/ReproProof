@@ -109,7 +109,9 @@ def test_job_outcomes_publish_expected_files(project: Path, outcome: str) -> Non
     expected = {"report.json", "logs.txt", "SHA256SUMS"}
     if outcome == "repaired":
         expected |= {ARCHIVE, "dependency.diff", "report.html", "RUN.txt"}
-        assert report.result is not None and report.result.verified
+        # Without a supplied oracle this is a limited repair.
+        assert report.result is not None and not report.result.verified
+        assert report.repair_validation == "limited"
         assert (
             settings.output / "dependency.diff"
         ).read_bytes() == report.result.execution.diff.encode()
@@ -366,7 +368,7 @@ def test_html_escapes_all_report_values_and_schema_is_pinned(project: Path) -> N
     assert "http:" not in html and "https:" not in html
     assert all(char not in html for char in ("\x1b", "\x01", "\u202e"))
     assert "\x01" not in read_report(folder).attempts[0].logs
-    schema = json.loads((ROOT / "docs/reports/v1.schema.json").read_bytes())
+    schema = json.loads((ROOT / "docs/reports/v2.schema.json").read_bytes())
     assert schema == JobReport.model_json_schema()
 
 
@@ -466,7 +468,7 @@ def test_archive_preserves_user_named_files_and_reports_safety_exclusions(
     instructions = (options.output / "RUN.txt").read_text()
     assert "Source paths were excluded" in instructions
     assert all(category in instructions for category in report.exclusions)
-    assert f"Verified platform: linux/arm64 ({execution})." in instructions
+    assert f"Tested platform: linux/arm64 ({execution})." in instructions
 
 
 def test_user_oracle_prefixed_directory_is_acquired_but_counted_only_in_zip(
@@ -863,7 +865,9 @@ def _matches_condition(value: Any, condition: dict[str, Any]) -> bool:
 @pytest.mark.parametrize(
     "mutation",
     [
-        "unverified",
+        "limited-verified",
+        "full-unverified",
+        "no-repair-validation",
         "wrong-state",
         "compatible-archive",
         "unavailable-success",
@@ -888,8 +892,16 @@ def test_report_model_and_schema_reject_contradictory_output(
 
     service = JobService(executor=FakeDocker("2.1"), index=FakeIndex())
     document = service.run(service.submit(request(project))).model_dump(mode="json")
-    if mutation == "unverified":
-        document["result"]["verified"] = False
+    if mutation == "limited-verified":
+        document["result"]["verified"] = True
+    elif mutation == "full-unverified":
+        document |= {
+            "validation": "supplied-oracle",
+            "test_oracle_existed": True,
+            "repair_validation": "full",
+        }
+    elif mutation == "no-repair-validation":
+        document["repair_validation"] = None
     elif mutation == "wrong-state":
         document["state"] = "failure"
     elif mutation == "compatible-archive":
@@ -903,6 +915,9 @@ def test_report_model_and_schema_reject_contradictory_output(
         outcome = mutation.removesuffix("-verified").replace("-", "_")
         document["outcome"] = outcome
         document["archive_sha256"] = None
+        # Only the flag may be wrong here.
+        document["repair_validation"] = None
+        document["result"]["verified"] = True
         document["state"] = {
             "compatible": "success",
             "not_repaired": "failure",
@@ -922,7 +937,7 @@ def test_report_model_and_schema_reject_contradictory_output(
         del document["archive_sha256"]
     with pytest.raises(ValidationError):
         JobReport.model_validate_json(json.dumps(document))
-    rules = json.loads((ROOT / "docs/reports/v1.schema.json").read_bytes())["allOf"]
+    rules = json.loads((ROOT / "docs/reports/v2.schema.json").read_bytes())["allOf"]
     assert any(
         _matches_condition(document, rule["if"])
         and not _matches_condition(document, rule["then"])
