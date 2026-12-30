@@ -260,9 +260,38 @@ class CandidateQueue:
             self._queue.push(state)
         return len(added)
 
-    def pop(self) -> QueuedCandidate:
-        """Remove the cheapest candidate, or raise EmptyQueue."""
+    def pop(self, *, first: CandidateSource | None = None) -> QueuedCandidate:
+        """Remove the cheapest candidate, or raise EmptyQueue.
+
+        With `first`, candidates of that origin come before all others.
+        """
+        if first is not None:
+            preferred = self.cheapest(first)
+            if preferred is not None:
+                self._queue.remove(preferred.state.key)
+                return self._waiting.pop(preferred.state.key)
         return self._waiting.pop(self._queue.pop().key)
+
+    def cheapest(
+        self, source: CandidateSource, *, edits: int = 1
+    ) -> QueuedCandidate | None:
+        """Return the cheapest waiting candidate of this origin, and leave it there.
+
+        `edits` is the smallest number of edits that counts.
+        """
+        return next(
+            (
+                item
+                for item in self.ordered()
+                if len(item.state.edits) >= edits
+                and any(origin.source == source for origin in item.origins)
+            ),
+            None,
+        )
+
+    def __contains__(self, key: StateKey) -> bool:
+        """Tell whether this state is waiting."""
+        return key in self._waiting
 
     def ordered(self) -> tuple[QueuedCandidate, ...]:
         """List the waiting candidates in the order pop would return them."""

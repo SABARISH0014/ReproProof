@@ -58,6 +58,7 @@ from reproproof.ai_tools import (
 )
 from reproproof.classifier import classify
 from reproproof.failure_targets import RequestedRequirement, repair_targets
+from reproproof.job_output import ai_report
 from reproproof.python_index import (
     Distribution,
     IndexErrorResponse,
@@ -1409,6 +1410,29 @@ def test_an_ai_that_becomes_unavailable_says_so() -> None:
     assert outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
     assert "The AI was not available" in outcome.result.reason
     assert len(case.world.order) == 3
+
+
+def test_a_waiting_suggestion_can_still_be_a_repair_without_the_ai() -> None:
+    """The repair is real, and the job says that the AI was missing."""
+    index = {"sample": RELEASES, "other-kit": (release("1.1", NATIVE),)}
+    script = turn(listing()), turn(fix("2.1"), fix("2.3")), http("gemini", 401)
+    case = Case(*script, index=index)
+    case.agent._read_log = lambda evidence: b""
+    case.job = case.agent._job = case.world.job("gemini", mode=Mode.FIXED)
+    ran: list[dict[str, str]] = []
+
+    def result(pins: dict[str, str]) -> RunResult:
+        ran.append(pins)
+        return failed("other-kit", "1.0") if pins == {"sample": "2.1"} else PASSED
+
+    outcome = search(case, result)
+    assert outcome.result.status is Termination.VERIFIED
+    # One failed run, and then the two clean runs of the suggestion that waited.
+    assert ran == [{"sample": "2.1"}, {"sample": "2.3"}, {"sample": "2.3"}]
+    assert case.job.usage.requests == 3
+    # A field of its own in the report, so no script has to read the reason.
+    report = json.loads(ai_report(case.agent.record()).model_dump_json())
+    assert report["details"]["ai"]["comparison"] == "unavailable"
 
 
 def test_a_failed_test_run_is_told_without_its_output() -> None:
