@@ -2168,3 +2168,36 @@ Approved by the user on 30 December 2026. Full process, because it changes the s
   - *A failed second check is not used as a new failure.* If it names another package, nobody is asked about it. This is so in all three searches since the bounded loop was built.
   - *After a cancellation during a run, further AI requests can be sent,* within the limit of 8 for the job. No further candidate runs.
 - `AiAgent.chosen` works only for an AI search. Day 28 must take the origins of a hybrid repair from `HybridStrategy.record`.
+
+## 30 Dec 2026: the CI tests run in parts
+
+The user approved this plan and its conditions. Lighter process: only the way CI runs changes.
+
+- **Why:** pytest took about 94% of a CI run, and a run took about 22 minutes on Windows.
+- **Parts:** 4 on Windows, 2 on Ubuntu and 2 on macOS, next to one `checks` job per system for lint, types and the other checks. No test was changed or left out.
+- **Split by test file, automatically.** `scripts/ci_split.py` is a pytest plugin. Every part collects all tests and keeps its own files. A short list of slow files only balances the parts.
+  A file that is not listed always gets a part.
+- **`ci-result` passes only if** both jobs passed, every part left its record, the parts of a system collected the same tests, and together ran each of them exactly once. A test that skips itself
+  counts as run and is shown separately.
+- **Names:** the ruleset of `main` requires the three `checks (...)` jobs. They keep their names but no longer run pytest, so **the ruleset must also require `ci-result`**. The user adds it.
+- **`ci-result` is never skipped,** because GitHub counts a skipped required job as passed. It is therefore red in a manual run of this workflow (the S4 Rust probe). The evidence of the probe is not affected.
+- New action: `actions/download-artifact`, from GitHub, pinned to a commit. No new Python package.
+
+**Known limits:** the slowest file alone takes almost 6 minutes on Windows, so more parts would not help. If the list of slow files becomes outdated, the parts are uneven, but no test is lost.
+Open pull requests need an update from `main` before they have a `ci-result`.
+
+**From the Codex review.** One finding blocked, and all three are fixed:
+
+- **A cancelled job could be missed.** GitHub can report "success" for a whole matrix although one job was cancelled before it had a runner. This was seen in a real public run. `ci-result` now reads GitHub's
+  list of all jobs of this attempt, and each of the 11 expected jobs must be there exactly once with "success". For this, only `ci-result` may also read Actions data (`actions: read`).
+- **A repeated matrix entry** could run a part twice and leave one record. The same list shows it.
+- **Options such as `--setup-only`** could count a test whose body never ran. A test now counts only if its body ran, or if it was skipped or failed.
+
+If the record of a passed part is deleted by hand, `ci-result` stays red until that part runs again.
+If GitHub's list is a moment behind, a finished job could still look open, and `ci-result` would be red without a reason. Running `ci-result` again is then enough.
+
+**From the independent review** (nothing blocked). Fixed: a test file that no part collects now makes `ci-result` red, and tests fix the exact pytest command and forbid a condition on any step of `ci-result`.
+Not changed:
+
+- A manual run on the branch of an open pull request puts a red `ci-result` on it. The normal CI run must then be repeated. This is the safe direction.
+- A test file named `test_*.py` in which nothing is collected, such as one that skips itself as a whole on one system, makes `ci-result` red. No file does this today.
