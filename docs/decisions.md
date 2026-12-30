@@ -2048,3 +2048,29 @@ checked on the public index. The design, together with the rule for names above 
   version, and an entry whose needed package is hidden is left out.
 - Only the AI gets these facts. The results of the rule search must stay the same.
 - The privacy notice must then say what is new.
+
+## Day 26: the early ending and gate G3 (29 December 2026)
+
+Approved by the user on 29 December 2026. Full process, because it touches the search and gate evidence.
+
+- **The AI's conversation now ends only if every call of its message was a refused repeat.** Before, one repeated version ended it, also if the same message asked something new. The limits of 5
+  questions for each failure and 8 requests for each job did not change. The Day 25 live run is from before this fix.
+- **`scripts/run_g3_live.py` runs the normal command with another sender.** It uses the options `start_ai` and `index` of `JobService`, as the tests do. The product got no switch for a
+  simulated failure, and tests check that.
+- **Repeated tool calls (the user's rule):** a call by Groq that repeats finished work of Gemini passes only if its answer was the saved one and the package index was not asked again. The number is
+  recorded. An answer that nobody could see does not pass. All rules are in `docs/gates/g3.md`, written before the live run.
+- **From the Codex review (two findings, both fixed):** a call by Groq that repeats a refused call of Gemini is now counted separately, because no work was finished for it. The G3 run also stops
+  before sending if the key file was changed after the user confirmed the accounts.
+- **At most two live attempts.** A real failure of a provider, also a refused reply with HTTP 200, never passes and uses up no attempt, but the user decides about every further run.
+- **The live run of 30 December 2026 passed at the first attempt** (run by the user). Gemini listed the versions, two simulated rate limits followed, and Groq suggested psutil 6.1.1 for 5.9.7. No call was
+  repeated. The record is `docs/evidence/ai-live/g3-20261230T032500Z.json`, and the report is outside the repository, in `E:\rp-logs\d26-live-2`. Two earlier starts sent nothing.
+- **The Day 22 and Day 25 records only support G3.** `ai_failover.py`, `ai_provider.py` and `ai_keys.py` have changed since Day 22, and `ai_agent.py` since Day 25.
+
+**Known limits:**
+
+- After the fix, a repeat next to a useless call can cost further requests, up to the limits above.
+- `report.json` cannot tell that a failure was simulated. Only the G3 record can.
+- A malformed call never stands next to a repeat: a reply with one is refused as a whole, as before.
+- From the independent review (nothing blocked): the script does not count the attempts, and no test notices if the code changes after the live run. Both are up to the user.
+- From the recheck of the Codex fixes (nothing blocked): no test covers a call of Gemini that was refused first and finished later. The code treats it as finished, so the strict rule holds.
+- The rate limit is simulated, and the case is simple. `docs/gates/g3.md` lists what G3 does not prove.

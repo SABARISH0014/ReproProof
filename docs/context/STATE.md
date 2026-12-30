@@ -10,17 +10,18 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
   Three searches: rules (RADRS-R), AI (RADRS-A) and hybrid (RADRS-H).
 - Repo: https://github.com/SABARISH0014/ReproProof, local `E:\ReproProof`. Windows ARM64, Docker Desktop, WSL2.
 
-## 2. Status (29 December 2026)
+## 2. Status (30 December 2026)
 
 - **Day 24 is complete.** `p54-d24-ai-agent` was merged as `9c36db5`, tag `p54-d24-complete`. Latest version tag: v0.2.0. G1 and G2 passed.
 - **Built:** the rule search in the `repair` command, three AI providers with switching, hiding rules, key guard, AI tools and AI agent.
-- **Day 25 is on branch `p57-d25-ai-command`:** `repair --strategy ai` with key file, privacy notice and learning from failed attempts. The live run passed.
-- **Last full suite:** 7857 passed, 10 skipped (p57). `check_g0_signoff` shows S7 as "partly", a known open item.
-- **Gates ahead:** G3 Day 26, G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
+- **Day 25 is complete** (merged as `8bb922e`, tag `p57-d25-complete`): `repair --strategy ai` with key file, privacy notice and learning from failed attempts. The live run passed.
+- **Day 26:** the early ending of the AI's conversation is fixed, and the live run of gate G3 passed (`docs/gates/g3.md`). G3 is complete when the pull request is green on all three systems.
+- **Last full suite:** 7915 passed, 10 skipped (p58). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**Finish Day 25: commit, pull request and merge when the user says so. Then Day 26 in a new session.**
+**After `p58-d26-g3` is merged: write the plan for Days 27-30, the hybrid search, in a new session.** The user approves it before any code. It must not be a session that built or measured the harder cases.
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
@@ -30,14 +31,9 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 4. Open tasks with deadlines
 
-**Day 25** (on branch `p57-d25-ai-command`)
+**Left from Day 25**
 - The live run passed on 29 December 2026 (decisions.md, Day 25). Own projects are allowed after the notice is accepted.
 - Later task: dependency conflicts as facts. Only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
-
-**Day 26**
-- **First task, before any comparison run:** the AI's conversation ends too early if one message repeats a known version and also asks something new (`ai_agent.py`, `nothing_new`). End it only
-  if every call of the message was a refused repeat. With a test.
-- Gate G3, a live repair led by the AI, with switching after a simulated failure.
 
 **Days 27-30 (hybrid):** if no AI provider is available, automatic mode uses the rule search. AI-only and hybrid research runs record "unavailable".
 
@@ -78,7 +74,7 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 - **Roles:** the user approves each plan before coding, runs Codex, live and privileged steps, says when to commit, merges and tags.
 - **Keys** are outside the repo. Agents never open, print or ask for them. Only the user runs live scripts (`run_ai_live.py`, `run_ai_failover_live.py`,
-  `run_g2_acceptance.py`, `verify_case.py`).
+  `run_g2_acceptance.py`, `run_g3_live.py`, `verify_case.py`).
 - **Real AI calls** by our scripts get only made-up text or our approved test cases. The user may use own projects with `--strategy ai`. If a live record shows `above_estimate` true, tell the user.
 - **`OwnKeyFound` stops the whole job:** no retry, no switch. Record only the fixed place, never a part of the key or its line.
 - **Never print, log or save a tool result or a `Request`.** Tests read the real contents, such as `str(asdict(request))`, not the printed form.
@@ -103,8 +99,9 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p57-d25-ai-command:** `repair --strategy ai --key-file` works, and one live run passed. The notice is asked before every run, only at a terminal. The AI learns from failed attempts, and
-  no rule repair ever follows it. The report has `strategy` and `ai`. The order that is left is in section 3. Module notes are in HISTORY.md, section 11.
+- **p57-d25-ai-command** (merged as `8bb922e`, tag `p57-d25-complete`): `repair --strategy ai --key-file` works, and one live run passed. The notice is asked before every run, only at a terminal. The AI learns from failed attempts, and
+  no rule repair ever follows it. The report has `strategy` and `ai`. Module notes are in HISTORY.md, section 11.
 - **From p56** (merged as `8c63242`): before the comparison the user repeats the measuring of the harder cases, to see whether the package index changed. Docker once stopped removing
   containers (`CleanupFailed`); a restart helped.
-- **Next session:** Day 26, gate G3. It must not be the session that built or measured the harder cases.
+- **p58-d26-g3**: the AI goes on if one message repeats a known version and also asks something new. The G3 live run passed at the first attempt, so the second attempt is not needed. Module notes are in
+  HISTORY.md, section 11. Open: the green checks of the pull request.

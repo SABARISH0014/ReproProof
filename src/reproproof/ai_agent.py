@@ -283,8 +283,11 @@ class AiAgent(ContextProposer):
                     if box.batch.candidates:
                         origin = answer.requested.provider, answer.answered
                         self._note_origin(context, box.batch, origin)
-                    elif {item[3] for item in box.refused[refused:]} == {ALREADY_TRIED}:
-                        # It only repeats itself, so another question would be wasted.
+                    elif [item[3] for item in box.refused[refused:]] == [
+                        ALREADY_TRIED
+                    ] * len(answer.message.calls):
+                        # Every call only repeats what is known, so another question
+                        # would be wasted. Any other call can still lead to a new idea.
                         this.result = "nothing_new"
                         break
                 if box.batch.candidates:

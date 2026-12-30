@@ -1,0 +1,158 @@
+{
+  "date": "2026-12-30T03:25:00+00:00",
+  "test": "gate G3: one real AI repair with a simulated rate limit",
+  "case": "py-psutil-arm64-repair",
+  "accounts_checked": [
+    "gemini",
+    "groq",
+    "openrouter"
+  ],
+  "tool_sha256": "792e32bd5346045696e9163c524478d2498dd52bedb0eb3d785fdeb735a040d6",
+  "script_sha256": "79f2a56abb7eb1c9f1aaa1fd28171949eb432d088dc2aceb8918933464c6033e",
+  "exit_code": 0,
+  "report_sha256": "5ee70f0028a4459fc3dd6372fe8b03fb42c1d84f6ed350748053f5658c80f2bc",
+  "requests": [
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "sent": "real",
+      "ended": "answered",
+      "http_status": 200,
+      "outcome": "accepted",
+      "action": "answered",
+      "wait_seconds": null,
+      "tools_called": [
+        "list_dependencies"
+      ],
+      "input_tokens": 460,
+      "above_estimate": false
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "sent": "real",
+      "ended": "answered",
+      "http_status": 200,
+      "outcome": "accepted",
+      "action": "answered",
+      "wait_seconds": null,
+      "tools_called": [
+        "list_versions"
+      ],
+      "input_tokens": 514,
+      "above_estimate": false
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "sent": "simulated",
+      "ended": "answered",
+      "http_status": 429,
+      "outcome": "rate_limited",
+      "action": "retry",
+      "wait_seconds": 2.0,
+      "tools_called": [],
+      "input_tokens": null,
+      "above_estimate": null
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "sent": "simulated",
+      "ended": "answered",
+      "http_status": 429,
+      "outcome": "rate_limited",
+      "action": "switch",
+      "wait_seconds": null,
+      "tools_called": [],
+      "input_tokens": null,
+      "above_estimate": null
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "sent": "real",
+      "ended": "answered",
+      "http_status": 200,
+      "outcome": "accepted",
+      "action": "answered",
+      "wait_seconds": null,
+      "tools_called": [
+        "suggest_fix"
+      ],
+      "input_tokens": 660,
+      "above_estimate": false
+    }
+  ],
+  "first_groq_request_holds": [
+    {
+      "tool": "list_dependencies",
+      "included": "yes"
+    },
+    {
+      "tool": "list_versions",
+      "included": "yes"
+    }
+  ],
+  "repeated_calls": 0,
+  "repeats": [],
+  "repeats_of_refused_calls": [],
+  "index_requests": [
+    {
+      "package": "psutil",
+      "ai_requests_before": 2
+    }
+  ],
+  "report": {
+    "outcome": "repaired",
+    "repair_validation": "full",
+    "search_status": "verified",
+    "strategy": "ai",
+    "ai_chosen": [
+      {
+        "package": "psutil",
+        "version": "6.1.1",
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      }
+    ],
+    "ai_switched": true,
+    "ai_tried_providers": [
+      "gemini",
+      "groq"
+    ],
+    "ai_requests": 5,
+    "ai_tokens": 9635,
+    "ai_tool_calls": 3,
+    "runs": [
+      {
+        "label": "baseline",
+        "state": "failure"
+      },
+      {
+        "label": "search-1",
+        "state": "success"
+      },
+      {
+        "label": "search-1-check",
+        "state": "success"
+      }
+    ],
+    "elapsed_seconds": 33.516,
+    "image_digest": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+  },
+  "checks": {
+    "repaired_with_full_validation": true,
+    "ai_used_the_tools": true,
+    "rate_limit_simulated_twice": true,
+    "groq_finished_the_job": true,
+    "groq_got_the_finished_work": true,
+    "repeats_used_the_saved_answer": true,
+    "index_asked_once_for_each_package": true,
+    "one_baseline": true,
+    "no_payment_demand": true,
+    "accounts_checked_before": true
+  },
+  "result": "passed",
+  "uses_up_an_attempt": true
+}

@@ -151,3 +151,5 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 - **`jobs.py`:** `use_keys` takes the loaded keys. Tests give fake AI services with `start_ai=`.
 - **`search_state.py`:** `AI_RULE` marks edits of the AI, and decides between the labels `rule` and `agentic`.
 - **Tests:** `tests/test_ai_command.py` runs the whole command with fake services.
+- **`scripts/run_g3_live.py`** (Day 26, user only): gate G3. `Board` stands between the product and the providers, answers two Gemini requests with a made-up 429, and notes what was real. `judge`
+  reads only the saved record, so `tests/test_run_g3_live.py` can judge it again. A new option of `repair` must be added to the list in that test, on purpose.

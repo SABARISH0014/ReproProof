@@ -1325,6 +1325,46 @@ def test_an_ai_that_repeats_itself_is_stopped() -> None:
     assert "the AI suggested nothing new" in outcome.result.reason
 
 
+@pytest.mark.parametrize(
+    "other",
+    [
+        listing(),
+        call("list_dependencies"),
+        fix("9.9"),
+        fix("1.0", "unknown"),
+    ],
+)
+@pytest.mark.parametrize("repeat_first", [True, False])
+def test_a_repeat_next_to_something_else_does_not_end_the_conversation(
+    other: dict[str, object], repeat_first: bool
+) -> None:
+    both = [fix("2.1"), other] if repeat_first else [other, fix("2.1")]
+    case = Case(
+        turn(listing()),
+        turn(fix("2.1")),
+        # The second conversation.
+        turn(*both),
+        turn(listing()),
+        turn(fix("2.4")),
+    )
+    outcome = search(
+        case,
+        lambda pins: PASSED if pins == {"sample": "2.4"} else failed("sample", "2.1"),
+    )
+    assert outcome.result.status is Termination.VERIFIED
+    assert results_of(case) == ["suggested", "suggested"]
+    reasons = [item["reason"] for item in case.failure["refused_suggestions"]]
+    assert reasons.count(ALREADY_TRIED) == 1
+
+
+def test_several_repeats_in_one_message_end_the_conversation() -> None:
+    case = Case(turn(listing()), turn(fix("2.1")), turn(fix("2.1"), fix("2.1.0")))
+    outcome = search(case, lambda pins: failed("sample", "2.1"))
+    assert results_of(case) == ["suggested", "nothing_new"]
+    assert len(case.world.order) == 3
+    assert outcome.result.status is Termination.EXHAUSTED
+
+
 @pytest.mark.parametrize("last", [GIVE_UP, turn(listing())])
 def test_an_ai_without_a_new_idea_ends_the_search(last: Step) -> None:
     case = Case(turn(listing()), turn(fix("2.1")), last)
