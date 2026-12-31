@@ -2779,3 +2779,108 @@ The other findings are in the known limits above.
 
   The same Gemini model chose the far version without the sentence and a near one with it. This fits the purpose of the sentence. But it is one run each, the answers of a model vary, and p65 also had no limits and no saved index data. It proves nothing.
 - **Not seen live:** a switch from IPv6 to IPv4 and a cut reply. Both are only tested with a fake network, and the switch also with real connections on this laptop, in the independent review.
+
+## Day 30, part 2a: checks before the comparison, `p68` (31 December 2026)
+
+Approved by the user with the coding plan. Part 2 is split: `p68` builds everything that runs before the freeze, `p69` builds `run`, `freeze`, `report` and the draft of the protocol. Both use the full process, because they touch AI requests, containers and research evidence.
+No comparison ran, and nothing is frozen.
+
+**Decided with the coding plan**
+
+1. **A step that crashes or runs out of memory** is treated like a timeout: if the connection and Docker work directly after the job, it is a failed try, otherwise an outage. The report counts crashes and out-of-memory stops for each strategy.
+2. **The script or the laptop stops during a job:** each start is saved before the job. A start without a report is an outage and uses up one repeat.
+3. **The 9 trial jobs** before the freeze: `run --trial` accepts only psutil, ormsgpack and the control. It has its own folder and is never counted. Its results never change the prompt, the ranking or the limits. Only real bugs in the script are fixed.
+4. **The repeated measuring** is compared with the first one by the script for the D10 file. "Different" blocks the freeze, and the old results are never replaced.
+5. **Slow cases:** the user writes "yes" or "no" in a private file. "No" means that the version did not really work, and the case does not count as repairable. Without an answer the script stops and names only the file.
+6. **Freeze (`p69`):** it saves the commit and the hashes of the code, prompt, limits, case files, index data, model settings and case order. `run` refuses to start if one differs or if a tracked file has changes that are not committed.
+7. **Accepted known limits of the counting:** a killed oracle looks like a lost index and is an outage; a short network failure that is over before the check is a failed try; a timeout of the oracle ends the whole search, for all three strategies. The report shows how often each could have applied, if the program can recognise it.
+
+**What stays from one job to the next** (checked in the code, for the protocol)
+
+| What | Kept? |
+|---|---|
+| pip downloads and built files | no. `PIP_NO_CACHE_DIR=1`, and each try has a new container that is removed (`--rm`) |
+| Docker images | the two pinned images stay the same. Nothing is built or pulled, so there are no new layers |
+| index answers | only inside one job (`JobIndex`). Comparison jobs use the saved index data |
+| files that Windows and Docker keep in memory, and the caches of PyPI's servers | outside our control. The first job of a case can be a little slower. The order of the strategies rotates from case to case, so this does not always hit the same one |
+
+So every strategy starts with nothing installed, downloaded or asked before, in a new container from the same pinned image. The check directly before each job starts both images, so they are read from the disk before every job, also before the first. With a number of cases that cannot be divided by three, one strategy is first once more than another. This can change times a little, not whether a repair is found. We do not know whether Gemini keeps a repeated prompt for a short time. That could only change the times of AI and hybrid.
+
+**Changes in `src/`.** The searches, the prompt, the tools and all job limits are unchanged.
+
+- `GEMINI_31` in `ai_settings.py`: `gemini-3.1-flash-lite`, on the list of free models but not in `PROVIDERS`, so normal use never asks it. Google's page names it as stable, with function calling, and it ends on 7 May 2027 at the earliest. Its limits are from the user's page of 11 December.
+- `AiJob(model=...)` only with `Mode.FIXED` and only for its one provider. `GeminiProvider` takes other settings only of Gemini.
+- `JobService(more_cases=...)` opens a second folder of cases. No command sets it, so the normal command still refuses the harder cases.
+
+**The commands** (`scripts/run_comparison.py`: `settings`, `check`, `first-error`, `model-test`; and `scripts/name_repairable_cases.py`)
+
+- Paths are in `reproproof-comparison/settings.txt` in the user's home folder, which agents never open. The count of requests is there too, so that no other output folder starts a second count. The model tests are saved there as well, so that a new output folder cannot clear a waiting time. Only one command runs at a time.
+- **Counter:** saved before sending, for each model, over the last 24 hours. A later time than now also counts, because the clock may have been set back. A damaged file stops, and never means zero, also if a name occurs twice in it. The number from AI Studio counts from the moment it is typed. If it is lower than our own count, it takes the place of our newest entries, so it is not forgotten together with older ones.
+- **`check`:** the first address of each kind is tested, as the program uses it first. A host without any IPv6 address is "ok", because nothing is lost there. If IPv4 replaced IPv6 for the index request, it is "not ok". The short check around a job (`around_job`) also starts containers and asks the package index from one, because the network can fail only there. It takes a few seconds more for each job, the same for all strategies.
+- **`first-error`:** runs `check` first, then only the install, with the container and the log reader of the product. Compared are the kind, the rule and the named packages. A case that installs in both ways is "different", because it should fail. "No answer" after two repeats blocks too. If neither failure can be classified, the answer is "no answer" as well, without a repeat. "No versions available" is a clear failure, although the product gives it the kind "unknown": it is "same" if both installs have this rule and name exactly the same packages.
+- **`model-test`:** the product itself writes the 20 questions about made-up packages. Only the first question of a job is tested. A demand for payment, an own key or a refused login ends the test, and the script asks for the user's decision before the next one. After a failure only the connection to this provider is checked, so trouble with the package index does not excuse the model. Only a timeout, "unavailable", "unknown" or a late answer can come from the connection: two bad answers of another kind always count as failed. The result of a saved test is worked out again from its answers, and a file that disagrees stops the script. A test that was stopped after two bad answers counts as failed if the connection works.
+- **The D10 script:** compares places, versions and outcomes of both measurings, only for the 10 frozen cases. Times are not compared, and neither are the groups, because they follow from the outcomes and the time. The groups of the first measuring stay valid. The list is written only if both are the same. A case that was slow in one of the two measurings needs the user's answer. The file for it has a part of the hash of the results in its name (`slow-cases-….txt`), so an old answer never counts for new results. Results of which even one run was copied are refused: a run of the repeat may not have the same end and the same seconds as a run of the old measuring. Times inside one measuring are never compared, because the clock of Windows moves in steps. Equal index data is fine. The files of the runs must fit the summary, so all four folders must be complete, with their `runs`. The script works each later summary out again with the measuring script itself, and stops if one disagrees with its runs.
+
+**Repeating the measuring (user).** Use two new folders. Copy `index` and `index.json` of the first results into the first new one before the start, so that the same versions are measured. Then run `measure_harder_cases.py` with `--plan`, and after that with `--later-positions-from` and the first new folder.
+
+**Known limits**
+
+- Requests from elsewhere count only if the user types them. If the clock is set forward, old requests are forgotten too early.
+- If a name has several addresses of one kind, only the first is checked.
+- On other systems than Windows the power supply and the sleep mode are always "not ok".
+- A lid that is closed or an empty battery still stops the laptop.
+- The later measuring asks today's index about other packages when it confirms a missing version. The tested packages use the frozen data.
+- The model test does not cover longer conversations with tool results.
+- The connection is checked once, after the last request of the model test. A short failure that is over by then counts against the model. A test that is "not counted" can be repeated at once and without a limit. Every test stays saved.
+- If the program crashes after two bad answers and before the check of the connection, the test does not count and the user is asked. It counts as failed only if two of the bad answers did arrive.
+- If the program crashes after all 20 answers are saved and before "passed" is saved, the test is read as interrupted and must be done again.
+- Copied runs are found by their saved time. Someone who changes these times by hand is not noticed.
+- Ctrl-C during the model test waits for the current request, at most about a minute. If the program or the computer stops between a request and the saving of its answer, the answer is lost. The request is counted, and the next start asks the user to look at the provider's page. It is never an automatic pass or fail.
+- A test that already had two bad answers and then ends with a payment demand or a refused login is "stopped" and not "failed". The user decides.
+- `check` needs under a minute if everything answers. If nothing answers it can take about two, and the lookup of names has no time limit of its own.
+- After "different", a list of an earlier run stays. `freeze` must therefore read `measuring-compared.json` and compare its hashes.
+
+**Known limits that could affect one strategy more than another**
+
+- Only `ai` and `hybrid`, because only they ask the model: requests from elsewhere that nobody typed in, a clock that is set forward, the one checked address of the provider, and a model test without longer conversations.
+- A strategy with more tries or a longer search more often: a short network failure that is over before the check, a killed oracle, a timeout of the oracle, a sleeping or empty laptop, and the caches outside our control. The rules are the same for all three, but more steps give more chances. The report shows how often each could have applied, if the program can recognise it.
+- All others concern the preparation, and are the same for all three.
+
+**Tests changed on purpose:** the list of free models in `test_ai_provider.py` and `test_ai_adapters.py`.
+
+**From the independent review (nothing blocked).** Fixed: a lower typed number could be forgotten too early, times could make the two measurings "different", a case that was slow only in the repeat was not asked about, trouble with the package index excused the model, a stopped test could be repeated without a decision, and a damaged count with `NaN` was accepted. The rest is in the known limits above.
+
+**Deliberate bugs, caught on the first try:** 22 of 23 from Claude, 28 of 40 from the independent review. The missed one of Claude's and 11 of the 12 others have tests now. The last one, `check` always asking the host of the first model, changes nothing today, because both Gemini models have the same host. For the fixes: 17 of 17 from Claude, 6 of 9 from the recheck. Two of the three missed ones have tests now. The third changes nothing, because the places follow from the outcomes.
+
+**From the Codex review.** It named nine findings that block, and all nine are fixed:
+
+1. A count file with the same name twice loaded as zero.
+2. The short check around a job did not see a network that fails only in containers.
+3. `first-error` said "same" for two failures that nobody could classify.
+4. Trouble with IPv6 excused two wrong answers that had arrived.
+5. Saved model tests were believed without a check, a crash after a payment demand needed no decision, and a new output folder cleared the waiting time.
+6. The D10 script did not notice results that disagree with themselves.
+7. An old "yes" for a slow case counted for new results, and the saved hash could be of a later file.
+8. A wrong option was repeated on the screen, also if it was a private path.
+9. Saving could write through a link with the name of the temporary file.
+
+Numbers 2, 3 and 7 could have happened in normal use. The others need a changed or damaged file, a wrong command or a rare failure.
+Codex's own deliberate bugs: 7 of 8 caught on the first try. The missed one (versions of the later measuring) has a test now. Claude's for these fixes: 18 of 19 on the first try. One older bug that had been caught before was missed too. In both cases another check hid the tested one, and the tests are precise now.
+
+**From the recheck of the Codex fixes.** One new problem blocked, caused by the fix for number 3: a package without any usable wheel was "no answer", so `first-error` could never pass for such a case. The user decided on 31 December 2026 to fix it together with three small findings:
+
+- "No versions available" can be "same" (see `first-error` above).
+- Copied results are no repeat, also if only some runs were copied.
+- A payment demand, an own key or a refused login always wins, with Ctrl-C at any moment.
+- No error while saving shows a path from the settings.
+
+The recheck of these fixes found one more that blocks: a real repeat could be refused as a copy, because a summary and its last run often have the same time. The user decided to fix it and one silent case, and then to change the code of `p68` only for a blocking problem or a wrong result without an error message:
+
+- The repeat is compared only with the old measuring. The real `measure()` and `measure_later()` with the real clock, with only the containers replaced, passed 100 of 100 times, and all 400 measurings had equal times inside.
+- A note before each request of the model test shows a request whose answer was not saved. The counter could not be used, because it holds only times.
+
+The three gaps in the tests are closed. Deliberate bugs: 13 of 16 from the recheck, and on the first try 17 of 17 and then 11 of 11 from Claude, 10 of 11 from the second recheck and 11 of 12 from the third. The two missed ones are harmless. The third recheck found nothing that blocks, and one wrong result without a message: a crash after two network errors was read as "failed". It was fixed as well. Its recheck found nothing, and caught 3 of 3 bugs. Claude's 2 for it were caught on the first try.
+
+**Final code:** full suite 9055 passed, 10 skipped. All 85 deliberate bugs of Claude's list caught. The user's live `check` passed with all 20 lines on 31 December 2026: power, space, sleep mode, case files, limits and index data, IPv4 and IPv6 to all three hosts, the package index, and Docker with one container for each CPU.
+
+**The recheck of the fixes from the independent review found nothing that blocks.** The counter was compared with a simple model over 20,000 random sequences and never counted too low.

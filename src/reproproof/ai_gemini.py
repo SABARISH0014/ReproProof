@@ -31,7 +31,7 @@ from reproproof.ai_provider import (
     parse_wait,
     read_json,
 )
-from reproproof.ai_settings import GEMINI
+from reproproof.ai_settings import GEMINI, ProviderSettings
 
 MODES = {"auto": "AUTO", "required": "ANY", "none": "NONE"}
 FINISH = {
@@ -52,10 +52,17 @@ FINISH = {
 
 
 class GeminiProvider(HttpProvider):
-    def __init__(self, keys: KeyRing, sender: Sender = https_post) -> None:
-        path = f"/v1beta/models/{GEMINI.model.name}:generateContent"
-        target = Target(GEMINI.host, path, "x-goog-api-key")
-        super().__init__(GEMINI, target, keys, sender)
+    def __init__(
+        self,
+        keys: KeyRing,
+        sender: Sender = https_post,
+        settings: ProviderSettings = GEMINI,
+    ) -> None:
+        if settings.model.provider != GEMINI.model.provider:
+            raise ValueError("These settings belong to another provider")
+        path = f"/v1beta/models/{settings.model.name}:generateContent"
+        target = Target(settings.host, path, "x-goog-api-key")
+        super().__init__(settings, target, keys, sender)
 
     def send(self, request: Request) -> RawReply:
         answer = self._post(request, request_body(request))

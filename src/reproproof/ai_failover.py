@@ -27,6 +27,7 @@ from reproproof.ai_provider import (
     Limit,
     LimitReached,
     LiveProvider,
+    ModelId,
     OwnKeyFound,
     ProviderError,
     Refusal,
@@ -283,6 +284,7 @@ class AiJob:
         *,
         mode: Mode,
         seconds: float,
+        model: ModelId | None = None,
         limits: AiLimits | None = None,
         now: Callable[[], float] = monotonic,
         sleep: Callable[[float], None] = sleep,
@@ -293,11 +295,17 @@ class AiJob:
             raise ValueError("Expected different known providers in the fixed order")
         if self.mode is Mode.FIXED and len(names) > 1:
             raise ValueError("The fixed-model mode has only one provider")
+        if model is not None and (
+            self.mode is not Mode.FIXED or names != [model.provider]
+        ):
+            raise ValueError("Only a job with one fixed model can name its model")
         if not (math.isfinite(seconds) and seconds > 0):
             raise ValueError("Expected a positive finite time limit")
         self.usage = AiUsage(limits)
         self.ending: Ending | None = None
         self._providers = tuple(providers)
+        # None for the model of the settings, which is the only one in normal use.
+        self._model = model
         self._breaker = breaker
         self._now, self._sleep = now, sleep
         self._deadline = now() + seconds
@@ -444,7 +452,7 @@ class AiJob:
         for position in range(start, len(self._providers)):
             provider = self._providers[position]
             name = provider.name
-            own = replace(request, model=PROVIDERS[name].model)
+            own = replace(request, model=self._model or PROVIDERS[name].model)
             block = self._breaker.block(name)
             problem = None if block is None else block.kind.value
             if (

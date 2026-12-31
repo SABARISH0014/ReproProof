@@ -4,7 +4,7 @@ The limits are not a promise by the provider. Update them, with the date, when t
 reads other numbers on the account pages. Waiting and switching are in ai_failover.py.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from reproproof.ai_provider import ModelId
@@ -70,6 +70,13 @@ OPENROUTER = ProviderSettings(
         checked=date(2026, 12, 26),
         source="openrouter.ai/docs/api/reference/limits, without bought credits",
     ),
+)
+# Only for the research comparison, if the model above fails its test. Normal use never
+# asks it, because PROVIDERS does not name it. Google may end it from 7 May 2027 on.
+GEMINI_31 = replace(
+    GEMINI,
+    model=ModelId("gemini", "gemini-3.1-flash-lite"),
+    limits=replace(GEMINI.limits, checked=date(2026, 12, 11)),
 )
 PROVIDERS = {
     settings.model.provider: settings for settings in (GEMINI, GROQ, OPENROUTER)

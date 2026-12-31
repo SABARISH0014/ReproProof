@@ -296,3 +296,27 @@ Decide about one sentence in the AI prompt, "a smaller change is better" (decisi
 
 - Comparison script and written protocol, frozen before the first run (Day 30, decisions.md). Every "unavailable" job is repeated in the same way, with or without a repair.
   Its first run stays in the raw results, and the number of such jobs is reported for each strategy.
+
+## 21. Module notes of p68
+
+- **`scripts/comparison/`** has the parts of the comparison: `private.py` (settings, lock, new folders, saving), `counter.py` (requests of the last 24 hours), `cases.py` (the 13 cases after the comparison of all hashes, and their step limits), `check.py`, `first_error.py` and `model_test.py`.
+- **`Checker`** has all checks. `all` is for a batch, `around_job` for the moment before and after a job. Give `around_job` all cases, because only the arm64 image asks the package index. Every part from outside can be replaced in tests.
+- **`model_test.standing`** reads the saved tests and says which model comes next, whether it passed, when it may be repeated, and whether the user must decide first. A test without a result was stopped by a crash.
+- **`RequestCounter.counting(send)`** wraps a sender. Use it around `JobService.send`. If `failed` is set, a request could not be saved and was not sent.
+- **`scripts/name_repairable_cases.py`** writes the private D10 list and `measuring-compared.json` with "same" or "different" and the hashes of the summaries. `freeze` must need both, and compare the hashes, because an old list stays after a "different".
+- **For a comparison job:** `JobService(more_cases=measuring.CASES)`, `AiJob(mode=Mode.FIXED, model=...)`, and `ComparisonCase.step_timeout`. Make a new service for each job, so that a rate limit in one job does not block the next.
+
+## 22. Moved from STATE.md after p67
+
+Word for word.
+
+- **p67-d30-connection** (decisions.md, "Day 30, part 1"): IPv4 when IPv6 hangs, one new prompt sentence, a reply cut off by the connection is an outage, and the hybrid search with a fixed model goes on with the rules after a wrong answer.
+- The live runs passed: the five G2 cases as in the saved evidence, and one AI run on ormsgpack (verified, 1 request).
+- `benchmarks/fixed-versions.json` holds only hashes. A new `build` of the limits makes new random lines, so its hash file must be copied and the full suite run again.
+- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 20.
+- (section 4) S7 native/emulated pair, Dependabot PRs, `ruff format` on `job_output.py`, `packaging>=26.4` is not a measured minimum.
+- (section 4) Hiding gaps: absolute paths, `xtoken=`, tokens split by NUL. `probe_ai.py` and `probe_throughput.py` still look for `.env` in the repo.
+- (section 4) Reports refuse a diff with a byte order mark. `sanitized_log` cuts before it hides, so a part of a known key can stay.
+- (section 4) `check_golden_cases.py`: misleading "pinned image does not resolve" for a CPU mismatch. `find_wheel_gaps.py` still reads the old PyPI address.
+- (section 4) `search_constraints.py:69` accepts a bare `str`. No test for backslashes in `failure_targets._is_system_diagnostic`.
+- (section 4) Let the search skip unrelated lines it cannot read and files with mixed line endings, so that the fallback can go.

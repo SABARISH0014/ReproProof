@@ -171,6 +171,8 @@ class ModelId:
 FREE_MODELS = frozenset(
     {
         ModelId("gemini", "gemini-3.5-flash-lite"),
+        # Only for the research comparison. See GEMINI_31 in ai_settings.py.
+        ModelId("gemini", "gemini-3.1-flash-lite"),
         ModelId("groq", "openai/gpt-oss-120b"),
         ModelId("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
     }
