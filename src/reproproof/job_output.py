@@ -336,6 +336,14 @@ class FixedVersionsReport(_SearchPart):
         return self
 
 
+class Ipv4Fallback(_SearchPart):
+    """One connection for which IPv6 failed and IPv4 was used."""
+
+    # A name, never an address: its last part begins with a letter.
+    host: Annotated[str, Field(pattern=r"^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$")]
+    lost_seconds: Seconds
+
+
 class ReportBase(BaseModel):
     """The fields that both report versions share."""
 
@@ -401,6 +409,9 @@ class JobReportDraft(ReportBase):
     hybrid: HybridReport | None = None
     # Set only for runs with upper limits and saved index data.
     fixed_versions: FixedVersionsReport | None = None
+    # Connections of our own program, so none of pip in a container. Absent from reports
+    # written before Day 30.
+    ipv4_fallbacks: tuple[Ipv4Fallback, ...] | None = None
 
 
 def _const(**values: object) -> dict[str, Any]:

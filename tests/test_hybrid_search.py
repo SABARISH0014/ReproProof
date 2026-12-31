@@ -20,15 +20,15 @@ from test_ai_agent import (
     recorded_index,
     turn,
 )
-from test_ai_failover import http, other_model, own_key
+from test_ai_failover import broken, cut_off, daily, http, other_model, own_key, refused
 from test_ai_tools import NATIVE
 from test_repair import TARGET, release
 from test_search_candidates import ALLOWED, FakeIndex
 from test_search_loop import PASSED, PROFILE, failed, pins_of
 
 from reproproof import hybrid_search
-from reproproof.ai_failover import Mode
-from reproproof.ai_provider import ErrorKind, OwnKeyFound
+from reproproof.ai_failover import WRONG_ANSWERS, Mode, wrong_answer
+from reproproof.ai_provider import AiLimits, ErrorKind, OwnKeyFound
 from reproproof.ai_settings import GEMINI
 from reproproof.ai_tools import ALREADY_TRIED
 from reproproof.classifier import classify
@@ -587,6 +587,122 @@ def test_another_failed_request_counts_as_an_unavailable_ai(mode: Mode) -> None:
         assert outcome.result.status is Termination.VERIFIED
 
 
+GEMINI_ONLY: dict[str, tuple[list[Step], str]] = {
+    # 1. The model answered, but wrongly.
+    "wrong form": ([broken("gemini")] * 2, "gemini: invalid_reply"),
+    "refused": ([refused("gemini")], "refused"),
+    "cut off": ([cut_off("gemini")], "truncated"),
+    # The last failure decides.
+    "timeout, wrong form": (
+        [TimeoutError(), broken("gemini")],
+        "gemini: invalid_reply",
+    ),
+    # 2. An outage.
+    "wrong form, timeout": ([broken("gemini"), TimeoutError()], "gemini: timeout"),
+    "timeout": ([TimeoutError()] * 2, "gemini: timeout"),
+    "rate limit": ([http("gemini", 429)] * 2, "gemini: rate_limited"),
+    "server error": ([http("gemini", 503)] * 2, "gemini: unavailable"),
+    # No wrong answer either.
+    "refused key": ([http("gemini", 401)], "gemini: authentication"),
+    "missing model": ([http("gemini", 404)], "gemini: model_unavailable"),
+    "refused request": ([http("gemini", 400)], "invalid_request"),
+    "unknown": ([http("gemini", 302)], "unknown"),
+    "daily limit": ([daily("gemini")], "gemini: quota_exhausted"),
+    # 4. Hard stops.
+    "payment": ([http("gemini", 402)], "payment_required"),
+    "wrong model": ([other_model("gemini")], "model_mismatch"),
+}
+WRONG = ("wrong form", "refused", "cut off", "timeout, wrong form")
+HARD = ("payment", "wrong model")
+
+
+@pytest.mark.parametrize("waiting", [False, True], ids=["nothing", "waiting"])
+@pytest.mark.parametrize("mode", [Mode.SWITCHING, Mode.FIXED])
+@pytest.mark.parametrize("name", GEMINI_ONLY)
+def test_who_goes_on_after_the_ai_failed(name: str, mode: Mode, waiting: bool) -> None:
+    """The table of Day 30: which failures let the rules go on. 1.8 is their last one."""
+    script, reason = GEMINI_ONLY[name]
+    first = [turn(listing()), turn(fix("2.5"), fix("3.0"))] if waiting else []
+    search = Hybrid(*first, *script, mode=mode, index=BOTH)
+
+    def result(pins: Pins) -> RunResult:
+        if pins == {"sample": "1.8"}:
+            return PASSED
+        return failed("other-kit", "1.0") if pins == {"sample": "2.5"} else never({})
+
+    outcome = search.search(result)
+    job = search.case.job.record()
+    assert job["reason"] == reason
+    assert wrong_answer(reason) is (name in WRONG)
+    ends = name in HARD or (mode is Mode.FIXED and name not in WRONG)
+    before = ["2.1", "2.3", "2.4"]
+    if not ends:
+        assert outcome.result.status is Termination.VERIFIED
+        assert search.tried == [*before, "2.5", "3.0", "1.8"]
+        assert search.candidate("1.8")["proposed_by"] == ["rule"]
+        assert search.record["final_candidate_place"] == 6
+    else:
+        assert outcome.result.status is Termination.INFRASTRUCTURE_UNAVAILABLE
+        # A suggestion that waits is still tested, but not after a hard stop.
+        left = ["2.5"] if name in HARD else ["2.5", "3.0"]
+        assert search.tried == before + (left if waiting else [])
+    assert search.record["stopped_by_ai"] is ends
+    if mode is Mode.SWITCHING:
+        assert job["comparison"] == "excluded"
+    else:
+        # It cannot tell a wrong answer from an outage, so the reason is needed as well.
+        assert job["comparison"] == (
+            "unavailable" if job["ending"] == "ai_unavailable" else "stopped"
+        )
+
+
+@pytest.mark.parametrize("mode", [Mode.SWITCHING, Mode.FIXED])
+@pytest.mark.parametrize(
+    "limits",
+    [AiLimits(max_requests=2), AiLimits(max_tokens=4_000), AiLimits(max_tool_calls=1)],
+    ids=["requests", "tokens", "tool calls"],
+)
+def test_the_rules_go_on_after_a_limit_of_the_job(mode: Mode, limits: AiLimits) -> None:
+    search = Hybrid(*[turn(listing())] * 9, mode=mode)
+    search.case.job.usage.limits = limits
+    outcome = search.search(only("1.8"))
+    assert outcome.result.status is Termination.VERIFIED
+    assert search.case.job.record()["ending"] in (None, "budget_used_up")
+    assert search.record["stopped_by_ai"] is False
+    assert search.tried == ["2.1", "2.3", "2.4", "2.5", "3.0", "1.8"]
+
+
+def test_a_wrong_answer_without_a_repair_is_reported_as_in_normal_use() -> None:
+    ends = []
+    for mode in (Mode.SWITCHING, Mode.FIXED):
+        search = Hybrid(refused("gemini"), mode=mode)
+        outcome = search.search(never)
+        ends.append((outcome.result.status, outcome.result.reason, search.tried))
+    assert ends[0] == ends[1]
+    assert ends[0][0] is Termination.INFRASTRUCTURE_UNAVAILABLE
+    assert "refused" in ends[0][1] and len(ends[0][2]) == 6
+
+
+def test_no_question_follows_a_wrong_answer() -> None:
+    search = Hybrid(refused("gemini"), mode=Mode.FIXED)
+    search.search(never)
+    assert search.requests == [0, 0, 0, 1, 1, 1]
+
+
+def test_the_reasons_of_a_wrong_answer() -> None:
+    assert {kind.value for kind in WRONG_ANSWERS} == {
+        *("invalid_reply", "refused", "truncated")
+    }
+    for kind in ErrorKind:
+        wrong = kind in WRONG_ANSWERS
+        assert wrong_answer(kind.value) is wrong
+        assert wrong_answer(f"gemini: {kind.value}") is wrong
+    for text in (None, "", "no provider", "max_tokens", "not refused"):
+        assert not wrong_answer(text)
+    # Two providers are no job of the comparison, so the last one does not decide.
+    assert not wrong_answer("gemini: timeout, groq: invalid_reply")
+
+
 def test_an_ai_at_its_limit_leaves_the_rest_to_the_rules() -> None:
     search = Hybrid(*[turn(listing())] * 8, mode=Mode.FIXED)
     outcome = search.search(only("1.8"))
@@ -631,6 +747,8 @@ def test_an_own_key_in_a_log_stops_the_job_before_the_ai_is_asked(after: int) ->
         (lambda name: http(name, 401), Mode.FIXED, True),
         # Nobody had to stop anything here: neither strategy had a candidate.
         (lambda name: http(name, 401), Mode.SWITCHING, False),
+        (refused, Mode.FIXED, False),
+        (cut_off, Mode.FIXED, False),
         (lambda name: GIVE_UP, Mode.FIXED, False),
     ],
 )

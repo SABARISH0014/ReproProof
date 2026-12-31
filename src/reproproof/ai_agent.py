@@ -17,6 +17,7 @@ from reproproof.ai_failover import (
     Ending,
     Mode,
     Status,
+    wrong_answer,
 )
 from reproproof.ai_provider import (
     ErrorKind,
@@ -68,6 +69,8 @@ SYSTEM = (
     "failed_attempts, if it is there, lists the changes that were tested and failed, oldest "
     "first. Learn from it and never suggest the same change again. If still_applied is "
     "true, that change stays and your suggestion is added to it. "
+    "If several versions seem equally likely to work, suggest the one nearest to the "
+    "current version, because a smaller change is better. "
     "If no version can help, answer with one short sentence and call no tool."
 )
 IN_LOG = "log"
@@ -219,6 +222,18 @@ class AiAgent(ContextProposer):
     def one_model(self) -> bool:
         """Whether this is a run of the research comparison, with one fixed model."""
         return self._job.mode is Mode.FIXED
+
+    @property
+    def only_waiting_suggestions(self) -> bool:
+        """Whether the rules may not go on alone after the AI has failed.
+
+        So it is after an outage in the research comparison. After a wrong answer they go
+        on, because that is the work of the model.
+        """
+        ending = self._job.ending
+        return self.one_model and not (
+            ending is not None and wrong_answer(ending.reason)
+        )
 
     def origin_of(self, key: StateKey) -> tuple[str, str]:
         """Return the provider and model that suggested this state last."""

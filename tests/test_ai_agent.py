@@ -318,6 +318,14 @@ def test_a_package_that_the_failure_does_not_name_cannot_be_changed() -> None:
     assert [name for name, _ in case.index.calls] == ["sample"]
 
 
+def test_the_prompt_says_that_a_smaller_change_is_better() -> None:
+    sentence = (
+        "If several versions seem equally likely to work, suggest the one nearest to the "
+        "current version, because a smaller change is better."
+    )
+    assert SYSTEM.count(f" {sentence} ") == 1
+
+
 def test_rule_could_try_agrees_with_the_rule_based_search() -> None:
     every = [item.version for item in RELEASES if item.version != "2.2"]
     marked = []

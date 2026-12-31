@@ -189,6 +189,10 @@ class Board:
         except Exception:
             self.sent[number] = "real", "no_answer", None
             raise
+        if answer.lost is not None:
+            # Only a part arrived. The adapter searches it for keys and then fails.
+            self.sent[number] = "real", "no_answer", None
+            return answer
         self.sent[number] = "real", "answered", answer.status
         return answer
 

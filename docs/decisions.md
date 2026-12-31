@@ -2110,6 +2110,7 @@ because an origin never affects the cost. The hybrid search would be the rule se
   Fallback repairs do not count as rule search.
 - **Unavailable jobs (for the protocol of Day 30), decided by the user:** every "unavailable" job is repeated in the same way, whether or not it found a repair. Its first run stays in the raw results.
   The number of unavailable jobs is reported for each strategy.
+  **[Replaced on 31 December 2026, see "Day 30, part 1".** Only a recorded technical outage is a reason for a repeat. Reason: a wrong, refused or cut-off answer is the work of the model. No comparison job had run yet.]
 - **Pilot (Day 31):** the 10 harder cases may be used, with psutil and ormsgpack as a proposal for the other two. One round is 36 jobs, with at most 192 AI requests and 6 hours. The user first
   repeats the measuring of the harder cases.
 - **After the pilot the 10 harder cases no longer count as unseen.** New task: choose separate held-out cases before the freeze on Day 58.
@@ -2139,6 +2140,8 @@ Approved by the user on 30 December 2026. Full process, because it changes the s
 - **The limits are those of every search.** At least 3 of the 24 candidates stay for the AI. The first batch of the rules can still use 18, as in the rule search.
 - **If the AI is not available,** normal use goes on with the rules. A repair counts as usual. Without one the search ends as `infrastructure_unavailable`, not as "no repair", because a part of it could not
   run. If a limit also left out candidates, it ends as `resource_limit`, and the reason names the AI too. In the fixed-model mode the waiting suggestions are tested, and then the search ends as unavailable. The mode of the `AiJob` decides, so there is no second switch.
+  **[Replaced in part on 31 December 2026, see "Day 30, part 1".** In the fixed-model mode the rules go on after a wrong, refused or cut-off answer. The sentence stays for outages, and all hard stops stay. Reason: a wrong answer is the work of the model, and the
+  hybrid search is built to go on with the rules. No comparison job had run yet.]
 - **After a payment demand or an answer from a wrong model, the search stops at once,** also with candidates waiting. An own key stops the whole job, also while only the rules work.
   Every other failed request, such as a refused one, counts as an AI that is not available.
 - **The record of every candidate** has the origins of each change (rule, or provider and model), who proposed the candidate, its place in the test order, and whether it was tested before or after the
@@ -2167,6 +2170,8 @@ Approved by the user on 30 December 2026. Full process, because it changes the s
   - *A waiting suggestion can be a repair after the AI became unavailable.* The status is `verified`, because two clean runs and the oracle passed. The `comparison` of the job is "unavailable".
     **Days 28, 30 and 31 must decide by `comparison` first, and never count such a job as a repair in the comparison.** The user confirmed this on 30 December. The mark is a field of its own in the
     saved report (`ai.details.ai.comparison`), so no script has to read the reason. Tests cover it for both searches.
+    **[Replaced on 31 December 2026, see "Day 30, part 1".** `comparison` is still read first, because it decides about the repeat, but a verified repair can count and is then marked. It never counts after a hard stop. The script must also read the reason, because
+    `comparison` alone does not tell a wrong answer from an outage. Reason: two clean runs and the oracle passed, so the repair is real, and the old rule was made before there were repeats. No comparison job had run yet.]
   - *A failed second check is not used as a new failure.* If it names another package, nobody is asked about it. This is so in all three searches since the bounded loop was built.
   - *After a cancellation during a run, further AI requests can be sent,* within the limit of 8 for the job. No further candidate runs.
 - `AiAgent.chosen` works only for an AI search. Day 28 must take the origins of a hybrid repair from `HybridStrategy.record`.
@@ -2260,6 +2265,7 @@ tested with fake services.
   - The report model does not compare `verified` with the list of runs. The job takes the value from the real runs, so only an edited file can differ. The comparison script of Day 30 must check the runs itself.
   - An edited report can name a final candidate that does not exist. Reading its changes then fails with an error.
   - In the fixed-model mode a job can be repaired while `comparison` is "unavailable". `comparison` decides first, as on Day 27.
+    **[Replaced on 31 December 2026, see "Day 30, part 1".** `comparison` is still read first, but such a repair can count and is then marked. Reason: the repair is real. No comparison job had run yet.]
   - After a payment demand in an earlier job, "The AI was not asked" can stand next to "payment_required". Both are true.
 - **From the Codex review.** It called three findings blocking. One meets the blocking list and is fixed: if the rules had no candidate and the first question to the AI met a payment demand, a wrong model or, in
   the fixed-model mode, a missing AI, `stopped_by_ai` stayed false. This would have been wrong research evidence. It is now true. This changes the note of Day 27 about that field. A report must still read the
@@ -2590,6 +2596,7 @@ after an error; reasons go to `reasons.txt` in the output folder. It never downl
   saved data does not change.
 - **Open question: jobs with a try that was lost to an outage.** The AI search stops there as "unavailable" and is repeated. The rules and the hybrid search go on and can end as "not repaired" with one version "without a result", so they
   are not repeated because of their outcome. This was so before this task. The protocol must treat such jobs in the same way for all three.
+  **[Answered on 31 December 2026, see "Day 30, part 1".** Such a job had an outage and is repeated, for all three searches alike, also if only one try was lost. Reason: the searches end differently after a lost try, so their ending cannot decide. No comparison job had run yet.]
 - `--case` accepts only `benchmarks/cases`. How the harder cases start belongs to the comparison script.
 
 **What blocks:** a run without the limits, different inputs for the strategies, a silent use of the live index, a private value on the screen or in the repository, a changed result in normal use.
@@ -2633,3 +2640,142 @@ holds only names and hashes and that the ten index hashes are those of `freeze.j
 request time also counted our own checks; `check` accepted a limit without a source and a file that is too large for a job; wrong options were repeated on the screen; and the direct single-pass method did not notice a lost index
 (the command never uses it alone). A refused output folder now also keeps its notes. Two cannot happen: the AI never gets the tool `read_failure`, so it cannot see the versions in pip's log; and the outage in the oracle above. `--isolated` is a known limit. Tests were added
 for the missed ones, except the access rights of the limits file, which cannot show on Windows.
+
+## Day 30, part 1: rules for the comparison, and what `p67` builds (31 December 2026)
+
+Decided by the user on 31 December 2026, **before any comparison job had run.** Full process: it touches requests to AI providers, the search, what counts as a repair, and research evidence.
+Where this section differs from an older one, this section counts. The old text stays, and each replaced rule is marked in its place.
+
+**What replaces what**
+
+| Older rule | Now | Reason |
+|---|---|---|
+| "Day 27" and "Day 28": decide by `comparison` first, and never count such a job as a repair | `comparison` is still read first, because it decides about the repeat. A verified repair counts in the cases under "A repair although something failed". | Two clean runs and the oracle passed, so the repair is real. The old rule was made before there were repeats. |
+| "Day 27": in the fixed-model mode the waiting suggestions are tested, and then the search ends as unavailable | Replaced only for a wrong, refused or cut-off answer: the rules go on. It stays for outages, and all hard stops stay. | A wrong answer is the work of the model, and the hybrid search is built to go on with the rules. An outage says nothing about the search. |
+| "Overview of Days 27 to 31": every "unavailable" job is repeated in the same way | Only a recorded technical outage is a reason for a repeat, never the result. | A wrong, refused or cut-off answer is the work of the model. |
+| "Day 29, part 2", open question: jobs with a try that was lost to an outage | Answered: such a job had an outage and is repeated, in the same way for all three searches, also if only one try was lost. | The searches end differently after a lost try, so their ending cannot decide. |
+
+**The ten decisions**
+
+- **D1. IPv4 when IPv6 hangs,** for all strategies alike. The report records when it happened.
+- **D2. One new sentence in the prompt,** the same for `ai` and `hybrid`: "If several versions seem equally likely to work, suggest the one nearest to the current version, because a smaller change is better."
+  The comparison report says that the idea came from the ormsgpack run, and that ormsgpack is comparison case 12.
+- **D3. The fixed model must pass a test before the freeze:** 20 requests with made-up tasks, never one of the 13 cases, and at least 19 usable answers. The test never shows whether a suggestion is good. A failure of the network does not
+  count. If the network was fine, the test is repeated once, at least one hour later. Then the next model takes it. The order is Gemini 3.5 Flash Lite, Gemini 3.1 Flash Lite, Groq gpt-oss-120b. One model is used for `ai` and `hybrid` in the whole pilot. If it changes after the start, all their
+  jobs start again, and the old results are kept and reported.
+- **D4. Only a recorded technical outage is a reason for a repeat,** also if the job found a repair. The last run counts, not the best one. All earlier runs stay saved and are reported.
+- **D5. At most 2 repeats for each job,** for all reasons together. After that, a job without a repair counts as not repaired and is listed separately. Missing index data is not repeated. An empty daily limit is no outage: 8 requests must be left before a job starts, otherwise the script waits. If the limit runs out in the middle of a job, the job starts again from the beginning the next day, without using up a
+  repeat, and the stopped run stays saved.
+- **D6. The order of the jobs is random,** and it is saved with its start number before the first job.
+- **D7. Several changed packages:** each distance is listed, and the largest one counts. Distance, tries and time are reported for all jobs, and again only for the cases that all three strategies repaired.
+- **D8. One round for the pilot.** It tests the method and shows no final winner.
+- **D9. Two pull requests:** `p67-d30-connection` for what changes the product, then `p68-d30-comparison` for the script.
+- **D10. The user makes the file with the cases that only a version of 9 to 18 repairs,** with a script on the private results. It writes only case names, after the searches and the prompt are final and before the freeze.
+
+**Repeats and timeouts**
+
+- **A wrong, refused or cut-off answer of the model is not repeated.**
+- **A cancelled job is repeated.** It uses up one of the 2 repeats, needs a written reason, and all its data stays saved.
+- **After every timeout of an install or a test, the same check of the connection and Docker runs,** for all strategies, and its result is saved with the time. If the check passes, it is a failed try. If it fails, it is an outage. The searches do not change.
+- A refused login or an unknown error stops the whole comparison, and the user decides. So does every hard stop.
+
+**Slow repairs:** the script for D10 stops while a check is open. The user's check only confirms that the version really worked under the rules of the measuring. Slow or not does not change the count. The report names slow cases.
+
+**Free limits:** the 192 requests and 720,000 tokens of the pilot must fit into at most 2 days, and a job waits at most 1 minute because of the limits for each minute. Groq does not pass this today. If neither Gemini model passes, the comparison waits, and
+the rule is not loosened. The limits are checked again before the protocol of the final evaluation is frozen.
+
+**A repair although something failed** (for the run that counts, and for all three strategies)
+
+- **The last allowed run had an outage and a verified repair:** it counts as repaired and is marked. Its tries and time are left out of the comparison.
+- **The model gave a wrong, refused or cut-off answer, and a repair is still verified:** it counts as repaired and is marked. There was no outage, so its tries and time count.
+- **Hybrid:** the same if a version of the rules is verified after such an answer. The report says who suggested it (rules, AI or both), and lists these repairs separately from the AI's own.
+- **A payment demand, a wrong model or an own key:** the job ends at once and never counts as repaired.
+- The comparison report also shows the repair rate without the marked repairs.
+
+**The hybrid search after the AI failed**
+
+| What happens to the AI | Fixed model | Normal use |
+|---|---|---|
+| 1. wrong, refused or cut-off answer | **the rules go on (new)** | the rules go on |
+| 2. outage, timeout or rate limit of the provider | the rules do not go on. Waiting suggestions of the AI are still tested. Without a repair the job ends as "unavailable". | the rules go on |
+| 3. the job's own limit of requests, tokens or tool calls | the rules go on within the remaining tries and time | the rules go on |
+| 4. payment demand, wrong model or own key | the job ends at once | the job ends at once |
+
+- **Normal use does not change:** the rules always go on, except after a hard stop.
+- A refused login, an empty daily limit, a missing model, a refused request (HTTP 400) and an unknown error are not a wrong answer. With a fixed model the rules do not go on after them, as before.
+- If a request and its retry fail for different reasons, the last failure decides.
+- **The comparison report must say that the behaviour during outages was not part of the comparison.**
+- **Checked again before coding, with fake services:** 18 kinds of failure in both modes. 16 of them were tried with and without a waiting suggestion, the token and tool call limits only without. Only row 1 with a fixed model differed from this table.
+
+**Built in `p67`:** D1, D2 and row 1 with a fixed model. Everything else above belongs to the comparison script and the protocol (`p68`).
+
+**Four additions, approved with the coding plan (31 December 2026)**
+
+- **A reply that the connection cuts off is an outage (`unavailable`), not a wrong answer.** Found while planning: Python reads a reply with an announced length to its end without an error, also if bytes are missing, so it became `invalid_reply`. The hybrid search would have gone on, and the job
+  would not have been repeated. Now the announced length is compared with the bytes received, before anything reads them. This also applies to the AI search: after such a cut it waits 2 seconds before its one retry, and does not tell the model that its form was wrong. The retry counts as one of the 8 requests.
+- **`truncated` means only that the model itself stopped at its output limit.**
+- **The Day 31 results show the seconds lost to dead IPv6 for each strategy,** and the check before every batch stops the batch if IPv6 is dead.
+- **For `p68`:** a missing model (404) or a refused request (400) stops the comparison, and the job and its reason are saved. If the cause was in our code, the prompt or the choice of the model, all `ai` and `hybrid` jobs start again after the fix.
+
+**How it is built (`p67`)**
+
+- **`connection.py`** opens every HTTPS connection of our own program: for the index client and for all AI requests. The first address of the system is tried first, then IPv6 and IPv4 take turns. Each attempt has at most 5 seconds for the connection and TLS together, inside the same
+  total time as before (15 seconds for one index request, which can be tried twice, and up to 60 for an AI request).
+- A wrong certificate ends it at once. The request is sent only after TLS is ready, and only once. The TLS settings, the refused redirects and the ignored proxies did not change.
+- **The report field `ipv4_fallbacks`** has one entry for each connection for which IPv6 failed and IPv4 was used: the host name and the seconds lost to IPv6. An empty list means that this never happened. Reports without the field were written before Day 30 and stay valid. The other
+  direction is not recorded. pip in the containers is not covered.
+- **For `p68`:** a script that starts the AI jobs itself must send through `JobService.send`. A caller that brings its own index client, as `run_g3_live.py` does, is not covered either. In both cases the list stays empty although IPv4 may have replaced IPv6.
+- **A wrong answer or an outage:** the comparison reads `ai.ending_reason` with `wrong_answer` in `ai_failover.py`. The hybrid search uses the same function, so the two cannot disagree.
+- **After a wrong answer with a fixed model** the search goes on as in normal use, and it also ends like it: without a repair as `infrastructure_unavailable` or `resource_limit`, and `stopped_by_ai` is false.
+
+**Compared with `main`:** 1,952 searches with fake services (15 behaviours of the AI, both modes, up to six patterns of runs, index with one or two packages or without an answer, with and without an oracle). Only 68 differ, all of them hybrid searches with a fixed model after a wrong answer, as decided.
+In the others only the counted tokens differ, because the prompt is longer.
+
+**Requests and tokens after the new sentence** (fake services, 18 places, 8 failed tries, for 1 and for 3 packages)
+
+- Every request reserves 68 tokens more. The numbers of tries, requests and tool calls are the same as in the table of "Day 29, part 1".
+- Tokens change only if a service reports no numbers: 26,629 and 28,714 with 1 suggestion in each answer (before 26,153 and 28,238), 22,475 and 24,256 with 2 suggestions (before 22,067 and 23,848). The limits of 8 requests, 30,000 tokens and 10 tool calls stay.
+
+**Known limits**
+
+- If the system names an IPv6 address first, every new connection tries it first. Dead IPv6 then costs about 5 seconds for each request, up to about 40 for an AI job. A working address that needs more than 5 seconds is given up. Both accepted by the user.
+- A reply that is cut and has no announced length cannot be recognised and stays `invalid_reply`. This also covers a reply that is cut inside its headers, because then no length was read. A reply in chunks is not affected: every cut that loses data was already `unavailable`.
+- The seconds lost to IPv6 are a lower bound: if IPv4 failed too, no entry is written.
+- A whole reply that is packed, although we ask for none, cannot be read and is `invalid_reply`, as before. No provider has sent one so far.
+- The index client does not compare the announced length. A cut answer of the index is not valid JSON and is refused without a second request, as before. The comparison uses saved index data.
+- The time limits end the waiting of the caller, not the thread behind it, as before. A late thread can still send its GET request to the index, which holds no key, and an open connection to an AI provider closes only when its own time is over. An AI request is never sent after its deadline.
+- A wrong certificate ends one attempt at once, and nothing is sent. The index client takes it for a temporary error and asks once more, as before. Only a connection with a valid certificate is ever used.
+- A cut reply counts as an outage also if its part is complete JSON that names another model or asks for payment. The retry then shows it. A real status 402 ends the job at once, as before.
+- The part of a reply that is searched for keys can end in the middle of a key. That part of a key is not found.
+- A job that is cancelled while a connection is opened still sends this one request, as before. No further one follows.
+
+**Tests changed on purpose:** the exact type of the connection in `test_ai_adapters.py`, the new field when `test_g2.py` turns a new report into version 1, a reply that is too large in `test_ai_adapters.py` (now an answer with `lost`, no longer an error of `https_post`), and the sender in `test_run_g3_live.py`, which now also checks that the service passes everything on to `https_post`. The saved G2 evidence is unchanged.
+
+**From the independent review (nothing blocked).** Fixed: one of the user's own keys in a cut reply did not stop the job any more, although it does on `main`. Now the received part is searched for keys first. Two missing tests were added: the TLS settings are really ours, and parts of a second are kept.
+The other findings are in the known limits above.
+
+**From the Codex review.** All three findings also happen on `main` (checked with the same made-up replies on both).
+
+- Fixed: one of the user's own keys in a reply that ended with an error did not stop the job. Now every part that arrived is searched first, also after a reset, a timeout or a reply that is too large. `Answer.lost` holds the reason, and the part is used for nothing else. Without a key the failure is the same as before. The three live AI scripts still record such a reply as unanswered.
+- Known limits: the late thread and the second question after a wrong certificate (see above). They cause none of the blocking results in AGENTS.md.
+- **Neither can favour a strategy in the comparison** (checked with fake services and a fixed model). The late thread: the job goes on at once and does not wait for it, and its late answer is never used, so tries, time and status do not change. `rule` sends no AI request; `ai` and `hybrid` use the same code.
+  The second question after a wrong certificate exists only in the client of the live index, and comparison jobs use only saved index data. For an AI request a wrong certificate ends the job after one request as "unknown", nothing is sent, and the comparison stops.
+
+**Deliberate bugs, caught on the first try:** 26 of 26 from Claude, 27 of 30 from the independent review, 9 of 9 from Codex. For the fixes after Codex: 11 of 11 in `ai_http.py`, and 8 of 12 from the recheck. One of the four missed ones has a test now, the others are harmless or cannot be reached in practice. Two of the three missed ones have tests now. The third only turns off a setting for speed (`TCP_NODELAY`).
+
+**Final code:** full suite 8742 passed, 10 skipped. All 39 deliberate bugs of Claude's list caught (two were missed at first, because their test had not been saved).
+
+**Live runs by the user (31 December 2026), after the last code fix:**
+
+- **Connection:** the package index and Gemini answered over IPv4 and IPv6.
+- **The five G2 cases:** the checker passed. All have the same result and the same diff as the saved evidence. Apart from times, IDs and hashes, only the report version, the strategy field and the length of the list differ, as since Day 29. `ipv4_fallbacks` is empty in all five.
+- **One AI run on ormsgpack with limits and saved index data:** `verified` with 1.4.2 on the first try, 1 request, 665 tokens, 16 seconds, no provider switched. Compared with the two earlier runs:
+
+  | Run | Model | New sentence | Limits and saved index data | Chosen version | Requests |
+  |---|---|---|---|---|---|
+  | p65 | Gemini `gemini-3.5-flash-lite` | no | no | 1.13.1 | 1 |
+  | p66 | Groq `openai/gpt-oss-120b`, after two timeouts of Gemini | no | yes | 1.13.1 | 3 |
+  | p67 | Gemini `gemini-3.5-flash-lite` | yes | yes | 1.4.2 | 1 |
+
+  The same Gemini model chose the far version without the sentence and a near one with it. This fits the purpose of the sentence. But it is one run each, the answers of a model vary, and p65 also had no limits and no saved index data. It proves nothing.
+- **Not seen live:** a switch from IPv6 to IPv4 and a cut reply. Both are only tested with a fake network, and the switch also with real connections on this laptop, in the independent review.

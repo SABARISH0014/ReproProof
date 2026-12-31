@@ -72,6 +72,23 @@ HELD_BACK = "held_back_by_caller"
 JOB_LIMITS = ("time", Limit.REQUESTS.value, Limit.TOKENS.value)
 
 
+# What the model itself did wrong. Everything else is an outage, a limit or a hard stop.
+WRONG_ANSWERS = frozenset(
+    {ErrorKind.INVALID_REPLY, ErrorKind.REFUSED, ErrorKind.TRUNCATED}
+)
+
+
+def wrong_answer(reason: str | None) -> bool:
+    """Tell from the reason of an ending whether the model answered, but wrongly.
+
+    Only for a job with one fixed model. The comparison reads the same text in a report, as
+    `ai.ending_reason`, because `comparison` does not tell this apart from an outage.
+    """
+    # One provider that is left gives "gemini: invalid_reply", a stop only "refused".
+    name, _, kind = (reason or "").rpartition(": ")
+    return kind in WRONG_ANSWERS and ":" not in name
+
+
 class Mode(StrEnum):
     # Normal use: another provider may take over.
     SWITCHING = "switching"

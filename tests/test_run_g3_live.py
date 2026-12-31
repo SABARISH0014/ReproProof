@@ -11,6 +11,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from ai_wire import GROQ_KEY, Step, answer, groq_error, groq_reply
@@ -523,7 +524,10 @@ def test_the_product_neither_imports_a_script_nor_reads_the_environment() -> Non
 def test_the_normal_command_sends_every_request_for_real(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Without `start_ai`, only `https_post` can answer. The command never sets it."""
+    """Without `start_ai`, only `https_post` can answer. The command never sets it.
+
+    Since Day 30 the service passes it on, to note if IPv4 had to replace IPv6.
+    """
     made: list[Any] = []
 
     def note(*arguments: Any, **options: Any) -> Any:
@@ -537,6 +541,19 @@ def test_the_normal_command_sends_every_request_for_real(
     job = service._start_ai(ALL_KEYS, 60, lambda: 0.0, lambda seconds: None)
     assert type(job) is AiJob
     assert [item.name for item in made] == list(ORDER)
-    assert all(item._sender is ai_http.https_post for item in made)
+    assert all(item._sender == service.send for item in made)
+    sent: list[Any] = []
+
+    def post(*arguments: Any) -> Any:
+        sent.append(arguments)
+        return "answer"
+
+    service._job = Mock()
+    with monkeypatch.context() as patch:
+        patch.setattr(ai_http, "https_post", post)
+        assert service.send("target", "key", b"body", 5) == "answer"  # type: ignore[arg-type]
+    ((*passed, connect),) = sent
+    assert passed == ["target", "key", b"body", 5]
+    assert connect.func is ai_http._connect
     assert "start_ai" not in inspect.getsource(cli)
     assert ai_failover.https_post is ai_http.https_post

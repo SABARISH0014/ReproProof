@@ -89,7 +89,8 @@ class Switchboard:
         self.kinds.append("real")
         self.statuses.append(None)
         answer = self._sender(target, key, body, timeout)
-        self.statuses[-1] = answer.status
+        if answer.lost is None:
+            self.statuses[-1] = answer.status
         return answer
 
     def wait(self, seconds: float) -> None:

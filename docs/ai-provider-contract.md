@@ -384,6 +384,7 @@ after the first run, Groq again showed 99 requests left after one request.
 | 408, 504, or no answer in time | timeout | yes |
 | 429 | rate limited, or daily quota exhausted | yes, but not for a daily quota |
 | 498 (Groq), 500, 502, 503 | unavailable | yes |
+| 200, but fewer bytes than the announced length (since Day 30) | unavailable | yes |
 
 These come from the reply itself, not from a status: refused, truncated, invalid reply
 (one retry) and model mismatch.
@@ -487,6 +488,11 @@ ending is final for the job.
 
 - **Two modes.** `switching` is for normal use. `fixed_model` is for the research comparison: it takes
   one provider only, so a switch is impossible. It gives `ai_unavailable` if its retry fails too.
+- **Wrong answer or outage** (Day 30): `wrong_answer` tells them apart by the reason of the ending. `invalid_reply`, `refused` and
+  `truncated` are the work of the model, everything else is not. `comparison` does not show this. `truncated` means that the model
+  itself stopped at its output limit, never that the connection cut the reply.
+- **IPv6 and IPv4 take turns** (Day 30) while the connection is opened, at most 5 seconds for each address. Nothing is sent before
+  TLS is ready, and a request that was sent is not sent again here. Only the one retry above sends a new one.
 - **Waiting.** The provider's suggested time, or 2 seconds. A wait above 60 seconds, or one that leaves
   the job less than 1 second, is not waited for. The timeout of each request is at most the time that
   the job has left. This and the circuit breaker are checked once more directly before the HTTP request. A

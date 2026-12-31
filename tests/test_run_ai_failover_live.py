@@ -23,10 +23,10 @@ from test_ai_openrouter import ALL_KEYS, OPENROUTER_KEY
 from test_ai_openrouter import reply as router_reply
 
 from reproproof.ai_http import Answer, Target
-from reproproof.ai_provider import ApiKey, KeyRing
+from reproproof.ai_provider import ApiKey, ErrorKind, KeyRing
 from reproproof.ai_settings import PROVIDERS
 from scripts import run_ai_failover_live as script
-from scripts import run_ai_live
+from scripts import run_ai_live, run_g3_live
 
 HOSTS = {item.host: name for name, item in PROVIDERS.items()}
 CALL = groq_call("private-id", "")
@@ -375,3 +375,24 @@ def test_a_records_folder_with_a_key_is_refused(tmp_path: Path) -> None:
     assert run.start() == 2
     assert run.order == []
     assert not run.folder.exists()
+
+
+def test_live_records_do_not_call_a_partial_reply_an_answer() -> None:
+
+    target = PROVIDERS["gemini"]
+    key = ALL_KEYS.key("gemini")
+    for lost, record, status in (
+        (None, ("real", "answered", 200), 200),
+        (ErrorKind.UNAVAILABLE, ("real", "no_answer", None), None),
+    ):
+        part = Answer(200, {}, b"{", lost)
+        board = run_g3_live.Board(ALL_KEYS, lambda *_, part=part: part, lambda: None)
+        # The part itself goes on to the adapter, which searches it for keys.
+        assert board.send(Target(target.host, "/", "x"), key, b"{}", 1) is part
+        assert list(board.sent.values()) == [record]
+        switch = script.Switchboard(script.ROUNDS[0], lambda *_, part=part: part)
+        assert switch(Target(target.host, "/", "x"), key, b"{}", 1) is part
+        assert switch.statuses == [status]
+        recorder = run_ai_live.Recorder(lambda *_, part=part: part)
+        assert recorder(Target(target.host, "/", "x"), key, b"{}", 1) is part
+        assert recorder.last is (part if lost is None else None)
