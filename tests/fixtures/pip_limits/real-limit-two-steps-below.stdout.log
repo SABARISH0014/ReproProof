@@ -1,0 +1,42 @@
+Collecting httpx==0.27.0 (from -r requirements.txt (line 1))
+  Downloading httpx-0.27.0-py3-none-any.whl.metadata (7.2 kB)
+Collecting anyio (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading anyio-4.17.0-py3-none-any.whl.metadata (4.2 kB)
+Collecting certifi (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading certifi-2026.11.20-py3-none-any.whl.metadata (2.5 kB)
+Collecting httpcore==1.* (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading httpcore-1.0.9-py3-none-any.whl.metadata (21 kB)
+Collecting idna (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading idna-3.22-py3-none-any.whl.metadata (7.2 kB)
+Collecting sniffio (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading sniffio-1.3.1-py3-none-any.whl.metadata (3.9 kB)
+INFO: pip is looking at multiple versions of httpcore to determine which version is compatible with other requirements. This could take a while.
+Collecting httpcore==1.* (from httpx==0.27.0->-r requirements.txt (line 1))
+  Downloading httpcore-1.0.8-py3-none-any.whl.metadata (21 kB)
+  Downloading httpcore-1.0.7-py3-none-any.whl.metadata (21 kB)
+  Downloading httpcore-1.0.6-py3-none-any.whl.metadata (21 kB)
+  Downloading httpcore-1.0.5-py3-none-any.whl.metadata (20 kB)
+  Downloading httpcore-1.0.4-py3-none-any.whl.metadata (20 kB)
+  Downloading httpcore-1.0.3-py3-none-any.whl.metadata (20 kB)
+  Downloading httpcore-1.0.2-py3-none-any.whl.metadata (20 kB)
+INFO: pip is still looking at multiple versions of httpcore to determine which version is compatible with other requirements. This could take a while.
+  Downloading httpcore-1.0.1-py3-none-any.whl.metadata (20 kB)
+  Downloading httpcore-1.0.0-py3-none-any.whl.metadata (20 kB)
+
+The conflict is caused by:
+    httpcore 1.0.9 depends on h11>=0.16
+    httpcore 1.0.8 depends on h11<0.15 and >=0.13
+    httpcore 1.0.7 depends on h11<0.15 and >=0.13
+    httpcore 1.0.6 depends on h11<0.15 and >=0.13
+    httpcore 1.0.5 depends on h11<0.15 and >=0.13
+    httpcore 1.0.4 depends on h11<0.15 and >=0.13
+    httpcore 1.0.3 depends on h11<0.15 and >=0.13
+    httpcore 1.0.2 depends on h11<0.15 and >=0.13
+    httpcore 1.0.1 depends on h11<0.15 and >=0.13
+    httpcore 1.0.0 depends on h11<0.15 and >=0.13
+    The user requested (constraint) h11<=0.8.0
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+

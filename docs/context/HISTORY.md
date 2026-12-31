@@ -241,3 +241,25 @@ Word for word.
 - The AI gets no log text. Without a named package it is not asked, and facts can miss details of a conflict.
 - During an AI search, the output of every install is searched for own keys, but not the output of a build, an import, a test or the oracle.
 - Our own logs, reports and accepted projects can hold `api_key=...` and other forms that only `ai_hiding.py` knows (the user's decision).
+
+## 17. Moved from STATE.md after p65
+
+Word for word.
+
+- **p65-d29-shared-list**: one list of at most 18 versions for all three searches, only of packages that the failure names, also in the first message to the AI. The AI search asks after every failed try and tests the
+  newest answer first. One index answer per package and job (decisions.md, "Day 29, part 1").
+- **Live runs of p65 done:** no G2 case lost its repair, and the AI repaired ormsgpack with 1 request, but with a far version (1.13.1, the rules 1.4.2).
+- One answer of the AI has at most 2 suggestions. More are ignored and counted (decisions.md).
+- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 15.
+- From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
+- Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.
+- (section 3) One step may take 120 seconds for the new cases, 60 for the existing ones. pip 25.0.1 in our image has no `--uploaded-prior-to` (new in 26.0), so Day 29 uses upper limits.
+- (section 4, Day 29) `PIP_CONSTRAINT` as decided on 30 December (decisions.md). The same allowed changes, runs, second checks and 600 seconds for all three searches. Waiting for a provider counts and is also reported separately.
+
+## 18. Module notes of p66
+
+- **`fixed_versions.py`:** `load_fixed_versions` compares all hashes and returns `FixedVersions`. `SavedIndex` takes the place of the index client and notes packages without data. `limit_in_conflict` holds the rule for pip conflicts.
+- **`execution.py`:** `project_container(limits=...)` writes the limits to a new temporary folder for each container and mounts the file read-only.
+- **`repair.py`:** `repair_project(fixed=...)` replaces the index for all methods, and notes each run under the conflict rule.
+- **`ai_failover.py`:** `_add_time` adds the measured time of pauses and requests. It never lets the clock of a cancelled job hide what the provider said.
+- **`make_fixed_versions.py`:** private script with `easy`, `build` and `check`. Its output folders and `reasons.txt` are private too.

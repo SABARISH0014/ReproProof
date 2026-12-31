@@ -35,6 +35,7 @@ from reproproof.failure_targets import (
     extract_failure_evidence,
     repair_targets,
 )
+from reproproof.fixed_versions import limited_packages
 from reproproof.python_candidates import STABLE, CandidateRefused
 from reproproof.python_index import IndexErrorResponse
 from reproproof.requirements_files import OTHER_LINE_ENDS, pip_decodes_differently
@@ -185,14 +186,26 @@ class LogEvidence:
 
 
 def read_log(
-    failure: FailureClassification, log: bytes, *, capped: bool = False
+    failure: FailureClassification,
+    log: bytes,
+    *,
+    capped: bool = False,
+    limited: bool = False,
 ) -> LogEvidence:
-    """Read an untrusted log. Only bounded and redacted requirements are kept."""
+    """Read an untrusted log. Only bounded and redacted requirements are kept.
+
+    `limited` says that an upper limit had a part in the failure, or that this is unclear.
+    The names in it then prove nothing about the project, so none is kept.
+    """
     capped = capped or len(log) > MAX_LOG_BYTES
     evidence = extract_failure_evidence(failure, log)
     if capped:
         # A line that names another package may be in the missing part.
         evidence = replace(evidence, fully_named=False)
+    if limited:
+        evidence = replace(
+            evidence, requirements=(), precision="unknown", fully_named=False
+        )
     log = log[-MAX_LOG_BYTES:]
     return LogEvidence(
         evidence, failure.rule_id, hashlib.sha256(log).hexdigest(), len(log), capped
@@ -206,10 +219,14 @@ def _package(url: bytes) -> bytes:
     return re.sub(rb"[-_.]+", b"-", name).lower()
 
 
-def index_unreachable(errors: bytes, output: bytes = b"") -> bool:
+def index_unreachable(
+    errors: bytes, output: bytes = b"", *, limited: bool = False
+) -> bool:
     """Tell whether pip gave up on its index, which looks like a missing version.
 
-    `errors` is pip's standard error and `output` its standard output.
+    `errors` is pip's standard error and `output` its standard output. `limited` says that
+    an upper limit had a part in a conflict. pip reports a package that has a limit and no
+    versions only in this way, never as a missing version.
     """
     if DOWNLOAD_FAILURE.search(errors):
         return True
@@ -217,7 +234,14 @@ def index_unreachable(errors: bytes, output: bytes = b"") -> bool:
     lost = {_package(rest.rpartition(b": ")[2]) for rest in LAST_RETRY.findall(errors)}
     for stream in (errors, output):
         lost.update(map(_package, BAD_CERTIFICATE.findall(stream)))
-    return any(_package(name) in lost for name in MISSING.findall(errors))
+    names = MISSING.findall(errors)
+    if limited:
+        listed = limited_packages(output, errors)
+        if listed is None:
+            # Nobody can say which package the conflict is about.
+            return bool(lost)
+        names += listed
+    return any(_package(name) in lost for name in names)
 
 
 class RunStatus(StrEnum):
@@ -1052,6 +1076,8 @@ class _Search:
         if (self.index_failed or self.index_incomplete) and status in (
             Termination.EXHAUSTED,
             Termination.NO_REPAIR,
+            # One clean run is no repair either.
+            Termination.PASSED_ONCE,
             Termination.RESOURCE_LIMIT,
             Termination.TIMEOUT,
             Termination.UNSUPPORTED,

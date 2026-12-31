@@ -1,0 +1,16 @@
+Collecting requests==2.32.3 (from -r requirements.txt (line 1))
+  Downloading requests-2.32.3-py3-none-any.whl.metadata (4.6 kB)
+Collecting anyio==4.4.0 (from -r requirements.txt (line 2))
+  Downloading anyio-4.4.0-py3-none-any.whl.metadata (4.6 kB)
+Collecting charset-normalizer<4,>=2 (from requests==2.32.3->-r requirements.txt (line 1))
+  Downloading charset_normalizer-3.5.3-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl.metadata (43 kB)
+INFO: pip is looking at multiple versions of requests to determine which version is compatible with other requirements. This could take a while.
+
+The conflict is caused by:
+    requests 2.32.3 depends on idna<4 and >=2.5
+    The user requested (constraint) idna<=2.4
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+

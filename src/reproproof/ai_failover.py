@@ -6,11 +6,12 @@ A job never goes back to a provider that it has left.
 
 import math
 from collections.abc import Callable, Collection, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from threading import Lock
 from time import monotonic, sleep
+from typing import Literal
 
 from reproproof.ai_gemini import GeminiProvider
 from reproproof.ai_groq import GroqProvider
@@ -288,6 +289,8 @@ class AiJob:
         # The last reason why each provider could not be used.
         self._reasons: dict[str, str] = {}
         self._answered: Reply | None = None
+        # Measured, and both are part of the job's time.
+        self._seconds = {"pause": 0.0, "request": 0.0}
 
     @property
     def steps(self) -> tuple[Step, ...]:
@@ -343,6 +346,13 @@ class AiJob:
                 self._steps[-1].problem = "interrupted"
             raise
 
+    def _add_time(self, kind: Literal["pause", "request"], begun: float) -> None:
+        """Add the time that really passed, also after an error or an interruption."""
+        # The clock of a cancelled job raises. That must not hide what the provider has
+        # just said, such as a demand for payment.
+        with suppress(KeyboardInterrupt, Exception):
+            self._seconds[kind] += max(0.0, self._now() - begun)
+
     def _ask(self, request: Request) -> Reply | Ending:
         ready = self._next(request, self._position)
         retried = False
@@ -370,7 +380,11 @@ class AiJob:
             if wait is not None:
                 retried, ready = True, again
                 if wait:
-                    self._sleep(wait)
+                    begun = self._now()
+                    try:
+                        self._sleep(wait)
+                    finally:
+                        self._add_time("pause", begun)
                 if self._closed(ready.provider.name):
                     # Another job has found out more during the wait.
                     retried = False
@@ -463,9 +477,11 @@ class AiJob:
         )
 
         vetoed = False
+        # Set directly before the request is sent, so that our own checks do not count.
+        sent: float | None = None
 
         def guard() -> float:
-            nonlocal vetoed
+            nonlocal vetoed, sent
             own = ready.request.guard
             seconds = ready.request.timeout_seconds
             if own is not None:
@@ -476,17 +492,23 @@ class AiJob:
                     raise HeldBack
                 seconds = min(seconds, given)
                 vetoed = False
-            left = self._deadline - self._now()
+            now = self._now()
+            left = self._deadline - now
             if left < SHORTEST_TIMEOUT or self._closed(step.provider):
                 raise HeldBack
+            sent = now
             step.timeout_seconds = min(seconds, left)
             return step.timeout_seconds
 
         self._steps.append(step)
         try:
-            reply = complete(
-                ready.provider, replace(ready.request, guard=guard), self.usage
-            )
+            try:
+                reply = complete(
+                    ready.provider, replace(ready.request, guard=guard), self.usage
+                )
+            finally:
+                if sent is not None:
+                    self._add_time("request", sent)
         except HeldBack:
             # Nothing was sent or counted, so this is no step.
             self._steps.pop()
@@ -622,6 +644,8 @@ class AiJob:
             "above_estimate": any(
                 step.record()["above_estimate"] for step in self._steps
             ),
+            "pause_seconds": round(self._seconds["pause"], 6),
+            "request_seconds": round(self._seconds["request"], 6),
             "steps": [step.record() for step in self._steps],
             "usage": self.usage.record(),
         }

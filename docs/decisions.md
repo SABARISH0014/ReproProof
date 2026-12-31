@@ -2535,3 +2535,101 @@ versions through the shared ranking. One sentence for `ai` and `hybrid`, which s
 - If it is approved, it is built before the protocol is frozen and before the first comparison run. The requests and tokens are then measured again, and the live AI run is repeated.
 
 **Later, not planned yet:** "the AI may change packages that the failure does not name", as an experiment of its own with its own cases.
+
+## Day 29, part 2: fixed versions (30 December 2026)
+
+Full process, because it changes container runs and the search. The user approved the points a) to d), three additions and the rule for pip conflicts before they were coded. This session opened no private folder and ran no search on a harder case.
+
+**Two fixed inputs for all 13 comparison cases** (`fixed_versions.py`, option `repair --case ... --fixed-versions <folder>`)
+
+- **Upper limits:** a constraints file for pip (`PIP_CONSTRAINT`), mounted read-only outside the project. It applies to the first install, every try, every second check and the oracle.
+- **Saved index data** of the tested package, byte for byte the data of the measuring. It is read instead of the live index.
+- Both are read once and compared with `benchmarks/fixed-versions.json` before the first container. A changed or missing file stops the job. After that, only the checked bytes in memory are used.
+- `rule`, `ai` and `hybrid` get the same files. The report holds the hashes, the missing index data and the runs under the conflict rule (`fixed_versions`). These fields are optional, so older reports of version 2 stay readable. Version 1 is unchanged.
+- **Without the option nothing changes:** the container arguments are the same, and the live index is asked as before. One status follows the rule of part 1 more exactly: if the live index gave no answer and a candidate passed only once, the job is "unavailable".
+
+**One shared source of the limits (a).** The limit of a package is its highest version in all saved package lists of all cases: the first measuring, the positions 9 to 18, and new lists of the three easy cases. Each case gets this
+list without its own tested package. Reason: a list made per case could show which case had no working version. "No" in the coverage check means only a defect, never a measured result.
+
+**Hashes that cannot be guessed (b).** Every limits file starts with a line of 32 random bytes. The repository gets only the hash of each case's limits and of the index data of its tested package. **After the final evaluation the
+limits files are published with their random lines,** so that others can check the hashes.
+
+**The easy cases (c).** The user's script installs every version of the shared list once for the two repair cases, and only the pin for the control. It runs no test and no oracle.
+
+**`packaging` is never limited below 26.4,** for all cases alike, because every oracle first downloads exactly `packaging==26.4` under the same limits.
+
+**Missing index data (d).** The live index is never asked instead. Waiting candidates are still tested. **The recorded rule of "Day 29, part 1" applies everywhere:** a repair, a rejection by the oracle and a cancellation keep
+their status, everything else ends as "unavailable", also after a reached limit, the end of the time, or if a candidate passed only once because no second check was left. The report always shows which data was missing and which limit stopped the job.
+
+**pip conflicts while limits are active.** pip names a line of the project although a limit can be the cause. Its text cannot show whether a limit blocked a usable version or no usable version exists.
+
+1. pip reports a conflict and lists a `(constraint)` line: the failure names no package. The try counts as failed, and waiting candidates go on.
+2. The list "The conflict is caused by" is missing or cut off: the same.
+3. A conflict without a `(constraint)` line is handled as before.
+4. Other messages, such as a missing pin, are handled as before.
+5. The report marks each run under rule 1 or 2 (`limit_conflicts`, `limit_conflict_runs`). **The Day 31 results show this number for each strategy.**
+
+- Based on 12 real installs with pip 25.0.1, recorded by the user in two rounds (`tests/fixtures/pip_limits`). All 12 are tests.
+- **The cost:** most dependencies have a limit, so the rule can hide most real conflicts between project lines while limits are active. **No result may be claimed for repairs that depend on such conflicts.**
+- In the recorded real conflicts between two lines, the reader names no package even without limits, because pip prints line numbers there.
+
+**A lost package index is no conflict.** If a package has a limit and pip cannot reach the index for it, pip reports a conflict with the limit and not "from versions: none". Such a run is "unavailable", as without limits, and does not
+count as a run under the rule. It is recognised by pip's last retry for a package in the `(constraint)` lines, or for any package if the list of causes is cut off. The independent review found this; it would have counted a network problem
+as a failed version.
+
+**Waiting for a provider** counts towards the 600 seconds. The report of an AI job has two measured totals: `pause_seconds` and `request_seconds`. A request counts from the moment it is sent, without our own checks before it. A cancelled job can miss its last pause or request in them.
+
+**The user's script** (`scripts/make_fixed_versions.py`: `easy`, `build`, `check`) only reads the private folders and writes only to a new folder outside the repository. The screen shows no version, package list, group or reason, also
+after an error; reasons go to `reasons.txt` in the output folder. It never downloads an image. The user copies the hash file into the repository.
+
+**For the Day 30 protocol:**
+
+- **A check that the user runs before the freeze:** it compares the package named by the first failure of each failing case with and without the limits, and prints only "same" or "different". It must also say "different" if a
+  failure names a package without the limits but none with them. "Different" blocks the comparison.
+- Jobs that are "unavailable" because of missing index data are not repeated. They stay in the total as not repaired and are listed separately. This is an exception to "every 'unavailable' job is repeated in the same way":
+  saved data does not change.
+- **Open question: jobs with a try that was lost to an outage.** The AI search stops there as "unavailable" and is repeated. The rules and the hybrid search go on and can end as "not repaired" with one version "without a result", so they
+  are not repeated because of their outcome. This was so before this task. The protocol must treat such jobs in the same way for all three.
+- `--case` accepts only `benchmarks/cases`. How the harder cases start belongs to the comparison script.
+
+**What blocks:** a run without the limits, different inputs for the strategies, a silent use of the live index, a private value on the screen or in the repository, a changed result in normal use.
+
+**Known limits:**
+
+- Dependencies that were never installed in any measured case have no limit, so newer versions of them can still change a result.
+- The package files themselves are not saved. If a file is removed from the package index, an install can fail.
+- **Build tools:** pip 25.0.1 also applies the limits to packages that are only needed for building. But these do not appear in the package lists, so they usually have no limit. The comparison installs only wheels and builds nothing.
+- **A pre-release in a saved list** gives a limit such as `<=2.0rc1`, and pip then accepts pre-releases of that package. It is the same for all strategies.
+- If a measured version was installed but its package list was not saved, its dependencies may have a lower limit. `reasons.txt` names such runs, and the screen does not.
+- If pip's last retry for a package works and the same package then has a real conflict with its limit, the run is "unavailable" and not a failed try. This is rare and cannot create a repair.
+- **An outage that is still missed, also without limits:** pip loses a package without a limit that several versions of another package need. It then prints a conflict without a limit and without "from versions: none".
+- The retry lines in the tests are made up in the shape that pip prints. No real outage with limits was recorded.
+- **`pip --isolated` ignores the limits** (Codex). No file of our Python cases uses it, a test checks this, and the oracles and cases are frozen. A project of somebody else could do it, but the limits are only for our cases.
+- An outage in the second `pip install` of an oracle would look like a rejection, because the frozen oracle returns 1 for every failure there. That call finds everything installed and asks no index, and the oracle
+  tests the network directly before it. The same is true without limits.
+- pip's own words decide about rule 1 and 2. Another pip version needs new recordings.
+
+**Tests changed on purpose:** the exact AI record in `test_ai_failover.py` has two more fields, and `test_g2.py` leaves out the new field when it turns a new report into version 1, and the list of options in `test_run_g3_live.py` has the new one. The saved G2 evidence is unchanged, and its check is green.
+
+**Deliberate bugs, caught on the first try:** 26 of 27 from Claude. The missed one (missing data in the report of a job cancelled during the search) has a test now. 13 of 26 from the independent review, 14 of 15 from Claude for the fixes after it (the last one stopped pytest and is caught now), and 6 of 9 from its recheck of the
+fixes. Two of these three have tests now; the third changes no result. 6 of 7 from Codex; the seventh was caught by another test. 8 of 8 from Claude for the
+fixes after Codex, and 13 of 15 from the independent recheck of them, which found nothing that blocks. The other two have tests now.
+On the final code, all 54 in our list were caught.
+
+**Private steps by the user (31 December 2026):** limits and index data were made for all 13 cases, and the coverage check ended with "all covered". `benchmarks/fixed-versions.json` holds the hashes, and a test checks that it
+holds only names and hashes and that the ten index hashes are those of `freeze.json`. Full suite after that: 8584 passed, 10 skipped.
+
+**Live runs by the user (31 December 2026):**
+
+- **With limits and saved index data:** psutil `verified` with 6.1.1 on the first try, and the orjson control "compatible". No index data was missing, and no limit caused a conflict.
+- **One AI run on ormsgpack with both:** `verified` with 1.13.1 on the first try, 3 requests. Gemini timed out twice after 60 seconds, then Groq answered (`switched`, so "excluded" from any comparison).
+- **The five G2 cases, first run: stopped, no result.** Run one by one, both controls were as expected, and the three repair cases ended "unavailable" because the package index did not answer. IPv6 did not work on the laptop, IPv4 did.
+  Python tries the IPv6 addresses first and uses up its 30 seconds there. The index client is the same as on `main`, and "unavailable" is the right ending. The first run stays recorded here.
+- **The five G2 cases, repeated with a working connection:** the checker passed. All five have the same result, the same repaired version and the same diff as in the saved evidence. Only the length of the list differs from it, as since part 1
+  (orjson 18, ormsgpack 14, psutil 11). The saved evidence was not replaced. The reports are outside the repository, in `E:\rp-logs\p66-g2`.
+- **Known limit:** the index client does not change to IPv4 when IPv6 hangs. Jobs with saved index data do not need the live index, but pip in the container and the AI providers still need a connection.
+
+**From the Codex review** (seven findings called blocking): one blocked and is fixed: a candidate that passed only once ended as "not repaired" although index data was missing. Four were real but small, and are fixed too: the
+request time also counted our own checks; `check` accepted a limit without a source and a file that is too large for a job; wrong options were repeated on the screen; and the direct single-pass method did not notice a lost index
+(the command never uses it alone). A refused output folder now also keeps its notes. Two cannot happen: the AI never gets the tool `read_failure`, so it cannot see the versions in pip's log; and the outage in the oracle above. `--isolated` is a known limit. Tests were added
+for the missed ones, except the access rights of the limits file, which cannot show on Windows.

@@ -1,0 +1,12 @@
+Collecting num2words==0.5.13 (from -r requirements.txt (line 1))
+  Downloading num2words-0.5.13-py3-none-any.whl.metadata (12 kB)
+INFO: pip is looking at multiple versions of num2words to determine which version is compatible with other requirements. This could take a while.
+
+The conflict is caused by:
+    num2words 0.5.13 depends on docopt>=0.6.2
+    The user requested (constraint) docopt<=0.6.2
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+

@@ -493,6 +493,8 @@ def test_the_normal_command_has_no_option_for_a_simulated_failure() -> None:
         "--allow",
         "--strategy",
         "--key-file",
+        # Chooses limits and saved index data. It simulates no failure.
+        "--fixed-versions",
         "--json",
     }
     assert all(not item.envvar for item in options)

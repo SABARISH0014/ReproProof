@@ -341,6 +341,13 @@ def repair(
         Path | None,
         typer.Option("--key-file", help="File with your AI keys, outside any project"),
     ] = None,
+    fixed_versions: Annotated[
+        Path | None,
+        typer.Option(
+            "--fixed-versions",
+            help="Folder with upper limits and saved index data, only with --case",
+        ),
+    ] = None,
     machine: Machine = False,
 ) -> None:
     """Repair a local Python project. Only a supplied oracle can verify the result."""
@@ -376,6 +383,7 @@ def repair(
             install_policy=install_policy,
             step_timeout=step_timeout,
             total_timeout=total_timeout,
+            fixed_versions=fixed_versions,
         ),
         machine,
         accept,

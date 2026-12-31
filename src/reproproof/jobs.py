@@ -45,10 +45,16 @@ from reproproof.environment import (
     probe_target,
 )
 from reproproof.execution import InstallPolicy, remaining_seconds
+from reproproof.fixed_versions import (
+    FixedVersions,
+    FixedVersionsError,
+    load_fixed_versions,
+)
 from reproproof.job_output import (
     LIMITED_NOTE,
     AiReport,
     FallbackReport,
+    FixedVersionsReport,
     HybridReport,
     JobOutcome,
     JobReport,
@@ -92,6 +98,8 @@ from reproproof.targets import resolve_python_target
 # The strategies that need the loaded keys and the consent of the user.
 AI_STRATEGIES = ("ai", "hybrid")
 CASE_ROOT = Path(__file__).resolve().parents[2] / "benchmarks/cases"
+# Only hashes. The limits and the index data themselves are outside the repository.
+FIXED_HASHES = CASE_ROOT.parent / "fixed-versions.json"
 PROFILE_AGE = timedelta(hours=24)
 # Starts the AI requests of one job: loaded keys, seconds left, clock and waiting.
 AiStarter = Callable[
@@ -189,6 +197,8 @@ class JobRequest:
     install_policy: InstallPolicy = "wheel-only"
     step_timeout: int | None = None
     total_timeout: int = WALL_SECONDS
+    # Folder with upper limits for pip and saved index data, only for `case`.
+    fixed_versions: Path | None = None
 
 
 @dataclass
@@ -201,6 +211,7 @@ class _Job:
     allowed: tuple[str, ...]
     oracle: SuppliedValidation | None = None
     profile: EnvironmentProfile | None = None
+    fixed: FixedVersions | None = None
     state: JobState = JobState.QUEUED
     cancelled: Event = field(default_factory=Event)
     report: JobReport | None = None
@@ -368,7 +379,10 @@ class JobService:
             raise JobInputError("--step-timeout cannot exceed --total-timeout")
         oracle = None
         profile = None
+        fixed = None
         image: str | None
+        if request.fixed_versions is not None and request.case is None:
+            raise JobInputError("--fixed-versions is only for --case")
         if request.case is not None:
             if (
                 request.project is not None
@@ -383,6 +397,13 @@ class JobService:
             project, target, image, allowed, oracle = case_settings(
                 request.case, CASE_ROOT
             )
+            if request.fixed_versions is not None:
+                try:
+                    fixed = load_fixed_versions(
+                        request.fixed_versions, request.case.parent.name, FIXED_HASHES
+                    )
+                except FixedVersionsError as error:
+                    raise JobInputError(str(error)) from error
         else:
             if request.project is None:
                 raise JobInputError("Provide a local project directory or --case")
@@ -490,6 +511,7 @@ class JobService:
             allowed,
             oracle if request.mode == "repair" else None,
             profile,
+            fixed,
         )
 
     def submit(self, request: JobRequest) -> str:
@@ -684,6 +706,9 @@ class JobService:
                 hybrid=HybridReport.model_validate(engine.hybrid)
                 if engine and engine.hybrid is not None
                 else None,
+                fixed_versions=FixedVersionsReport.model_validate(job.fixed.record())
+                if job.fixed is not None
+                else None,
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -776,6 +801,7 @@ class JobService:
                         search=DEFAULT_LIMITS,
                         ai=start_ai if uses_ai else None,
                         hybrid=request.strategy == "hybrid",
+                        fixed=job.fixed,
                     )
                     # The same, unless an own key was found in some output.
                     attempts[:] = engine.attempts

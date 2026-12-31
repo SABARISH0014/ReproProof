@@ -1,0 +1,9 @@
+
+The conflict is caused by:
+    The user requested tabulate==0.9.0
+    The user requested (constraint) tabulate<=0.8.10
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+
