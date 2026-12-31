@@ -188,6 +188,7 @@ Format: Date, Tasks, Forenoon/Afternoon points, Status (Completed/Pending). Poin
 the origins (`HybridStrategy.record`). The overview of Days 27 to 31 is in decisions.md. No session that built or measured the harder cases may work on the searches.
 - Open task until Day 28: **Day 28:** if no AI provider is available, normal use goes on with the rules, and research runs record "unavailable". A payment demand or a wrong model stops the job. Limited repairs get `verified: false`
 (report version 2). Until then, never count repairs by `verified`. Read `comparison` first: a hybrid or AI job can be `verified` and still be "unavailable". Such a job is no repair in the comparison.
+  *(Replaced on 31 December 2026: a verified repair can count and is marked. See decisions.md, "Day 30, part 1".)*
 
 ## 14. Moved from STATE.md after Day 28 (p62)
 
@@ -263,3 +264,35 @@ Word for word.
 - **`repair.py`:** `repair_project(fixed=...)` replaces the index for all methods, and notes each run under the conflict rule.
 - **`ai_failover.py`:** `_add_time` adds the measured time of pauses and requests. It never lets the clock of a cancelled job hide what the provider said.
 - **`make_fixed_versions.py`:** private script with `easy`, `build` and `check`. Its output folders and `reasons.txt` are private too.
+
+## 19. Module notes of p67
+
+- **`connection.py`:** `open_tls` opens a checked connection, `Connection` is the class that `ai_http.py` and `python_index.py` use, and `Ipv4Fallbacks` holds the record of one job. It never holds an address.
+- **`jobs.py`:** every `_Job` has its own `fallbacks`. `JobService.send` is the sender of the AI requests, so that they are noted. A caller with its own `start_ai` must use it too.
+- **`ai_failover.py`:** `wrong_answer` reads the reason of an ending, only for a job with one fixed model. **`ai_agent.py`:** `only_waiting_suggestions` says whether the rules may not go on.
+- **`ai_http.py`:** `_exchange` compares the announced length with the bytes received, only for status 200. `Answer.lost` says why a part is missing. Anyone who calls `https_post` directly must search such a part for own keys and then treat it as failed, as `HttpProvider._post` does.
+- **`tests/test_connection.py`:** `Net` is a fake network below the real clients. Waiting only moves its clock.
+
+## 20. Moved from STATE.md after p66
+
+Word for word.
+
+- **p66-d29-fixed-versions** (decisions.md, "Day 29, part 2"): `repair --case ... --fixed-versions <folder>` uses upper limits for pip and saved index data, the same for all three searches. Without the option nothing changes.
+- The user made the limits and index data for all 13 cases ("all covered"). `benchmarks/fixed-versions.json` holds only hashes. A new `build` makes new random lines, so its hash file must be copied and the full suite run again.
+- The live runs passed; the G2 cases are the same as the saved evidence. The first G2 run failed because IPv6 hung on the laptop: the index client does not change to IPv4. **Check the connection before every comparison run** (decisions.md).
+- From section 4. **decisions.md, "Day 30, part 1", replaces parts of this,** such as the rule for "unavailable" jobs:
+
+**For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
+Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
+
+**Day 30, for the protocol:** report version distance (places in the shared list; major, minor or patch) and the number of changed packages for all three searches. Repair rate stays the main measure.
+Fixed versions (decisions.md, "Day 29, part 2"): the user's check "same" or "different" of the first failure with and without limits; "unavailable" because of missing index data is not repeated, stays in the total and is listed separately;
+a way to start the harder cases; the same rule for all three searches for jobs with a try that was lost to an outage.
+Decide about one sentence in the AI prompt, "a smaller change is better" (decisions.md, "Day 29, part 1").
+
+- Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
+- Fixed model for all AI and hybrid runs: Gemini `gemini-3.5-flash-lite`, no switching. Check its free limits again on Day 31, and show the user the budget table
+  (decisions.md, Day 29) with new numbers before the protocol is frozen.
+
+- Comparison script and written protocol, frozen before the first run (Day 30, decisions.md). Every "unavailable" job is repeated in the same way, with or without a repair.
+  Its first run stays in the raw results, and the number of such jobs is reported for each strategy.

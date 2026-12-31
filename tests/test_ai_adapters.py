@@ -55,6 +55,7 @@ from reproproof.ai_provider import (
     complete,
 )
 from reproproof.ai_settings import GEMINI, GROQ, PROVIDERS
+from reproproof.connection import Connection
 
 Reply = dict[str, object]
 
@@ -459,6 +460,8 @@ class FakeConnection:
         self.hosts: list[str] = []
         self.debug: int | None = None
         self.closed = False
+        # The announced length. None means that the reply does not say it.
+        self.length: int | None = None
 
     def open(self, host: str, timeout: float) -> HTTPSConnection:
         self.hosts.append(host)
@@ -550,7 +553,7 @@ def test_certificates_and_host_names_are_checked(
     monkeypatch.setenv("SSLKEYLOGFILE", f"{tmp_path}/secrets.txt")
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.example.invalid:1")
     connection = ai_http._connect("api.groq.com", 5)
-    assert type(connection) is HTTPSConnection
+    assert type(connection) is Connection and isinstance(connection, HTTPSConnection)
     assert (connection.host, connection.port) == ("api.groq.com", 443)
     context = tls_context()
     assert context.verify_mode is ssl.CERT_REQUIRED
@@ -593,8 +596,7 @@ def test_slow_and_huge_replies_end() -> None:
     assert caught.value.kind is ErrorKind.TIMEOUT
     fits = b" " * MAX_REPLY_BYTES
     assert post(FakeConnection(body=fits)).body == fits
-    with pytest.raises(ProviderError):
-        post(FakeConnection(body=fits + b" "))
+    assert post(FakeConnection(body=fits + b" ")).lost is ErrorKind.UNAVAILABLE
 
 
 def test_nothing_is_sent_after_the_time_is_over() -> None:

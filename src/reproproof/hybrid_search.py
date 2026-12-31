@@ -237,7 +237,7 @@ class _HybridSearch(_Search):
         except StrategyStopped as error:
             # This ends the search before its loop, so nothing else would note it.
             if error.final or (
-                self.strategy.ai.one_model
+                self.strategy.ai.only_waiting_suggestions
                 and error.status is Termination.INFRASTRUCTURE_UNAVAILABLE
             ):
                 self.strategy.stopped_by_ai = True
@@ -398,11 +398,11 @@ class _HybridSearch(_Search):
     def next_candidate(self) -> tuple[QueuedCandidate, RunKind]:
         if (
             self.strategy_stopped is not None
-            and self.strategy.ai.one_model
+            and self.strategy.ai.only_waiting_suggestions
             and self.queue.cheapest("ai", edits=self.fewest_edits) is None
         ):
             self.strategy.stopped_by_ai = True
-            # Going on with the rules alone would count as a result of the hybrid search.
+            # An outage says nothing about the search, so the rules do not go on alone.
             raise _Ended(Termination.INFRASTRUCTURE_UNAVAILABLE, self.strategy_stopped)
         return super().next_candidate()
 

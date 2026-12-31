@@ -7,6 +7,7 @@ import json
 import ssl
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from http.client import HTTPException, HTTPResponse, HTTPSConnection
 from queue import Empty, Queue
 from threading import Thread
@@ -26,6 +27,7 @@ from reproproof.ai_provider import (
     read_json,
 )
 from reproproof.ai_settings import ProviderSettings
+from reproproof.connection import Connection, Note, no_note
 
 # Everything that each request sends besides the body, the address and the key.
 FIXED_HEADERS = {
@@ -67,9 +69,26 @@ class Answer:
     status: int
     headers: Mapping[str, str] = field(repr=False)
     body: bytes = field(repr=False)
+    # Why the rest of the reply is missing. The part may only be searched for keys.
+    lost: ErrorKind | None = None
 
 
 Sender = Callable[[Target, ApiKey, bytes, float], Answer]
+
+
+class _Received:
+    """What has arrived so far, also if the rest never does."""
+
+    def __init__(self) -> None:
+        self.status: int | None = None
+        self.headers: dict[str, str] = {}
+        self.data = bytearray()
+
+    def answer(self, lost: ErrorKind | None = None) -> Answer | None:
+        """Return None if not even the headers arrived."""
+        if self.status is None:
+            return None
+        return Answer(self.status, self.headers, bytes(self.data), lost)
 
 
 def tls_context() -> ssl.SSLContext:
@@ -84,8 +103,8 @@ def tls_context() -> ssl.SSLContext:
     return context
 
 
-def _connect(host: str, timeout: float) -> HTTPSConnection:
-    return HTTPSConnection(host, 443, timeout=timeout, context=tls_context())
+def _connect(host: str, timeout: float, note: Note = no_note) -> HTTPSConnection:
+    return Connection(host, 443, timeout=timeout, context=tls_context(), note=note)
 
 
 def https_post(
@@ -97,12 +116,16 @@ def https_post(
 ) -> Answer:
     """Return the answer, whatever its status, or raise ProviderError.
 
+    If only a part arrived, `lost` says why. The caller must search it for the user's
+    keys before anything else, because such a key stops the job in any case.
+
     A demand for payment is returned as soon as its status arrives, without the rest. So
     it cannot get lost, and no other job sends a request while the rest is on its way.
     """
     deadline = monotonic() + timeout
     # Only the kind of an error leaves the thread. Its text could hold a header.
     done: Queue[Answer | ErrorKind] = Queue()
+    received = _Received()
 
     def demanded() -> None:
         done.put(Answer(PAYMENT_STATUS, {}, b""))
@@ -110,7 +133,9 @@ def https_post(
     def run() -> None:
         try:
             connection = connect(target.host, timeout)
-            done.put(_exchange(connection, target, key, body, deadline, demanded))
+            done.put(
+                _exchange(connection, target, key, body, deadline, demanded, received)
+            )
         except TimeoutError:
             done.put(ErrorKind.TIMEOUT)
         except ssl.SSLCertVerificationError:
@@ -127,8 +152,18 @@ def https_post(
     except Empty:
         result = ErrorKind.TIMEOUT
     if isinstance(result, ErrorKind):
-        raise ProviderError(result)
+        part = received.answer(result)
+        if part is None:
+            raise ProviderError(result)
+        return part
     return result
+
+
+def noting_post(
+    note: Note, target: Target, key: ApiKey, body: bytes, timeout: float
+) -> Answer:
+    """Do the same as `https_post`, and note if IPv4 had to replace IPv6."""
+    return https_post(target, key, body, timeout, partial(_connect, note=note))
 
 
 def _exchange(
@@ -138,6 +173,7 @@ def _exchange(
     body: bytes,
     deadline: float,
     demanded: Callable[[], None],
+    received: _Received,
 ) -> Answer:
     class Response(HTTPResponse):
         """Tells about a demand for payment before the headers are read."""
@@ -163,19 +199,26 @@ def _exchange(
         response = connection.getresponse()
         if response.status == PAYMENT_STATUS:
             return Answer(PAYMENT_STATUS, {}, b"")
-        data = bytearray()
-        while chunk := response.read1(65_536):
-            if monotonic() >= deadline:
-                raise TimeoutError
-            data += chunk
-            if len(data) > MAX_REPLY_BYTES:
-                raise HTTPException
-        headers = {
+        # None if the reply came in chunks or without a length. It counts the bytes as
+        # they are sent, also of a packed reply. Reading changes it.
+        announced = response.length
+        received.headers = {
             name.lower(): value
             for name, value in response.getheaders()
             if name.lower() in KEPT_HEADERS
         }
-        return Answer(response.status, headers, bytes(data))
+        received.status = response.status
+        data = received.data
+        while chunk := response.read1(65_536):
+            data += chunk
+            if monotonic() >= deadline:
+                raise TimeoutError
+            if len(data) > MAX_REPLY_BYTES:
+                raise HTTPException
+        # Python takes a lost connection for the end of the reply.
+        cut = announced is not None and len(data) < announced
+        lost = ErrorKind.UNAVAILABLE if response.status == 200 and cut else None
+        return Answer(response.status, received.headers, bytes(data), lost)
     finally:
         connection.close()
 
@@ -246,6 +289,10 @@ class HttpProvider(LiveProvider):
         answer = self._sender(self._target, key, data, timeout)
         if self._has_own_key(answer):
             raise ProviderError(ErrorKind.OWN_KEY, status=answer.status)
+        if answer.lost is not None:
+            # After the search for keys, which must stop the job in any case. The rest was
+            # lost on the way, so this must not look like a wrong answer of the model.
+            raise ProviderError(answer.lost)
         return answer
 
     def _has_own_key(self, answer: Answer) -> bool:

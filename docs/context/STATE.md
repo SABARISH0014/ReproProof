@@ -14,13 +14,13 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 - Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete (tag `p66-d29-complete`, set by the user after the merge).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 8584 passed, 10 skipped (p66). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 8742 passed, 10 skipped (p67). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**Day 30:** the comparison script and the written protocol, in a new session and with a plan first. The requirements are in section 4.
-Day 29 is finished (`p64-measure-9-to-18`, `p65-d29-shared-list`, `p66-d29-fixed-versions`).
+**`p68-d30-comparison`:** the comparison script, the checks and the draft of the protocol, in a new session and with a coding plan first. The plan is `E:\rp-logs\day30-plan.md` (sections 4 to 12 and 17), the rules are in decisions.md, "Day 30, part 1". Starting prompt: `E:\rp-logs\prompt-p68-comparison.md`.
+`p67-d30-connection` is part 1 (planned tag `p67-d30-complete`).
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 
@@ -32,22 +32,15 @@ No session that built or measured the harder cases may work on the searches, and
 
 ## 4. Open tasks with deadlines
 
-**For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
+**For every comparison** (decisions.md, "Day 30, part 1", replaces older rules): read `comparison` first, because it decides about the repeat. A verified repair counts and is marked, also after an outage in the last allowed run or a wrong, refused
+or cut-off answer of the model, but never after a payment demand, a wrong model or an own key. Accept only report version 2.
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
-
-**Day 30, for the protocol:** report version distance (places in the shared list; major, minor or patch) and the number of changed packages for all three searches. Repair rate stays the main measure.
-Fixed versions (decisions.md, "Day 29, part 2"): the user's check "same" or "different" of the first failure with and without limits; "unavailable" because of missing index data is not repeated, stays in the total and is listed separately;
-a way to start the harder cases; the same rule for all three searches for jobs with a try that was lost to an outage.
-Decide about one sentence in the AI prompt, "a smaller change is better" (decisions.md, "Day 29, part 1").
 
 **Before Day 31**
 - Before the comparison the user repeats the measuring of the harder cases.
-- Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
-- Fixed model for all AI and hybrid runs: Gemini `gemini-3.5-flash-lite`, no switching. Check its free limits again on Day 31, and show the user the budget table
-  (decisions.md, Day 29) with new numbers before the protocol is frozen.
+- Before the protocol is frozen, the user reads the free limits again and sees the budget table (decisions.md, Day 29) with new numbers.
 - After the searches are final: the new file with the cases that only a version of 9 to 18 repairs. They count as repairable; also report the rate without them.
-- Comparison script and written protocol, frozen before the first run (Day 30, decisions.md). Every "unavailable" job is repeated in the same way, with or without a repair.
-  Its first run stays in the raw results, and the number of such jobs is reported for each strategy.
+- The script and the protocol (`p68`), frozen before the first run. The rules for repeats, the request counter and what is reported are in decisions.md, "Day 30, part 1", and in "For the Day 30 protocol" of "Day 29, part 2".
 
 **Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
 Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
@@ -106,9 +99,11 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p66-d29-fixed-versions** (decisions.md, "Day 29, part 2"): `repair --case ... --fixed-versions <folder>` uses upper limits for pip and saved index data, the same for all three searches. Without the option nothing changes.
-- The user made the limits and index data for all 13 cases ("all covered"). `benchmarks/fixed-versions.json` holds only hashes. A new `build` makes new random lines, so its hash file must be copied and the full suite run again.
-- The live runs passed; the G2 cases are the same as the saved evidence. The first G2 run failed because IPv6 hung on the laptop: the index client does not change to IPv4. **Check the connection before every comparison run** (decisions.md).
-- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 17.
+- **p67-d30-connection** (decisions.md, "Day 30, part 1"): IPv4 when IPv6 hangs, one new prompt sentence, a reply cut off by the connection is an outage, and the hybrid search with a fixed model goes on with the rules after a wrong answer.
+- The live runs passed: the five G2 cases as in the saved evidence, and one AI run on ormsgpack (verified, 1 request).
+- **The searches, the prompt and the limits are now final.** Change them only for a blocking error, and then repeat all live runs.
+- For `p68`: send AI requests through `JobService.send`, read `ai.ending_reason` with `wrong_answer`, and report the seconds of `ipv4_fallbacks` for each strategy.
+- `benchmarks/fixed-versions.json` holds only hashes. A new `build` of the limits makes new random lines, so its hash file must be copied and the full suite run again.
+- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 20.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.

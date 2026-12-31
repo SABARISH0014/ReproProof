@@ -856,6 +856,28 @@
       "title": "HybridReport",
       "type": "object"
     },
+    "Ipv4Fallback": {
+      "additionalProperties": false,
+      "description": "One connection for which IPv6 failed and IPv4 was used.",
+      "properties": {
+        "host": {
+          "pattern": "^([a-z0-9-]+\\.)+[a-z][a-z0-9-]*$",
+          "title": "Host",
+          "type": "string"
+        },
+        "lost_seconds": {
+          "minimum": 0,
+          "title": "Lost Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "host",
+        "lost_seconds"
+      ],
+      "title": "Ipv4Fallback",
+      "type": "object"
+    },
     "JobBudget": {
       "additionalProperties": false,
       "properties": {
@@ -2400,6 +2422,21 @@
         }
       ],
       "default": null
+    },
+    "ipv4_fallbacks": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Ipv4Fallback"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ipv4 Fallbacks"
     }
   },
   "required": [

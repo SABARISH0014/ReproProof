@@ -151,8 +151,10 @@ class Recorder:
     ) -> Answer:
         self.sent += 1
         self.last = None
-        self.last = self._sender(target, key, body, timeout)
-        return self.last
+        answer = self._sender(target, key, body, timeout)
+        if answer.lost is None:
+            self.last = answer
+        return answer
 
 
 def run_provider(name: str, keys: KeyRing, sender: Sender) -> dict[str, object]:

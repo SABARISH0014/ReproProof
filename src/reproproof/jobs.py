@@ -19,9 +19,11 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from reproproof.acquisition import AcquisitionError, acquire_local, exclusion_category
 from reproproof.adapters.python import READ_LIMIT, ManifestParseError, PythonAdapter
 from reproproof.ai_failover import AiJob, Breaker, Mode, providers_for
-from reproproof.ai_provider import MAX_REQUESTS, MAX_TOKENS, KeyRing
+from reproproof.ai_http import Answer, Target, noting_post
+from reproproof.ai_provider import MAX_REQUESTS, MAX_TOKENS, ApiKey, KeyRing
 from reproproof.case_input import case_settings
 from reproproof.classifier import sanitized_log
+from reproproof.connection import Ipv4Fallbacks
 from reproproof.contracts import (
     SHA256,
     EnvironmentProfile,
@@ -56,6 +58,7 @@ from reproproof.job_output import (
     FallbackReport,
     FixedVersionsReport,
     HybridReport,
+    Ipv4Fallback,
     JobOutcome,
     JobReport,
     JobReportDraft,
@@ -212,6 +215,7 @@ class _Job:
     oracle: SuppliedValidation | None = None
     profile: EnvironmentProfile | None = None
     fixed: FixedVersions | None = None
+    fallbacks: Ipv4Fallbacks = field(default_factory=Ipv4Fallbacks)
     state: JobState = JobState.QUEUED
     cancelled: Event = field(default_factory=Event)
     report: JobReport | None = None
@@ -269,13 +273,18 @@ class JobService:
         wait: Callable[[float], None],
     ) -> AiJob:
         return AiJob(
-            providers_for(keys),
+            providers_for(keys, sender=self.send),
             self._breaker,
             mode=Mode.SWITCHING,
             seconds=seconds,
             now=now,
             sleep=wait,
         )
+
+    def send(self, target: Target, key: ApiKey, body: bytes, timeout: float) -> Answer:
+        """Send one AI request of the running job. Its report says if IPv6 failed."""
+        assert self._job is not None
+        return noting_post(self._job.fallbacks.note, target, key, body, timeout)
 
     def _command(self, event: Event, *, tail: bool) -> CommandExecutor:
         def run(
@@ -709,6 +718,9 @@ class JobService:
                 fixed_versions=FixedVersionsReport.model_validate(job.fixed.record())
                 if job.fixed is not None
                 else None,
+                ipv4_fallbacks=tuple(
+                    Ipv4Fallback.model_validate(item) for item in job.fallbacks.record()
+                ),
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -785,7 +797,9 @@ class JobService:
                         destination,
                         executor=self._command(job.cancelled, tail=False),
                         step_executor=self._command(job.cancelled, tail=True),
-                        index=self._index if self._index is not None else PyPIClient(),
+                        index=self._index
+                        if self._index is not None
+                        else PyPIClient(job.fallbacks.note),
                         clock=self._clock,
                         wall_seconds=request.total_timeout,
                         started_at=started,

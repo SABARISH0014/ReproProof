@@ -4,13 +4,20 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from http.client import HTTPException
 from queue import Empty, Queue
 from threading import Thread
 from time import monotonic
 from typing import Any, Protocol
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from urllib.request import (
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
 from packaging.utils import (
     canonicalize_name,
@@ -19,6 +26,7 @@ from packaging.utils import (
 )
 from packaging.version import Version
 
+from reproproof.connection import Connection, Note, no_note
 from reproproof.credential_patterns import contains_credentials
 from reproproof.environment import _invalid_constant, _unique_object
 
@@ -105,6 +113,21 @@ class JobIndex:
 class _NoRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         raise IndexErrorResponse("Package index redirects are not allowed")
+
+
+class _InTurnHTTPS(HTTPSHandler):
+    """The standard handler and its TLS checks, but IPv6 and IPv4 take turns."""
+
+    def __init__(self, note: Note) -> None:
+        super().__init__()
+        self._note = note
+
+    def https_open(self, req):  # type: ignore[no-untyped-def]
+        return self.do_open(
+            partial(Connection, note=self._note),  # type: ignore[arg-type]
+            req,
+            context=self._context,  # type: ignore[attr-defined]
+        )
 
 
 def _api_version_supported(obj: dict[str, Any]) -> bool:
@@ -228,6 +251,9 @@ def parse_simple_index(data: bytes, *, package: str) -> tuple[Release, ...]:
 
 
 class PyPIClient:
+    def __init__(self, note: Note = no_note) -> None:
+        self._note = note
+
     def releases(
         self, package: str, *, timeout: float = INDEX_TIMEOUT
     ) -> tuple[Release, ...]:
@@ -272,7 +298,9 @@ class PyPIClient:
                 "User-Agent": "ReproProof (Python repair metadata)",
             },
         )
-        opener = build_opener(ProxyHandler({}), _NoRedirects())
+        opener = build_opener(
+            ProxyHandler({}), _NoRedirects(), _InTurnHTTPS(self._note)
+        )
         data = bytearray()
         try:
             with opener.open(request, timeout=timeout) as response:
