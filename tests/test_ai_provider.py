@@ -400,6 +400,7 @@ def test_only_the_approved_models_are_free() -> None:
         frozenset(
             {
                 ModelId("gemini", "gemini-3.5-flash-lite"),
+                ModelId("gemini", "gemini-3.1-flash-lite"),
                 ModelId("groq", "openai/gpt-oss-120b"),
                 ModelId("openrouter", "nvidia/nemotron-3.5-super-vl:free"),
             }

@@ -54,7 +54,7 @@ from reproproof.ai_provider import (
     UserMessage,
     complete,
 )
-from reproproof.ai_settings import GEMINI, GROQ, PROVIDERS
+from reproproof.ai_settings import GEMINI, GEMINI_31, GROQ, PROVIDERS
 from reproproof.connection import Connection
 
 Reply = dict[str, object]
@@ -399,8 +399,10 @@ def test_requests_without_tools_or_system_leave_them_out() -> None:
 
 
 def test_the_settings_hold_the_free_models_and_their_limits() -> None:
-    assert {settings.model for settings in PROVIDERS.values()} == FREE_MODELS
-    for settings in PROVIDERS.values():
+    # Normal use never asks the replacement of the research comparison.
+    normal = {settings.model for settings in PROVIDERS.values()}
+    assert normal == FREE_MODELS - {GEMINI_31.model} and len(normal) == 3
+    for settings in (*PROVIDERS.values(), GEMINI_31):
         limits = settings.limits
         assert limits.checked >= date(2026, 12, 11)
         assert limits.source

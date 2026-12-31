@@ -246,8 +246,12 @@ class JobService:
         clock: Callable[[], float] = monotonic,
         own_keys: KeyRing | None = None,
         start_ai: AiStarter | None = None,
+        more_cases: Path | None = None,
     ) -> None:
         self._executor = executor
+        # A second folder of cases. Only the comparison script gives one, after it has
+        # compared the files with their hashes. No command can set it.
+        self._more_cases = more_cases
         # Loaded AI keys. A project that holds one of them is refused.
         self._own_keys = own_keys
         self._start_ai = start_ai or self._online_ai
@@ -355,6 +359,13 @@ class JobService:
                 "Environment did not confirm the requested target", profile, None
             )
 
+    def _case_root(self, case: Path) -> Path:
+        """Return the folder that this case must be in. `case_settings` checks it."""
+        more = self._more_cases
+        if more is not None and case.absolute().parent.parent == more.resolve():
+            return more
+        return CASE_ROOT
+
     def _resolve(self, request: JobRequest) -> _Job:
         if request.mode not in ("analyse", "repair"):
             raise JobInputError("Unknown job mode")
@@ -404,7 +415,7 @@ class JobService:
                     "--case supplies the project, target, image and allowed edits"
                 )
             project, target, image, allowed, oracle = case_settings(
-                request.case, CASE_ROOT
+                request.case, self._case_root(request.case)
             )
             if request.fixed_versions is not None:
                 try:
