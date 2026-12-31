@@ -668,7 +668,10 @@ def test_each_install_has_the_time_of_its_case(tmp_path: Path) -> None:
         **{f"{kind}_{way}": [PASSED] for kind in kinds for way in ("with", "without")}
     )
     judged(tmp_path, installs, *(small_case(tmp_path, kind, kind) for kind in kinds))
-    assert installs.seconds == [found for found in kinds.values() for _ in range(2)]
+    wanted = [found for found in kinds.values() for _ in range(2)]
+    # The product takes off the time since the start, which Windows shows as zero.
+    assert installs.seconds == pytest.approx(wanted, abs=1.0)
+    assert all(a <= b for a, b in zip(installs.seconds, wanted, strict=True))
 
 
 @pytest.mark.parametrize("other", [b"", b"error: something else"])
