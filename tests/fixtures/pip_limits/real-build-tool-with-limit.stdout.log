@@ -1,0 +1,19 @@
+Using pip 25.0.1 from /usr/local/lib/python3.12/site-packages/pip (python 3.12)
+Collecting docopt==0.6.2 (from -r requirements.txt (line 1))
+  Downloading docopt-0.6.2.tar.gz (25 kB)
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Installing backend dependencies: started
+  Installing backend dependencies: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: docopt
+  Building wheel for docopt (pyproject.toml): started
+  Building wheel for docopt (pyproject.toml): finished with status 'done'
+  Created wheel for docopt: filename=docopt-0.6.2-py2.py3-none-any.whl size=13705 sha256=1cf0d8caad9444d5f8cb7a8e04f0877d45abbb643427995f294d6b3d33213613
+  Stored in directory: /tmp/pip-ephem-wheel-cache-a9gv6e3k/wheels/1a/bf/a1/4cee4f7678c68c5875ca89eaccf460593539805c3906722228
+Successfully built docopt
+Installing collected packages: docopt
+Successfully installed docopt-0.6.2

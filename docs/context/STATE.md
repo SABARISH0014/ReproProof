@@ -10,40 +10,38 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
   Three searches: rules (RADRS-R), AI (RADRS-A) and hybrid (RADRS-H).
 - Repo: https://github.com/SABARISH0014/ReproProof, local `E:\ReproProof`. Windows ARM64, Docker Desktop, WSL2.
 
-## 2. Status (30 December 2026)
+## 2. Status (31 December 2026)
 
-- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 28 are complete (tag `p61-d28-complete`).
+- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete (tag `p66-d29-complete`, set by the user after the merge).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 8413 passed, 10 skipped (p65). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 8584 passed, 10 skipped (p66). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**Day 29. The plan is approved:** `E:\rp-logs\day29-plan.md`, and the last section of decisions.md. One session for each step, in this order:
-1. `p64-measure-9-to-18`: done, and the measuring is finished.
-2. `p65-d29-shared-list`: done.
-3. `p66-d29-fixed-versions`: **next**, upper limits and saved index data.
+**Day 30:** the comparison script and the written protocol, in a new session and with a plan first. The requirements are in section 4.
+Day 29 is finished (`p64-measure-9-to-18`, `p65-d29-shared-list`, `p66-d29-fixed-versions`).
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
-- One step may take 120 seconds for the new cases, 60 for the existing ones. pip 25.0.1 in our image has no `--uploaded-prior-to` (new in 26.0), so Day 29 uses upper limits.
-- **Never open `E:\rp-backup\harder-cases-2026-12-29` in a session that works on the searches.** It holds the fixes, groups and measured results.
-  Nothing from it may reach the repo, a prompt or an AI request.
+- One step may take 120 seconds for the new cases, 60 for the existing ones.
+- **Never open `E:\rp-backup\harder-cases-2026-12-29` or the folders made by `make_fixed_versions.py` in a session that works on the searches.** They hold fixes, groups, measured results and versions.
+  Nothing from them may reach the repo, a prompt or an AI request.
 
 ## 4. Open tasks with deadlines
 
 **For every comparison:** read `comparison` first. A hybrid or AI job can be `verified` and still be "unavailable", and then it is no repair in the comparison. Accept only report version 2.
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
-**Day 29:** `PIP_CONSTRAINT` as decided on 30 December (decisions.md). The same allowed changes, runs, second checks and 600 seconds for all three searches.
-Waiting for a provider counts and is also reported separately.
-
 **Day 30, for the protocol:** report version distance (places in the shared list; major, minor or patch) and the number of changed packages for all three searches. Repair rate stays the main measure.
+Fixed versions (decisions.md, "Day 29, part 2"): the user's check "same" or "different" of the first failure with and without limits; "unavailable" because of missing index data is not repeated, stays in the total and is listed separately;
+a way to start the harder cases; the same rule for all three searches for jobs with a try that was lost to an outage.
 Decide about one sentence in the AI prompt, "a smaller change is better" (decisions.md, "Day 29, part 1").
 
 **Before Day 31**
+- Before the comparison the user repeats the measuring of the harder cases.
 - Save the daily AI request counts between runs (OpenRouter 50 a day, Groq 100).
 - Fixed model for all AI and hybrid runs: Gemini `gemini-3.5-flash-lite`, no switching. Check its free limits again on Day 31, and show the user the budget table
   (decisions.md, Day 29) with new numbers before the protocol is frozen.
@@ -53,7 +51,10 @@ Decide about one sentence in the AI prompt, "a smaller change is better" (decisi
 
 **Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
 Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
+Report the runs under the rule for pip conflicts (`limit_conflicts`) for each strategy. Claim nothing about repairs that depend on conflicts between project lines.
 Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
+
+**After the evaluation:** publish the limits files with their random lines.
 
 **Before Day 58:** choose separate held-out cases. After the pilot the 10 harder cases no longer count as unseen.
 
@@ -105,10 +106,9 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p65-d29-shared-list**: one list of at most 18 versions for all three searches, only of packages that the failure names, also in the first message to the AI. The AI search asks after every failed try and tests the
-  newest answer first. One index answer per package and job (decisions.md, "Day 29, part 1").
-- **Live runs of p65 done:** no G2 case lost its repair, and the AI repaired ormsgpack with 1 request, but with a far version (1.13.1, the rules 1.4.2).
-- One answer of the AI has at most 2 suggestions. More are ignored and counted (decisions.md).
-- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 15.
+- **p66-d29-fixed-versions** (decisions.md, "Day 29, part 2"): `repair --case ... --fixed-versions <folder>` uses upper limits for pip and saved index data, the same for all three searches. Without the option nothing changes.
+- The user made the limits and index data for all 13 cases ("all covered"). `benchmarks/fixed-versions.json` holds only hashes. A new `build` makes new random lines, so its hash file must be copied and the full suite run again.
+- The live runs passed; the G2 cases are the same as the saved evidence. The first G2 run failed because IPv6 hung on the laptop: the index client does not change to IPv4. **Check the connection before every comparison run** (decisions.md).
+- Full suite in parts: `scripts/run_tests.py`. Deliberate bugs: `scripts/run_deliberate_bugs.py`. Older handovers are in HISTORY.md, sections 13 to 17.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
-- Before the comparison the user repeats the measuring of the harder cases. The 3 tries of the rules must never be changed because of those cases.
+- The 3 tries of the rules must never be changed because of the harder cases.

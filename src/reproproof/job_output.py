@@ -221,6 +221,10 @@ class AiReportBase(_SearchPart):
 class AiReport(AiReportBase):
     # How many requests brought an answer that passed all checks and could be used.
     usable_answers: Count
+    # Time in pauses before a new try, and time in requests. Both count towards the limit of
+    # the job. Absent from reports written before Day 29.
+    pause_seconds: Seconds | None = None
+    request_seconds: Seconds | None = None
 
     @model_validator(mode="after")
     def validate_answers(self) -> Self:
@@ -239,6 +243,8 @@ def ai_report(
             "chosen": chosen,
             "requests": usage["requests"],
             "usable_answers": sum(step["action"] == ANSWERED for step in job["steps"]),
+            "pause_seconds": job["pause_seconds"],
+            "request_seconds": job["request_seconds"],
             "tokens": usage["tokens"],
             "tokens_estimated": usage["tokens_estimated"],
             "tool_calls": usage["tool_calls"],
@@ -312,6 +318,24 @@ class HybridReport(_SearchPart):
         return final.changes
 
 
+class FixedVersionsReport(_SearchPart):
+    """The upper limits and the saved index data of a comparison run."""
+
+    limits_sha256: SHA256
+    index_sha256: dict[str, SHA256]
+    # Packages that the job asked about without saved data. The live index is never asked.
+    missing_index_data: tuple[str, ...]
+    # Runs whose failure names no package, because a limit had a part in pip's conflict.
+    limit_conflicts: Count
+    limit_conflict_runs: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_count(self) -> Self:
+        if self.limit_conflicts != len(self.limit_conflict_runs):
+            raise ValueError("The number of limit conflicts does not match the runs")
+        return self
+
+
 class ReportBase(BaseModel):
     """The fields that both report versions share."""
 
@@ -375,6 +399,8 @@ class JobReportDraft(ReportBase):
     ai: AiReport | None = None
     # Who proposed each candidate of a hybrid search. Set only if that search began.
     hybrid: HybridReport | None = None
+    # Set only for runs with upper limits and saved index data.
+    fixed_versions: FixedVersionsReport | None = None
 
 
 def _const(**values: object) -> dict[str, Any]:

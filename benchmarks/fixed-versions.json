@@ -1,0 +1,82 @@
+{
+  "cases": {
+    "py-faiss-cpu-arm64": {
+      "limits_sha256": "56f1b59e5f2f6cd03c019ee4412f038f191dd6821a5013b7674f198f5740599b",
+      "index_sha256": {
+        "faiss-cpu": "5110b2f40dd15bd7baf4b6b2b7e9d0cdf40b3b88a9c66745e9099405857d43fe"
+      }
+    },
+    "py-mysqlclient-arm64": {
+      "limits_sha256": "1393ea18f85e228762df495306360c529abe15327fe747e33e5862815edd5ffd",
+      "index_sha256": {
+        "mysqlclient": "d47035a82813d3cac7d45cc7eb701677e20d7e949d6f6f97903c6274a25af9bf"
+      }
+    },
+    "py-numexpr-arm64": {
+      "limits_sha256": "bd57ad666170e5c47425aa8ab1b52033eb782da3eeae85eff005b4c5ab73932a",
+      "index_sha256": {
+        "numexpr": "e904ba368ae0bc07e828328e1d62ad935e6d385314e553a588e2fd366a5336f8"
+      }
+    },
+    "py-onnxruntime-arm64": {
+      "limits_sha256": "d5e28138bda359cf2a31d0a538d7999bfd050213649d744649f92750d1368a67",
+      "index_sha256": {
+        "onnxruntime": "ba4c6d5678b672d1e7a1ebdf49d4e6018d5620f5b1ec51e394dd73dd602eaa64"
+      }
+    },
+    "py-pandas-arm64": {
+      "limits_sha256": "b7543700610358318a5a265312ade2986a9065590542a0be4fa4a53800e7fdaa",
+      "index_sha256": {
+        "pandas": "d880222d711e4fdf2cfaa1602f9cacd115fc3273d432dc678ed43c2125bfb3d2"
+      }
+    },
+    "py-pillow-arm64": {
+      "limits_sha256": "bd942659704fb8138ecf1307bb8bc04d50bee124f25acf3f8e657407c5e8e775",
+      "index_sha256": {
+        "pillow": "e02f23afb930fd0986e3b6c56f59bf9d4a7727779fd3bf3d7d3f0533a6be60b7"
+      }
+    },
+    "py-psycopg2-binary-arm64": {
+      "limits_sha256": "a4ecd3330f42d7bbba93806e1be9f79a06b36f04593f7ff8a42f953650205fb3",
+      "index_sha256": {
+        "psycopg2-binary": "8006840be5d673040c84734350df43ffe1d60833d4cc7b933ead1bcbc0e989c3"
+      }
+    },
+    "py-pywin32-arm64": {
+      "limits_sha256": "d68340871a145a621de2d5d60a340aad558e6318c15878c1bb1f143358aae80b",
+      "index_sha256": {
+        "pywin32": "1d76beb676230819cbf989e2c5c5ebb2022de9bb8dfcb7a3c0fa73277e92a40e"
+      }
+    },
+    "py-pyyaml-arm64": {
+      "limits_sha256": "9c2be39f3cb48a3d660497b31b996a6ea26ba2d7cef0af29fb131df9fbc92b8b",
+      "index_sha256": {
+        "pyyaml": "5a8cfe415276c1153dd3535aa1496a4f339628c0ead4122ce9305f4ee10faa11"
+      }
+    },
+    "py-statsmodels-arm64": {
+      "limits_sha256": "1b1415c4cd524b8e4b117b0bb77d74b71b2a482b9cb9b79fa884e1013acb9759",
+      "index_sha256": {
+        "statsmodels": "ed7075b8a41b5c3cfd56ab2abbdd056044b72ac59c45b1ab6035fdcbc7c826e9"
+      }
+    },
+    "py-psutil-arm64-repair": {
+      "limits_sha256": "dbc962f37d0ab8fb9ade79da45f9e5737d3ff0c8e1f42d6edf39e063b3d3a3a2",
+      "index_sha256": {
+        "psutil": "f4fcc947c86a470a0def7d09858b91b94694ed018cd3bc625f825a4caffc2cbc"
+      }
+    },
+    "py-ormsgpack-arm64-repair": {
+      "limits_sha256": "6b845a3002486ad8bd4475c198b067f8c882ec012860362084a3ac280dd74e3a",
+      "index_sha256": {
+        "ormsgpack": "97e2ad6e39d34530285f65e3b411d47365197b50c48511dcccbd0e882702fc6f"
+      }
+    },
+    "py-orjson-ppc64le-compatible": {
+      "limits_sha256": "c9d28150101ae7f8dc29cd2b74039057a8afe150c913b40f8450c6c630e118f5",
+      "index_sha256": {
+        "orjson": "5de31b6292ce5ede1bc59bbf5ceb1edc1b9197a080802c93680895bef0d3fde8"
+      }
+    }
+  }
+}

@@ -5,6 +5,8 @@ import re
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
@@ -26,6 +28,8 @@ Step = Literal["install", "build", "test", "oracle"]
 InstallPolicy = Literal["wheel-only", "allow-source"]
 STEP_OUTPUT_LIMIT = 256 * 1024
 WORKDIR = "/work"
+# Outside the project, so that nothing in it can change or shadow the file.
+LIMITS_PATH = "/reproproof/limits.txt"
 PROJECT_TMPFS = "/tmp:rw,exec,nosuid,nodev,size=512m,mode=1777"
 CONTAINER_IDLE = "import sys, time; time.sleep(float(sys.argv[1]))"
 ORACLE_LAUNCHER = """\
@@ -212,6 +216,28 @@ def oracle_argv(python: str, command: Sequence[str]) -> tuple[str, ...]:
 
 
 @contextmanager
+def _limits_arguments(limits: bytes | None) -> Iterator[tuple[str, ...]]:
+    """Mount upper limits for pip, read-only. pip reads them in every step."""
+    if limits is None:
+        yield ()
+        return
+    with TemporaryDirectory(
+        prefix="reproproof-limits-", ignore_cleanup_errors=True
+    ) as folder:
+        path = Path(folder).resolve() / "limits.txt"
+        if any(char in str(path) for char in ',\r\n"'):
+            raise ValueError("Temporary path is unsafe for a Docker mount")
+        path.write_bytes(limits)
+        path.chmod(0o644)
+        yield (
+            "--mount",
+            f"type=bind,source={path},target={LIMITS_PATH},readonly",
+            "--env",
+            f"PIP_CONSTRAINT={LIMITS_PATH}",
+        )
+
+
+@contextmanager
 def project_container(
     executor: CommandExecutor,
     image: str,
@@ -220,6 +246,27 @@ def project_container(
     *,
     timeout: float,
     lifetime: float,
+    limits: bytes | None = None,
+) -> Iterator[ProjectContainer]:
+    """Start a container for one run. `limits` holds upper limits for every pip call."""
+    with (
+        _limits_arguments(limits) as extra,
+        _started_container(
+            executor, image, target, copy, timeout, lifetime, extra
+        ) as container,
+    ):
+        yield container
+
+
+@contextmanager
+def _started_container(
+    executor: CommandExecutor,
+    image: str,
+    target: TargetSpec,
+    copy: AcquiredProject,
+    timeout: float,
+    lifetime: float,
+    extra: tuple[str, ...],
 ) -> Iterator[ProjectContainer]:
     if len(image) > 256 or not PINNED_IMAGE.fullmatch(image):
         raise ValueError("Expected a digest-pinned image")
@@ -256,6 +303,7 @@ def project_container(
         "--workdir",
         WORKDIR,
         *(arg for value in PROJECT_ENV for arg in ("--env", value)),
+        *extra,
         "--entrypoint",
         "python",
         image,

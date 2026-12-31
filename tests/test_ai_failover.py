@@ -1298,6 +1298,8 @@ def test_the_record_of_a_switch() -> None:
         "ending": None,
         "reason": None,
         "above_estimate": False,
+        "pause_seconds": 3.0,
+        "request_seconds": 0.0,
     }
     assert usage == job.usage.record()
     assert isinstance(steps, list)

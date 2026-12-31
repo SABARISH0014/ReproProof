@@ -62,6 +62,7 @@ from reproproof.execution import (
     step_subprocess_executor,
 )
 from reproproof.failure_targets import RepairTargets
+from reproproof.fixed_versions import FixedVersions, limit_in_conflict
 from reproproof.hybrid_search import HybridStrategy, hybrid_repair
 from reproproof.interfaces import Argv, CommandPlan
 from reproproof.key_guard import (
@@ -281,6 +282,7 @@ def _attempt(
     read_output: LogReader | None = None,
     keep_late: bool = False,
     check_install: Callable[[CommandResult], None] | None = None,
+    limits: bytes | None = None,
 ) -> Attempt:
     if remaining() < timeout:
         return _budget_expired(label, "install")
@@ -296,6 +298,7 @@ def _attempt(
             copy,
             timeout=min(30.0, lifetime),
             lifetime=lifetime,
+            limits=limits,
         ) as container:
             attempt = _run_steps(
                 label,
@@ -511,8 +514,11 @@ class _FullLogs:
 class _InstallLog:
     """Hold what the latest failed install said, for the bounded search."""
 
-    def __init__(self, full: _FullLogs | None = None) -> None:
+    def __init__(self, full: _FullLogs | None = None, *, limits: bool = False) -> None:
         self._full = full
+        self._limits = limits
+        # A limit had a part in a conflict that pip reported, or this is unclear.
+        self.limited = False
         self.evidence: LogEvidence | None = None
         self.unreachable = False
 
@@ -525,10 +531,16 @@ class _InstallLog:
         size = len(result.stdout) + len(result.stderr)
         errors = _tail(result.stderr, STEP_OUTPUT_LIMIT - 1)
         output = _tail(result.stdout, STEP_OUTPUT_LIMIT - 1 - len(errors))
+        limited = self._limits and limit_in_conflict(output, errors)
         self.evidence = read_log(
-            failure, output + b"\n" + errors, capped=size >= STEP_OUTPUT_LIMIT
+            failure,
+            output + b"\n" + errors,
+            capped=size >= STEP_OUTPUT_LIMIT,
+            limited=limited,
         )
-        self.unreachable = index_unreachable(errors, output)
+        self.unreachable = index_unreachable(errors, output, limited=limited)
+        # A lost index says nothing about the limits.
+        self.limited = limited and not self.unreachable
         if self._full is not None:
             self._full.keep(self.evidence, result)
 
@@ -639,6 +651,7 @@ def repair_project(
     searched: tuple[str, KeyRing | None] | None = None,
     ai: StartAi | None = None,
     hybrid: bool = False,
+    fixed: FixedVersions | None = None,
 ) -> RepairReport:
     """Run baseline, bounded candidates, then an independent clean confirmation.
 
@@ -652,7 +665,11 @@ def repair_project(
     methods are then never used, whatever happens to the AI. With `hybrid` as well, the
     rules go first and the AI helps them. The single-pass method may then follow under the
     same conditions as after the rules, but never after a usable answer of the AI.
+    `fixed` gives upper limits for every install and saved index data. `index` is then
+    never asked, by any method.
     """
+    if fixed is not None:
+        index = fixed.index
     if step_timeout is not None and not 1 <= step_timeout <= MAX_STEP_SECONDS:
         raise ValueError("Invalid step timeout")
     if not 1 <= wall_seconds <= MAX_TOTAL_SECONDS:
@@ -876,7 +893,7 @@ def repair_project(
         if plan.test and not supplied_validation:
             validation_mode = "declared-tests"
 
-        install_log = _InstallLog(full_logs)
+        install_log = _InstallLog(full_logs, limits=fixed is not None)
 
         def check_install(result: CommandResult) -> None:
             assert own_keys is not None
@@ -899,7 +916,7 @@ def repair_project(
 
         def run(label: str, candidate: RepairCandidate | None = None) -> Attempt:
             nonlocal install_log
-            install_log = _InstallLog(full_logs)
+            install_log = _InstallLog(full_logs, limits=fixed is not None)
             started = clock()
             stopped: OwnKeyFound | None = None
             try:
@@ -916,11 +933,14 @@ def repair_project(
                     candidate,
                     install_policy=install_policy,
                     supplied_validation=supplied_validation,
-                    read_output=install_log.read if search is not None else None,
+                    read_output=install_log.read
+                    if search is not None or fixed is not None
+                    else None,
                     # The search needs the result of a finished run even if cleaning up
                     # took too long. It never verifies anything after the limit.
                     keep_late=method == "search" and candidate is not None,
                     check_install=check_install if ai is not None else None,
+                    limits=fixed.limits if fixed is not None else None,
                 )
             except OwnKeyFound as error:
                 # The run is still listed, without anything that it printed.
@@ -938,6 +958,8 @@ def repair_project(
                 attempt, duration_seconds=round(max(0.0, clock() - started), 6)
             )
             attempts.append(attempt)
+            if fixed is not None and install_log.limited:
+                fixed.limit_conflicts.append(label)
             if on_attempt is not None:
                 on_attempt(attempt)
             if stopped is not None:

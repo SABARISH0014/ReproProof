@@ -101,6 +101,32 @@
           "minimum": 0,
           "title": "Usable Answers",
           "type": "integer"
+        },
+        "pause_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause Seconds"
+        },
+        "request_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Seconds"
         }
       },
       "required": [
@@ -553,6 +579,53 @@
         "unchecked_includes"
       ],
       "title": "FallbackReport",
+      "type": "object"
+    },
+    "FixedVersionsReport": {
+      "additionalProperties": false,
+      "description": "The upper limits and the saved index data of a comparison run.",
+      "properties": {
+        "limits_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Limits Sha256",
+          "type": "string"
+        },
+        "index_sha256": {
+          "additionalProperties": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "title": "Index Sha256",
+          "type": "object"
+        },
+        "missing_index_data": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Index Data",
+          "type": "array"
+        },
+        "limit_conflicts": {
+          "minimum": 0,
+          "title": "Limit Conflicts",
+          "type": "integer"
+        },
+        "limit_conflict_runs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limit Conflict Runs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "limits_sha256",
+        "index_sha256",
+        "missing_index_data",
+        "limit_conflicts",
+        "limit_conflict_runs"
+      ],
+      "title": "FixedVersionsReport",
       "type": "object"
     },
     "HybridCandidateReport": {
@@ -2310,6 +2383,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/HybridReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "fixed_versions": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FixedVersionsReport"
         },
         {
           "type": "null"
