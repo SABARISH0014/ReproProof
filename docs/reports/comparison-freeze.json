@@ -1,0 +1,441 @@
+{
+  "record_version": 1,
+  "frozen_utc": "2027-01-01T12:57:33.263037+00:00",
+  "commit": "024ad022485ea912593b082eb31af846e34adb08",
+  "frozen": {
+    "code": "f0d2878360d74b223038675e36ceb58ccc51ed99320e598317c501d3063b7080",
+    "tool": "6265f3ec2af0c36ce91c142032147e67165c56dcabb25f0623ab005d922273bf",
+    "prompt": "751629c89249e5c7d37e74e063885e44902eb3fbfc3398faeff0b32b2abaee22",
+    "protocol": "23106cbe4ab28c0e20555e89cdbd4262cd69d090c01fb80799e3c1416f539bdc",
+    "cases": {
+      "py-faiss-cpu-arm64": "7d7724b1b6101abcb665e192cfaf62c1044b8eb6400748305ee6aa221f48184a",
+      "py-mysqlclient-arm64": "de34371b33b952f46ecad7239397ed6721f5b56fc3a86652861be19f9661c5ad",
+      "py-numexpr-arm64": "4239a68eae6c117d763a08aa4953ad29ae9fdf29895a94b8b386b32bc91b2130",
+      "py-onnxruntime-arm64": "ecd2adf76a1e397cc915cd98cff50140e263ed30f69eb1c34684f9029d75914e",
+      "py-pandas-arm64": "3eb34c15fc0b297f558c655ee5ee13ba3c0714bc7a8f432261468de679a1e660",
+      "py-pillow-arm64": "d4f86c73998b8fa2e7735329995bdc044be5fcbca8483c1160120014fd52c2c9",
+      "py-psycopg2-binary-arm64": "2a0c66e258460225384e7f84cb1397b0a5dd21bab3f4c5891e94c6c126e4394f",
+      "py-pywin32-arm64": "e9bd474365a850c6d2d2e49a79974b2c602fd618abba3ee3ce9a8b2f8544074a",
+      "py-pyyaml-arm64": "2cad4f03f70474ba2850dbe0a64b6e4dbea437e9ae17dc21a68362033c720aec",
+      "py-statsmodels-arm64": "b0e4a826062de71ab8ad6f6a06afd3da6d6f65f70557ab119a3130159632ffef",
+      "py-psutil-arm64-repair": "b47fe9e5607ef6b7e1da0cd0ec26b9b4cf46db739cf18a2704c1723f1136ff3e",
+      "py-ormsgpack-arm64-repair": "1066b890584da559d5a9c04fc7a982231a546c03c3f4446768bb39854643d984",
+      "py-orjson-ppc64le-compatible": "fb3a84d2d44ec63928d61e78d509aa7ade8a55dcd21565d71700e273ff05682d"
+    },
+    "case_hashes": "a3a791919d2495a5be02963c9a29ad005bfb7327ce3ade6ed223a81592c3d80f",
+    "limits_and_index": {
+      "py-faiss-cpu-arm64": {
+        "limits_sha256": "56f1b59e5f2f6cd03c019ee4412f038f191dd6821a5013b7674f198f5740599b",
+        "index_sha256": {
+          "faiss-cpu": "5110b2f40dd15bd7baf4b6b2b7e9d0cdf40b3b88a9c66745e9099405857d43fe"
+        }
+      },
+      "py-mysqlclient-arm64": {
+        "limits_sha256": "1393ea18f85e228762df495306360c529abe15327fe747e33e5862815edd5ffd",
+        "index_sha256": {
+          "mysqlclient": "d47035a82813d3cac7d45cc7eb701677e20d7e949d6f6f97903c6274a25af9bf"
+        }
+      },
+      "py-numexpr-arm64": {
+        "limits_sha256": "bd57ad666170e5c47425aa8ab1b52033eb782da3eeae85eff005b4c5ab73932a",
+        "index_sha256": {
+          "numexpr": "e904ba368ae0bc07e828328e1d62ad935e6d385314e553a588e2fd366a5336f8"
+        }
+      },
+      "py-onnxruntime-arm64": {
+        "limits_sha256": "d5e28138bda359cf2a31d0a538d7999bfd050213649d744649f92750d1368a67",
+        "index_sha256": {
+          "onnxruntime": "ba4c6d5678b672d1e7a1ebdf49d4e6018d5620f5b1ec51e394dd73dd602eaa64"
+        }
+      },
+      "py-pandas-arm64": {
+        "limits_sha256": "b7543700610358318a5a265312ade2986a9065590542a0be4fa4a53800e7fdaa",
+        "index_sha256": {
+          "pandas": "d880222d711e4fdf2cfaa1602f9cacd115fc3273d432dc678ed43c2125bfb3d2"
+        }
+      },
+      "py-pillow-arm64": {
+        "limits_sha256": "bd942659704fb8138ecf1307bb8bc04d50bee124f25acf3f8e657407c5e8e775",
+        "index_sha256": {
+          "pillow": "e02f23afb930fd0986e3b6c56f59bf9d4a7727779fd3bf3d7d3f0533a6be60b7"
+        }
+      },
+      "py-psycopg2-binary-arm64": {
+        "limits_sha256": "a4ecd3330f42d7bbba93806e1be9f79a06b36f04593f7ff8a42f953650205fb3",
+        "index_sha256": {
+          "psycopg2-binary": "8006840be5d673040c84734350df43ffe1d60833d4cc7b933ead1bcbc0e989c3"
+        }
+      },
+      "py-pywin32-arm64": {
+        "limits_sha256": "d68340871a145a621de2d5d60a340aad558e6318c15878c1bb1f143358aae80b",
+        "index_sha256": {
+          "pywin32": "1d76beb676230819cbf989e2c5c5ebb2022de9bb8dfcb7a3c0fa73277e92a40e"
+        }
+      },
+      "py-pyyaml-arm64": {
+        "limits_sha256": "9c2be39f3cb48a3d660497b31b996a6ea26ba2d7cef0af29fb131df9fbc92b8b",
+        "index_sha256": {
+          "pyyaml": "5a8cfe415276c1153dd3535aa1496a4f339628c0ead4122ce9305f4ee10faa11"
+        }
+      },
+      "py-statsmodels-arm64": {
+        "limits_sha256": "1b1415c4cd524b8e4b117b0bb77d74b71b2a482b9cb9b79fa884e1013acb9759",
+        "index_sha256": {
+          "statsmodels": "ed7075b8a41b5c3cfd56ab2abbdd056044b72ac59c45b1ab6035fdcbc7c826e9"
+        }
+      },
+      "py-psutil-arm64-repair": {
+        "limits_sha256": "dbc962f37d0ab8fb9ade79da45f9e5737d3ff0c8e1f42d6edf39e063b3d3a3a2",
+        "index_sha256": {
+          "psutil": "f4fcc947c86a470a0def7d09858b91b94694ed018cd3bc625f825a4caffc2cbc"
+        }
+      },
+      "py-ormsgpack-arm64-repair": {
+        "limits_sha256": "6b845a3002486ad8bd4475c198b067f8c882ec012860362084a3ac280dd74e3a",
+        "index_sha256": {
+          "ormsgpack": "97e2ad6e39d34530285f65e3b411d47365197b50c48511dcccbd0e882702fc6f"
+        }
+      },
+      "py-orjson-ppc64le-compatible": {
+        "limits_sha256": "c9d28150101ae7f8dc29cd2b74039057a8afe150c913b40f8450c6c630e118f5",
+        "index_sha256": {
+          "orjson": "5de31b6292ce5ede1bc59bbf5ceb1edc1b9197a080802c93680895bef0d3fde8"
+        }
+      }
+    },
+    "limits_and_index_hashes": "24f2ca624a01125a7bd750bd47743b6c52c7069267a3a92fd946456d2a6a6b32",
+    "model": {
+      "model": {
+        "provider": "gemini",
+        "name": "gemini-3.5-flash-lite"
+      },
+      "host": "generativelanguage.googleapis.com",
+      "key_name": "GOOGLE_API_KEY",
+      "limits": {
+        "requests_per_minute": 15,
+        "requests_per_day": 500,
+        "tokens_per_minute": 250000,
+        "tokens_per_day": null,
+        "checked": "2026-12-26",
+        "source": "the project's rate limit page in Google AI Studio"
+      }
+    },
+    "job": {
+      "seconds": 600,
+      "harder_step_seconds": 120,
+      "ai_requests": 8,
+      "ai_tokens": 30000,
+      "runs": 3
+    },
+    "images": [
+      "python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+      "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35"
+    ],
+    "docker": "29.10.2 29.10.2",
+    "python": "3.12.10 ARM64",
+    "packages": {
+      "reproproof": "0.1.0",
+      "packaging": "26.4",
+      "pydantic": "2.14.4",
+      "pydantic-core": "2.50.5",
+      "typer": "0.29.3"
+    }
+  },
+  "seed": 1183262250,
+  "order": [
+    {
+      "case": "py-pandas-arm64",
+      "strategies": [
+        "rule",
+        "ai",
+        "hybrid"
+      ]
+    },
+    {
+      "case": "py-numexpr-arm64",
+      "strategies": [
+        "ai",
+        "hybrid",
+        "rule"
+      ]
+    },
+    {
+      "case": "py-faiss-cpu-arm64",
+      "strategies": [
+        "hybrid",
+        "rule",
+        "ai"
+      ]
+    },
+    {
+      "case": "py-pillow-arm64",
+      "strategies": [
+        "rule",
+        "hybrid",
+        "ai"
+      ]
+    },
+    {
+      "case": "py-psutil-arm64-repair",
+      "strategies": [
+        "ai",
+        "rule",
+        "hybrid"
+      ]
+    },
+    {
+      "case": "py-orjson-ppc64le-compatible",
+      "strategies": [
+        "hybrid",
+        "ai",
+        "rule"
+      ]
+    },
+    {
+      "case": "py-psycopg2-binary-arm64",
+      "strategies": [
+        "ai",
+        "rule",
+        "hybrid"
+      ]
+    },
+    {
+      "case": "py-ormsgpack-arm64-repair",
+      "strategies": [
+        "rule",
+        "ai",
+        "hybrid"
+      ]
+    },
+    {
+      "case": "py-onnxruntime-arm64",
+      "strategies": [
+        "hybrid",
+        "ai",
+        "rule"
+      ]
+    },
+    {
+      "case": "py-pyyaml-arm64",
+      "strategies": [
+        "rule",
+        "ai",
+        "hybrid"
+      ]
+    },
+    {
+      "case": "py-statsmodels-arm64",
+      "strategies": [
+        "ai",
+        "hybrid",
+        "rule"
+      ]
+    },
+    {
+      "case": "py-pywin32-arm64",
+      "strategies": [
+        "hybrid",
+        "rule",
+        "ai"
+      ]
+    },
+    {
+      "case": "py-mysqlclient-arm64",
+      "strategies": [
+        "rule",
+        "hybrid",
+        "ai"
+      ]
+    }
+  ],
+  "earlier_rounds": [],
+  "rule_jobs_from": [],
+  "changed": [],
+  "cases": {
+    "py-faiss-cpu-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "faiss-cpu": "1.7.4",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-mysqlclient-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "mysqlclient": "2.1.1",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-numexpr-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "numexpr": "2.8.4",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-onnxruntime-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "onnxruntime": "1.16.3",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-pandas-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "pandas": "2.0.1",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-pillow-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "pillow": "9.5.0",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-psycopg2-binary-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "psycopg2-binary": "2.9.6",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-pywin32-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "pywin32": "306",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-pyyaml-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "pyyaml": "6.0",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-statsmodels-arm64": {
+      "kind": "harder",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "statsmodels": "0.13.2",
+        "pytest": "9.2.0"
+      }
+    },
+    "py-psutil-arm64-repair": {
+      "kind": "easy",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "psutil": "5.9.7"
+      }
+    },
+    "py-ormsgpack-arm64-repair": {
+      "kind": "easy",
+      "image": "python@sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
+      "target": {
+        "os": "linux",
+        "cpu": "arm64",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "ormsgpack": "1.4.0"
+      }
+    },
+    "py-orjson-ppc64le-compatible": {
+      "kind": "control",
+      "image": "python@sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+      "target": {
+        "os": "linux",
+        "cpu": "ppc64le",
+        "runtime": "python 3.12",
+        "abi": "any"
+      },
+      "pins": {
+        "orjson": "3.11.9"
+      }
+    }
+  },
+  "cases_without_repair": [
+    "py-mysqlclient-arm64",
+    "py-pillow-arm64",
+    "py-pywin32-arm64"
+  ],
+  "private_sha256": "af80bc9138db0b72ee5152e8a42e70aa8f073c46c24f6500b91057ba0962b533"
+}
