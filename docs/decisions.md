@@ -3039,3 +3039,33 @@ Approved by the user with the plan for Day 31, before the freeze. Full process, 
 4. **"6.5 hours" covers only the jobs.** Checks, waiting and repeats come on top. The protocol says so now.
 
 **The open report lets a reader count the cases without a repair** (10 of 13 cases are in its tables). This is no secret: the public case files and "Day 29" ("The cases of Day 31") already say 7 with a repair and 3 without. What stays private is any result of these cases. So the summary does not compare the numbers of the open report with totals for all 39 jobs, such as the number of requests on the provider's page, because the difference would be such a result.
+
+**After the pilot (1 January 2027)**
+
+- All 39 jobs are final. The summary is in `docs/reports/comparison-pilot.md`, approved by the user. It uses only the open report and leaves out single cases.
+- **New known limit: the request limit can end an AI search before its 8 tries.** One job has at most 8 requests, and an answer does not always lead to a new try. Nothing changes now, because the searches and limits are final for the pilot. The user decides about it before Day 58.
+- The upper limit of the budget for the final evaluation does not include repeated jobs.
+
+### Gate G4: passed, with limits (the user, 1 January 2027)
+
+| Point | Evidence |
+|---|---|
+| All three strategies on the same cases | the pilot: 39 final jobs, the same 13 cases for each strategy |
+| Through the normal command | six runs of `reproproof repair` by the user after the report, with the code of the frozen pilot (`6265f3ec2af0`): `py-psutil-arm64-repair` and `py-ormsgpack-arm64-repair`, each with `rule`, `ai` and `hybrid`. All six are `repaired` with `verified: true`. `ai` used 1 request for each case, with the model Gemini 3.5 Flash Lite. `hybrid` used none |
+| Shared validation | the same job service for all three. A repair counts only after two clean runs with a passed oracle |
+| Frozen protocol | committed as `024ad02` and `e1e6474`, tag `p70-d31-freeze` made on the laptop at 13:23 UTC, before the first job at 13:24 UTC. Nothing had changed when the report was made |
+| Requests, tokens and times | `docs/reports/comparison-pilot.md`, for the cases shown there |
+| Budget of the final evaluation | the same file: at most 3 days of free requests for 24 cases and 3 rounds, without repeated jobs |
+
+**The limits of this decision**
+
+| | Limit | Decision |
+|---|---|---|
+| 1 | One round and few cases, so no winner. | accepted for G4: the pilot tests the method. Deadline for the matched repeats: Days 59 to 65. How many rounds is decided before Day 58. |
+| 2 | The normal command ran only the two easy cases, and `hybrid` did not ask the AI in those two runs. | accepted: `--case` does not accept the harder cases, and the rules repaired both easy cases first. In the pilot, `hybrid` asked the AI through the same job service, and on 1 January 2027 also through the normal command on a made-up project. |
+| 3 | Only Python was tested. | deadlines of the plan: Day 35 (G5a) for npm and Cargo, Day 43 (G5) for all six ecosystems with all three strategies |
+| 4 | The results of the cases without a known repair stay private. | accepted until the final evaluation (Days 59 to 65): one such result would tell what the measuring found |
+| 5 | The request limit can end an AI search before its 8 tries. | deadline: the user decides before Day 58. The limits were final for the pilot. |
+| 6 | CI on the freeze commit needed a second attempt, because a small Node program in one npm test took longer than 15 seconds on Windows. | accepted: the test reads nothing of the pilot, no file was changed, and the second attempt passed on the same commit. If it happens again, the test is looked at. |
+
+The known limits of the code were reviewed for G4 before the pilot (end of "Day 30, part 2b"). The pilot added only number 5.
