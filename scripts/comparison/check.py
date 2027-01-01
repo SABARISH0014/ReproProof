@@ -12,8 +12,9 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event, Thread
 from time import monotonic
-from typing import Any
+from typing import Any, Self
 from uuid import uuid4
 
 from reproproof.ai_http import tls_context
@@ -33,6 +34,10 @@ CONNECTION_SECONDS = 5.0
 INDEX_SECONDS = 10.0
 DOCKER_SECONDS = 5.0
 CONTAINER_SECONDS = 20.0
+# The two clocks of the system differ by less than this without any sleep.
+SLEPT_SECONDS = 1.0
+# A busy computer can delay the thread a little, but not this long.
+PAUSED_SECONDS = 20.0
 FREE_BYTES = 10 * 1000**3
 # Every container of this project has a name with this start.
 OUR_CONTAINERS = "reproproof-"
@@ -99,6 +104,19 @@ class Computer:
         continuous, system_required = 0x80000000, 0x00000001
         state = continuous | (system_required if wanted else 0)
         return bool(ctypes.windll.kernel32.SetThreadExecutionState(state))
+
+    def asleep_seconds(self) -> float:
+        """How long the system has slept since its start. Only differences matter."""
+        if sys.platform != "win32":
+            return 0.0
+        import ctypes
+
+        kernel = ctypes.windll.kernel32
+        kernel.GetTickCount64.restype = ctypes.c_ulonglong
+        awake_time = ctypes.c_ulonglong()
+        # The first clock goes on during sleep, the second one stands still.
+        kernel.QueryUnbiasedInterruptTime(ctypes.byref(awake_time))
+        return float(kernel.GetTickCount64() / 1_000 - awake_time.value / 10_000_000)
 
     def free_bytes(self, path: Path) -> int:
         return shutil.disk_usage(path).free
@@ -306,6 +324,51 @@ class Checker:
             self.package_index(),
             *self.docker(load()),
         ]
+
+
+class SleepWatch:
+    """Notice whether the computer slept while a job ran.
+
+    The clocks of the system show normal sleep. A thread that wakes up every second also
+    shows the newer kind, in which the system only pauses its programs.
+    """
+
+    def __init__(
+        self,
+        computer: Computer,
+        now: Callable[[], float] = monotonic,
+        every: float = 1.0,
+    ) -> None:
+        self._computer, self._now, self._every = computer, now, every
+        self._done = Event()
+        self._longest = 0.0
+        self.seconds = 0.0
+
+    def _beat(self) -> None:
+        last = self._now()
+        ended = False
+        while not ended:
+            ended = self._done.wait(self._every)
+            now = self._now()
+            self._longest = max(self._longest, now - last)
+            last = now
+
+    def __enter__(self) -> Self:
+        self._begun = self._computer.asleep_seconds()
+        self._thread = Thread(target=self._beat, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._done.set()
+        self._thread.join()
+        by_clock = self._computer.asleep_seconds() - self._begun
+        paused = self._longest if self._longest >= PAUSED_SECONDS else 0.0
+        self.seconds = max(by_clock, paused)
+
+    @property
+    def slept(self) -> bool:
+        return self.seconds >= SLEPT_SECONDS
 
 
 def _images(cases: Sequence[ComparisonCase]) -> list[tuple[str, str]]:

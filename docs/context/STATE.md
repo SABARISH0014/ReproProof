@@ -12,15 +12,15 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 2. Status (31 December 2026)
 
-- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete, Day 30 part 1 as well (tag `p67-d30-complete`).
+- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete, Day 30 parts 1 and 2a as well (tag `p68-d30-complete`).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 9055 passed, 10 skipped (p68). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 9558 passed, 10 skipped (p69). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**`p69-d30-run`:** `run` (with `--trial`), the repeat rules, `freeze`, `report` and the draft of the protocol with the budget table, in a new session with a coding plan first. Read `E:\rp-logs\day30-plan.md` (sections 4, 8 to 17), then decisions.md, "Day 30, part 1" and "part 2a".
-`p68-d30-comparison` is part 2a (planned tag `p68-d30-complete`).
+**`p70-d31-pilot` (Day 31, gate G4):** the freeze, the 39 jobs and the report, in a new session. Read the protocol first, then decisions.md, "Day 30, part 2b".
+`p69-d30-run` is part 2b (planned tag `p69-d30-complete`).
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 
@@ -37,10 +37,8 @@ or cut-off answer of the model, but never after a payment demand, a wrong model 
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
 **Before Day 31**
-- Before the comparison the user repeats the measuring of the harder cases.
-- Before the protocol is frozen, the user reads the free limits again and sees the budget table (decisions.md, Day 29) with new numbers.
-- The user runs `name_repairable_cases.py`: the list of cases that only a version of 9 to 18 repairs. They count as repairable; also report the rate without them.
-- The rest of the script and the protocol (`p69`), frozen before the first run. The rules are in decisions.md, "Day 30, part 1" and "part 2a", and in "For the Day 30 protocol" of "Day 29, part 2".
+- **The user's steps before the freeze** (protocol, section 9): the repeated measuring, `name_repairable_cases.py`, the free limits and `first-error`. Done on 1 January 2027: `model-test` passed (Gemini 3.5 Flash Lite), and the trial finished. `name_repairable_cases.py` and `first-error` must run with the code of `p69`. If one says "different" or "not ok", nothing is frozen and the user decides.
+- The user reads the protocol and its budget table before the freeze.
 
 **Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
 Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
@@ -94,10 +92,10 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p68-d30-comparison** (decisions.md, "Day 30, part 2a"): `scripts/run_comparison.py` with `settings`, `check`, `first-error` and `model-test`, the request counter, and `scripts/name_repairable_cases.py`. No comparison ran, and nothing is frozen.
-- **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs.
-- For `p69`: the module notes are in HISTORY.md, section 21. Send AI requests through `JobService.send`, read `ai.ending_reason` with `wrong_answer`, and report the seconds of `ipv4_fallbacks` for each strategy.
-- The user's settings and the count of requests are in `reproproof-comparison` in the home folder. Never open that folder.
+- **p69-d30-run** (decisions.md, "Day 30, part 2b"): `run`, `run --trial`, `freeze` and `report`, and the draft of the protocol in `docs/reports/comparison-protocol.md`. No comparison ran, and nothing is frozen.
+- **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs. After the freeze, every change of `src/` or `scripts/` starts all 39 jobs again.
+- **Day 31, in this order:** the open steps of the user (section 4), then `freeze`, the commit and tag of the freeze file, `run`, `report`. The module notes are in HISTORY.md, section 23.
+- The settings, the count of requests and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder. The report is in the user's output folder; the session may see only what the user shows it.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 22.
+- Older handovers are in HISTORY.md, sections 13 to 24.

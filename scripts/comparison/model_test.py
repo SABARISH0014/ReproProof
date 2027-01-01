@@ -10,7 +10,7 @@ import json
 import math
 import signal
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -299,12 +299,26 @@ class _Hold:
 
     def __init__(self) -> None:
         self.pressed = False
+        self._also: Callable[[], None] | None = None
         # Python allows this only in the main thread. Ctrl-C arrives only there, too.
         self._usable = threading.current_thread() is threading.main_thread()
         self._before: Any = None
 
     def _note(self, *_: object) -> None:
         self.pressed = True
+        if self._also is not None:
+            self._also()
+
+    @contextmanager
+    def passing_on(self, also: Callable[[], None]) -> Iterator[None]:
+        """Also call this at Ctrl-C. One that was pressed before stops at once."""
+        self._also = also
+        try:
+            if self.pressed:
+                raise KeyboardInterrupt
+            yield
+        finally:
+            self._also = None
 
     def __enter__(self) -> Self:
         if self._usable:
@@ -490,10 +504,15 @@ def saved_tests(parent: Path) -> list[dict[str, object]]:
     return found
 
 
-def standing(tests: Sequence[dict[str, object]]) -> Standing:
-    """Apply the fixed order and the fixed rule to the saved tests."""
+def standing(
+    tests: Sequence[dict[str, object]], given_up: Collection[str] = ()
+) -> Standing:
+    """Apply the fixed order and the fixed rule to the saved tests.
+
+    `given_up` names the models that the user gave up after the start of the jobs.
+    """
     for settings in MODELS:
-        if not limits_are_enough(settings.limits):
+        if not limits_are_enough(settings.limits) or settings.model.name in given_up:
             continue
         own = [item for item in tests if item["model"] == settings.model.name]
         if any(item["result"] == PASSED for item in own):

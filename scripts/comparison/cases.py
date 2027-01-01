@@ -1,9 +1,12 @@
 """The 13 cases of the comparison. Nothing is used before its hash was compared."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
 
 from reproproof.case_input import CaseInputError, case_settings
 from reproproof.cases import CaseSpec
@@ -49,6 +52,24 @@ class ComparisonCase:
             "easy": NATIVE_STEP_SECONDS,
             "control": EMULATED_STEP_SECONDS,
         }[self.kind]
+
+    def pins(self) -> dict[str, str]:
+        """Return the exact versions of the project before any repair."""
+        path = self.folder / "project" / "requirements.txt"
+        return pins(path.read_text("utf-8").splitlines())
+
+
+def pins(lines: Iterable[str]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for line in lines:
+        try:
+            requirement = Requirement(line.partition(" #")[0].strip())
+        except InvalidRequirement:
+            continue
+        for item in requirement.specifier:
+            if item.operator == "==":
+                found[canonicalize_name(requirement.name)] = item.version
+    return found
 
 
 def load_cases() -> list[ComparisonCase]:

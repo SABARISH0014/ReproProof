@@ -164,6 +164,12 @@ def save(path: Path, value: object) -> None:
     write(path, (json.dumps(value, indent=2) + "\n").encode())
 
 
+def keep(path: Path) -> None:
+    """Wait until a file of the product is on the disk, before its hash is saved."""
+    with path.open("r+b") as stream:
+        os.fsync(stream.fileno())
+
+
 def write(path: Path, data: bytes) -> None:
     """Replace the file in one step and wait until it is on the disk."""
     temporary = path.with_name(path.name + ".tmp")

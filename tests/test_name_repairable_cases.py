@@ -260,6 +260,8 @@ def test_slow_in_one_of_the_two_measurings_is_enough_to_ask(folders: Private) ->
     assert folders() == 1 and folders.names is None
     folders.answer(first="yes")
     assert folders() == 0 and folders.names == {"cases": [FIRST]}
+    saved = json.loads((folders.output / naming.COMPARED).read_bytes())
+    assert saved["slow_cases"] == [FIRST]
 
 
 @pytest.mark.parametrize(

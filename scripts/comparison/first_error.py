@@ -23,6 +23,8 @@ from reproproof.repair import _InstallLog, _run_steps
 from scripts.comparison.cases import ComparisonCase, FixedLoader
 from scripts.comparison.private import Stop, save
 
+# In the output folder.
+FOLDER = "first-error"
 SAME, DIFFERENT, NO_ANSWER = "same", "different", "no answer"
 # The category of a failure that no rule of the product knows.
 UNKNOWN = "unknown"
@@ -139,8 +141,12 @@ def first_errors(
     executor: CommandExecutor,
     folder: Path,
     say: Callable[[str], None],
+    tested_sha256: str,
 ) -> bool:
-    """Compare all cases, and tell whether the comparison may start."""
+    """Compare all cases, and tell whether the comparison may start.
+
+    `tested_sha256` stands for the tested files. The freeze compares it with its own.
+    """
     limits = {case.id: fixed(case.id).limits for case in cases}
     found: dict[str, dict[str, First]] = {case.id: {} for case in cases}
     tries: dict[str, list[dict[str, object]]] = {case.id: [] for case in cases}
@@ -163,6 +169,7 @@ def first_errors(
         folder / "result.json",
         {
             "passed": passed,
+            "tested_sha256": tested_sha256,
             "cases": {
                 name: {"answer": word, "reason": reason}
                 for name, (word, reason) in answers.items()
