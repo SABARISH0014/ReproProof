@@ -320,3 +320,21 @@ Word for word.
 - (section 4) `check_golden_cases.py`: misleading "pinned image does not resolve" for a CPU mismatch. `find_wheel_gaps.py` still reads the old PyPI address.
 - (section 4) `search_constraints.py:69` accepts a bare `str`. No test for backslashes in `failure_targets._is_system_diagnostic`.
 - (section 4) Let the search skip unrelated lines it cannot read and files with mixed line endings, so that the fallback can go.
+
+## 23. Module notes of p69
+
+- **`scripts/comparison/verdict.py`:** `read_run` says what one saved run counts as: counted, outage, cancelled, daily limit empty, stop or final stop. The order of its checks is the order of importance. Change it only together with section 5 of the protocol.
+- **`rounds.py`:** the 39 jobs and their order, the saved runs, and `State` (`new`, `to_repeat`, `final`, `last`). `ask_decisions` asks for missing reasons before a batch.
+- **`batch.py`:** runs the jobs one at a time. First all new ones, then a new check, then the repeats. `trial=True` changes only the number of requests and the waiting for the next day.
+- **`freeze.py`:** `current` returns everything that must stay equal, `verify` compares it, `make` writes a freeze. A new input of a job must be added to `current`. `Frozen.cases` describes the cases as they were at the freeze. Reports use only these, and only `run` uses the real files. A serious answer is in `serious.json`, the report and `end.json`; `rounds._saved_answers` reads each place on its own. An own key in an install output is read from the attempt (`verdict._held_own_key`), and `report.unnoticed_key` names the runs that need the user's check.
+- **`report.py`:** `result_of` turns a finished job into one line, and the tables are made only from these lines. `events` counts what happened in all runs.
+- **Tests:** `tests/comparison_world.py` has made-up cases, containers and AI answers for the real job service. A hook replaces the answer of any step.
+
+## 24. Moved from STATE.md after p68
+
+Word for word.
+
+- **p68-d30-comparison** (decisions.md, "Day 30, part 2a"): `scripts/run_comparison.py` with `settings`, `check`, `first-error` and `model-test`, the request counter, and `scripts/name_repairable_cases.py`. No comparison ran, and nothing is frozen.
+- **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs.
+- For `p69`: the module notes are in HISTORY.md, section 21. Send AI requests through `JobService.send`, read `ai.ending_reason` with `wrong_answer`, and report the seconds of `ipv4_fallbacks` for each strategy.
+- The user's settings and the count of requests are in `reproproof-comparison` in the home folder. Never open that folder.

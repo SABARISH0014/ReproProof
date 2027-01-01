@@ -240,13 +240,14 @@ def slow_answers(output: Path, slow: Sequence[str], evidence: str) -> dict[str, 
     return answers
 
 
-def write_list(output: Path, names: list[str]) -> None:
+def write_list(output: Path, names: list[str]) -> str:
+    """Write the list, or keep an equal one, and return the hash of the file."""
     path = output / LIST
-    if path.exists():
-        if read(path) != {"cases": names}:
-            raise Problem(f"{LIST} exists and has other names. It was not changed")
-        return
-    save(path, {"cases": names})
+    if not path.exists():
+        save(path, {"cases": names})
+    elif read(path) != {"cases": names}:
+        raise Problem(f"{LIST} exists and has other names. It was not changed")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def run(settings: Settings, output: Path, say: Callable[[str], None]) -> bool:
@@ -265,10 +266,8 @@ def run(settings: Settings, output: Path, say: Callable[[str], None]) -> bool:
     check_copies(folders, results)
     equal = all(views[name] == views[f"repeated_{name}"] for name in FOLDERS[:2])
     hashes = {name: item.sha256 for name, item in results.items()}
-    save(
-        output / COMPARED,
-        {"result": "same" if equal else "different", "summaries_sha256": hashes},
-    )
+    compared = {"result": "same" if equal else "different", "summaries_sha256": hashes}
+    save(output / COMPARED, compared)
     say(f"The repeated measuring: {'same' if equal else 'different'}")
     if not equal:
         say("Nothing may be frozen. Decide first. No old result was changed.")
@@ -285,10 +284,12 @@ def run(settings: Settings, output: Path, say: Callable[[str], None]) -> bool:
     )
     evidence = hashlib.sha256("".join(hashes[name] for name in LATER).encode())
     answers = slow_answers(output, slow, evidence.hexdigest()[:8])
-    write_list(
+    listed = write_list(
         output,
         sorted(item["case"] for item in found if answers.get(item["case"], True)),
     )
+    # The freeze sees by this that the list belongs to these results.
+    save(output / COMPARED, compared | {"list_sha256": listed, "slow_cases": slow})
     say("Finished. The list is in your output folder.")
     return True
 

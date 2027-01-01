@@ -2884,3 +2884,102 @@ The three gaps in the tests are closed. Deliberate bugs: 13 of 16 from the reche
 **Final code:** full suite 9055 passed, 10 skipped. All 85 deliberate bugs of Claude's list caught. The user's live `check` passed with all 20 lines on 31 December 2026: power, space, sleep mode, case files, limits and index data, IPv4 and IPv6 to all three hosts, the package index, and Docker with one container for each CPU.
 
 **The recheck of the fixes from the independent review found nothing that blocks.** The counter was compared with a simple model over 20,000 random sequences and never counted too low.
+
+## Day 30, part 2b: running, freezing and reporting the comparison, `p69` (31 December 2026)
+
+Approved by the user with the coding plan, with seven proposals, all six orders of the strategies and five more rules. Full process, because it touches AI requests, containers and research evidence.
+**No comparison job ran, and nothing is frozen.** All rules for the comparison are in `docs/reports/comparison-protocol.md` (draft). This entry says why, and what the code does.
+
+**Decided with the coding plan**
+
+1. Between the frozen commit and `run`, only the freeze file and other texts in `docs/` may change, not the protocol. All hashes must fit.
+2. **What starts again:** after a change of code or prompt all 39 jobs. After a change of only the model all `ai` and `hybrid` jobs. If nothing changes, a 404 or a 400 lets only that job run again, and it uses up a repeat. The old results stay saved, are reported and count for nothing.
+3. **After a serious stop** the user writes down a decision. Payment demand, wrong model and own key are final, and the job never counts as repaired. Refused login, unknown error, 404 and 400: the job runs again.
+4. **Killed oracle:** the check after the job decides, as for every other step that was stopped. An oracle that says "infrastructure error" is an outage. This replaces the first part of point 7 in part 2a.
+5. The repository gets one hash of a private file that also holds 32 random bytes. The hash of the D10 list alone could be guessed, because ten names allow only 1,024 lists.
+6. The trial repeats nothing, starts with the control, and starts no job that could go past 32 requests.
+7. `first-error` saves the hashes of what it tested. `freeze` refuses older results without them.
+
+**The user's five more rules:** the restart rules above; how a 429, a 5xx error and a timeout of the provider count; the same treatment of a job without a saved end for all three strategies, and a stop by hand uses up a repeat; a job during which the computer slept is an outage; every failure caused by a provider or the infrastructure is listed, also the final ones. All are in sections 5 to 7 of the protocol and in the tests.
+
+**How it works**
+
+- **No verdict is saved.** `verdict.py` works it out each time from the start, the report, the end and the user's decision. So a crash cannot leave a wrong one. It never gets to know the strategy, except to compare it with the one in the report.
+- **A round** is in the folder of its freeze, beside the settings. The name of the folder is the hash of the freeze. Every run has a folder of its own, and none is written twice. A report that no longer fits its saved hash stops the script.
+- **The killed oracle:** the report says "interrupted" for an oracle that a signal ended, and "oracle infrastructure" for one that says "infrastructure error". So the script can tell them apart. A test with the real executor covers it.
+- **An error after the report was complete,** such as a locked temporary file, does not change the result. The report counts it as an event.
+- **A report that cannot be read, without a saved end,** is treated as a job without a saved end. The script waits until the report is on the disk before it saves the end.
+- **Sleep:** two clocks of Windows are compared, one that stands still during sleep and one that goes on. A thread that wakes up every second notices the rest. The script already asks Windows not to sleep.
+- **A new freeze without a change is refused** once a job has started. Only giving up the model with a written reason leads to the next one, and only while jobs are missing. After that, `run` starts no job with the old model.
+- **Hashes of texts ignore the kind of line ending,** because Git can change it at any switch of the branch.
+- **Private tables:** the groups, the slow cases, the rates with the cases that only a version of the places 9 to 18 repairs, and everything about the cases without a repair in the public files are in `private-groups.md` in the output folder. The other report files and the screen hold nothing of them. The report can be made only after all jobs are final.
+
+**What the user must do again:** `first-error` and `name_repairable_cases.py`, if they were already run with the code of `p68`. Both take only a few minutes and send no AI request.
+
+**Known limits**
+
+- All in section 8 of the protocol.
+- An own key in the output of an install stops only `ai` and `hybrid`. The reason is in `repair.py`, which is final. The key is not in the report, and `rule` sends nothing.
+- `freeze` does not check whether the trial was done. The order of the steps is in section 9 of the protocol.
+- `freeze` and `run` compare the files on the disk. Someone who changes files and hashes on purpose is not stopped.
+- On other systems than Windows only the thread notices sleep. `check` refuses to start there anyway.
+- If only a process that the oracle started is killed, and not the oracle itself, the oracle decides what it reports: a rejected version or an "infrastructure error".
+
+**From the independent review (nothing blocked).** Fixed: `report.md` could show a repair of a case that has none in the public files, a half-written report after a power failure stopped the round for good, an error after the report was ignored, the model could be given up after the last job, slow cases and repairs outside every rate were not named, and the protocol was wrong about an own key in the output of an install. The script had also counted killed oracles itself, because Claude had tested with an exit code that the real executor never returns. That part is gone.
+The recheck found nothing that blocks. It showed that `run` still went on with a model that was given up. This is fixed as well.
+
+**From the Codex review.** It named nine findings that block. Seven are fixed in the code:
+
+1. A crash between a wrong model, a payment demand or another serious answer and the report made the job an outage. Such an answer is now saved at once.
+2. Ctrl-C while a job was being prepared was lost, and the job counted. It now cancels the job. Ctrl-C after the job stops only the batch, because a finished result may not be thrown away by hand.
+3. The frozen files were compared before the check of a few seconds, and not directly before the start.
+4. `first-error` did not save its time limits, so an old result could fit other limits.
+5. The user's written reasons were in the open report. They are only in the private file now. The open report says what had changed.
+6. The report used the case files of today: after a change, a hidden repair could be shown, and earlier rounds were read wrongly or stopped the report. The freeze now saves the kind, image, target, pins and public class of each case, and every round is read with its own. Earlier rounds also show their ordinary jobs.
+7. Tokens of repeated runs were missing. They are in the table of all runs.
+
+Two are corrected in the protocol, because the search code is final and does the same for `ai` and `hybrid`: a 501 counts as a 400 and stops the comparison, and a 504 with a wait of more than 60 seconds is an outage without a second try.
+The recheck of these fixes found nothing that blocks. It led to one more change: if the early saving of a serious answer fails, for example because the file is locked, the job goes on, and the report still holds the answer.
+
+**Known limit:** Ctrl-C in the short moment between the publishing of a report and the end of the job is lost. The result is right, but the batch goes on. Press Ctrl-C again.
+Codex also found that a median of zero was shown as missing. This is fixed. Codex's own bugs: 7 of 8 caught on the first try. The missed one (mean instead of median) has a test now.
+Numbers 1 to 4 need a crash, Ctrl-C or a change in a short moment. Numbers 5 and 7 could have happened in normal use.
+
+**From Codex's recheck of that change.** One finding blocked: if the early save and the report both failed, a payment demand became "unknown error of the program", and the job could run again after a decision. The user decided to fix it:
+
+- **Three places:** a serious answer is kept in memory and saved in `serious.json` at once, in the report, and in `end.json`. An own key in the output of an install is known only from the report, so it is noted directly before the report is published.
+- **The most serious answer of the three places counts.** A missing or unreadable file never hides an answer of another place, and the list of causes then names it. If a file cannot be read and no place holds an answer, the script stops, because nobody knows what the file said.
+- **If saving fails while the program still runs,** the serious answer is shown on the screen, and the whole batch stops.
+- **What remains:** the answer is lost if none of the three places was saved, for example after a crash directly after the answer. The job then has no saved end and counts as an outage. **Before any job can run again, the user must look at the page of the provider** (is the plan still free, is the key valid) and type yes. This holds for every `ai` and `hybrid` job without a saved end. No program can close this moment completely.
+- The results of `first-error` and of `name_repairable_cases.py` stay valid. Neither depends on the changed files.
+
+**From Codex's recheck of the three places.** The payment demand was fixed. Codex named two more findings that block, and one known limit. The user decided:
+
+- **`end.json` with 0 instead of true** made a counted job a repeatable outage, for all three strategies. Only a change by hand could cause it. Now only a real yes or no is read, and anything else stops the script.
+- **An error while looking whether `end.json` exists** hid the answers of the other places. It is now treated like an unreadable file.
+- **An own key in the output of an install** was lost if `logs.txt` could not be written, or after Ctrl-C. Claude had first said that only a change in `src/` could fix this. That was wrong: the product notes its fixed sentence (`repair.NOT_SHOWN`) in the attempt of the report. The verdict now reads it there, and only there. The attempt must also have no classification, and every install that failed because of a package has one. So a package that prints the sentence changes nothing.
+- **Rule for the last recheck:** a finding blocks only if it can happen without a change of files by hand, and if it could change a counted result, let a job run again that must be final, cause a payment or send a key. Everything else is a known limit.
+
+The next part has the same words as section 5 of the protocol:
+
+**An own key in the output of an install.** `ai` and `hybrid` search the output of every install for the user's own keys. If one is found, the job is a final stop, also if `logs.txt` could not be written or if the user pressed Ctrl-C after the key was noted. `rule` sends nothing and does not search for them.
+
+**Known limit:** if no report was saved, or if Ctrl-C came in the short moment before the key was noted, nobody knows about the key, and the job can run again. The key is not sent, because the job ends before the next request.
+
+**The check of the user:** if `logs.txt` is missing or incomplete, or if Ctrl-C was pressed during an `ai` or `hybrid` job, the user checks for an own key before writing a reason to run the job again.
+
+1. Run this command. It prints only the names of files, never a line of them, and the program has already hidden every key in these files:
+   `gci "$HOME\reproproof-comparison" -r -inc report.json,logs.txt | sls "own API keys was found|held an API key" -List | select -exp Path`
+2. **The files of this run are named:** do not write a reason. The job must not run again before the source of the key is known.
+3. **They are not named, or the run has no such files:** this is no proof, because the output may never have been saved. Look at the provider's page for a warning about the key. If there is none, the reason may be written, and it says that this check was made. The next run searches every output again before it sends anything.
+
+The report names every such run.
+
+**From the last check (independent reviewer, only this change).** Nothing blocks. The user ended the Codex reviews after three runs, so Codex has not seen this change. Known limits:
+
+- The check command can also name files of `rule` jobs, of older rounds, or of a package that printed one of the two phrases. So a named file is a reason to look, not a proof.
+- The open report names the runs to check only for the cases that it shows. The others are in the private file.
+
+**The live runs of the user (1 January 2027).** `model-test` passed with Gemini 3.5 Flash Lite, and the trial finished all 9 jobs. The trial did not show `hybrid` asking the AI. That happened live only once, on Day 28 with a made-up project, and the searches, the prompt and the fixed model have changed since then. Tests with made-up answers cover it. Nothing was changed because of the trial, and its results are not in the repository.
+
+**Deliberate bugs, caught on the first try:** 34 of 37 from Claude and 13 of 24 from the independent review. For the fixes: 20 of 22 from Claude and 10 of 15 from the recheck. The missed ones have tests now. Only two places still have none: a payment demand is found in two records of a job, and an unreadable report is stopped by its hash first. For the fixes after the Codex review: Claude 15 of 16, the recheck 6 of 10. Of five older bugs fitted to the changed code, 4 were caught. All missed ones but a harmless one have a test now. For the three saved places: Claude 13 of 17, Codex 2 of 3. Three of the missed ones and the one of Codex have tests now. The last showed code that was not needed, and it was removed. For the own key and the last fixes: Claude 11 of 14, Codex 3 of 4. The missed ones have tests now. On the final code 148 of all 149 were caught at first. The last one was caught after a test of its own was added.

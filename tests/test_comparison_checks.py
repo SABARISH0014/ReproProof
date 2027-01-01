@@ -592,7 +592,7 @@ def judged(
 ) -> tuple[bool, list[str], Any]:
     said: list[str] = []
     folder = tmp_path / "result"
-    passed = first_errors(cases, fixed, installs, folder, said.append)
+    passed = first_errors(cases, fixed, installs, folder, said.append, "a hash")
     assert not installs.containers
     return passed, said, json.loads((folder / "result.json").read_bytes())
 
@@ -832,7 +832,7 @@ def test_an_unknown_error_shows_only_its_kind(tmp_path: Path) -> None:
     said: list[str] = []
 
     class Broken(run_comparison.Command):
-        def run(self, name: str) -> bool:
+        def run(self, name: str, trial: bool = False) -> bool:
             raise RuntimeError("private words")
 
     command = Broken(home=tmp_path, say=said.append)
