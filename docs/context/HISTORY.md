@@ -376,3 +376,8 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 - **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs. After the freeze, every change of `src/` or `scripts/` starts all 39 jobs again.
 - **Day 31, in this order:** the open steps of the user (section 4), then `freeze`, the commit and tag of the freeze file, `run`, `report`. The module notes are in HISTORY.md, section 23.
 - The settings, the count of requests and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder. The report is in the user's output folder; the session may see only what the user shows it.
+
+## 28. Moved from STATE.md after p70, and the module note of p71
+
+- **p70-d31-pilot** (decisions.md, "Day 31"; HISTORY.md, section 26): the protocol was frozen, all 39 jobs are final, and G4 passed with six limits. The summary is `docs/reports/comparison-pilot.md`.
+- **`cli.py` (p71):** every command prints its JSON with `_print_json`, never with `typer.echo` directly. `tests/test_json_output.py` runs them with the encodings of Windows.

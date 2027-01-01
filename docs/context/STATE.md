@@ -19,7 +19,11 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 3. Next task
 
-**Day 32 (version 0.5, six ecosystems):** plan it first, in a new session. Read PLAN.md for Days 32 to 43 and gate G5a, then decisions.md, "Day 31". The tag `p70-d31-complete` comes after the merge of `p70-d31-pilot`.
+In this order:
+
+1. **Day 32, part 1** (version 0.5, npm): after the merge of `p71-json-output`. The plan and the user's conditions are in `E:\rp-logs\day32-plan.md`.
+2. **Leftover containers**, on its own branch, with the full process, before part 2 (decisions.md, "Check of Days 0 to 31", bug 2).
+3. **Day 32, parts 2 and 3,** each in a new session that did not write part 1. Part 2 first tests the `build` step, which takes the network away from a container and gives it back, before npm uses it.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 The session of p70 may not work on the searches either (HISTORY.md, section 26).
@@ -48,6 +52,10 @@ Single-pass repairs stay in the total as "not repaired by search", for `rule` an
 
 **Before Day 52 (engine freeze)**
 - Repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
+- A project with `pytest.ini` but without pytest in `requirements.txt`, or without tests, always ends as "not repaired" (decisions.md, "Check of Days 0 to 31").
+- Install the package again before the next freeze (`python scripts/bootstrap.py`): `freeze.py` reads the old number 0.1.0.
+- The plan asks for the commands `run` and `compare`. Build them or decide against them.
+- No version tag exists for v0.3 and v0.4, and the program still says 0.2.0. The user decides about version 0.4.0.
 - Hiding gaps, limits of the search with odd files, old scripts, checkers and the S7 pair: HISTORY.md, section 22.
 - **Until the hiding gaps are fixed, raw logs and reports are not committed, shared or published.**
 - Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
@@ -58,6 +66,8 @@ Single-pass repairs stay in the total as "not repaired by search", for `rule` an
 **Before any parallel AI jobs:** check for a payment demand again directly before the first byte (gap A, decisions.md, Day 22). Until then, one job at a time.
 
 **At every gate:** review the known limits (AGENTS.md). Done for G4 on 1 January 2027 (decisions.md, "Day 30, part 2b" and "Day 31").
+
+**With the next change of documents:** README.md (status and "Not built yet" are old) and the last line of the checklist in `docs/gates/g3.md` (CI is green).
 
 **Without a deadline:** three points in HISTORY.md, section 25.
 
@@ -84,9 +94,9 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p70-d31-pilot** (decisions.md, "Day 31"; HISTORY.md, section 26): the protocol was frozen, all 39 jobs are final, and G4 passed with six limits. The summary is `docs/reports/comparison-pilot.md`.
+- **p71-json-output** (decisions.md, "Check of Days 0 to 31"): `--json` prints only ASCII, so no output of Windows can stop it, and `detect --json` prints the host facts without a target. The check of Days 0 to 31 found nothing that blocks Day 32.
 - **Do not change the protocol or the freeze file of the pilot.** `src/` and `scripts/` may change again, but never because of a result of the harder cases.
 - The settings and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder or the user's output folder.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 27.
+- Older handovers are in HISTORY.md, sections 13 to 28.
