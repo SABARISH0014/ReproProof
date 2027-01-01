@@ -6,20 +6,22 @@ that is in `private-groups.md`. Everything goes only to the user's output folder
 """
 
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
 from typing import Any
 
+from reproproof.contracts import JobState
 from reproproof.job_output import JobReport
 from reproproof.python_candidates import _version, select_versions
 from scripts import measure_harder_cases as measuring
 from scripts.comparison.cases import ComparisonCase, FixedLoader, pins
 from scripts.comparison.freeze import Frozen, digest
 from scripts.comparison.private import Stop, parse, save, write
-from scripts.comparison.rounds import STRATEGIES, Round, State
-from scripts.comparison.verdict import Verdict
+from scripts.comparison.rounds import STRATEGIES, Round, Run, State
+from scripts.comparison.verdict import TIME_EXPIRED, Verdict, _lost, _stopped
 
 WITHIN = (1, 2, 4, 8)
 STEPS = ("major", "minor", "patch")
@@ -34,6 +36,10 @@ FALSE_REPAIR = "false repair of the control"
 COMPATIBLE = "compatible, as expected"
 CONTROL_OTHER = "control without a clear result"
 NOT_FINISHED = "not finished"
+# What can happen to the oracle in a run.
+TOO_LONG = "took too long"
+STOPPED = "crashed or had too little memory"
+COULD_NOT_RUN = "could not run"
 
 TEXTS = (
     (
@@ -57,6 +63,13 @@ TEXTS = (
         "The seconds lost to dead IPv6 are a lower bound, because nothing is noted if IPv4 "
         "failed too."
     ),
+)
+
+# Always the same words, so that they do not tell which cases are left out, or how many.
+LEFT_OUT = (
+    "**This file leaves out some cases, with everything about their jobs.** It does not "
+    "say which ones or how many. So the numbers here are not for all jobs. The private "
+    "file has the full numbers, all rates and the written reasons."
 )
 
 
@@ -395,6 +408,140 @@ def events(states: Sequence[State]) -> list[list[object]]:
     return [*rows, lost]
 
 
+def runs_part(states: Sequence[State]) -> str:
+    """Show what the saved files say about every run, whatever the run counts as.
+
+    It only reads. No verdict and no other table depends on it.
+    """
+    own = {
+        name: [
+            run for state in states if state.job.strategy == name for run in state.runs
+        ]
+        for name in STRATEGIES
+    }
+    models = {
+        name: [_models(run) for run in runs] if name != "rule" else []
+        for name, runs in own.items()
+    }
+    started = {name: [_started(run) for run in runs] for name, runs in own.items()}
+    rows: list[Sequence[object]] = [
+        ["Runs", *(len(own[name]) for name in STRATEGIES)],
+        [
+            "Runs in which the computer slept",
+            *(
+                _count(
+                    [None if run.end is None else run.end.slept for run in own[name]]
+                )
+                for name in STRATEGIES
+            ),
+        ],
+        *(
+            [
+                f"Runs in which an oracle {what}",
+                *(
+                    _count([_oracle(run, what) for run in runs])
+                    for runs in own.values()
+                ),
+            ]
+            for what in (TOO_LONG, STOPPED, COULD_NOT_RUN)
+        ),
+        ["Returned names of the model", *map(_names, models.values())],
+        [
+            "Runs with an AI request without a returned name",
+            *(
+                _count([None if seen is None else None in seen for seen in found])
+                for found in models.values()
+            ),
+        ],
+        ["First run started (UTC)", *(_date(found, min) for found in started.values())],
+        ["Last run started (UTC)", *(_date(found, max) for found in started.values())],
+    ]
+    return (
+        table("Saved facts about the runs", rows)
+        + "\nThese numbers count runs, not jobs: one job can have more than one run. "
+        'A 0 means that the runs saved this, and it did not happen. "unknown" counts runs '
+        'that did not save it. "-" means that there was no run, or that the search asks '
+        "no AI.\n"
+    )
+
+
+def _oracle(run: Run, what: str) -> bool | None:
+    """Say whether this happened to an oracle of a run. None means that nobody knows."""
+    if run.report is None:
+        return None
+    found = set()
+    for attempt in run.report.attempts:
+        if (
+            attempt.step != "oracle"
+            or attempt.state is not JobState.UNAVAILABLE
+            # The time of the whole job was over. That says nothing about the oracle.
+            or attempt.interruption == TIME_EXPIRED
+        ):
+            continue
+        lost = _lost(attempt)
+        if lost == "the oracle could not run":
+            found.add(COULD_NOT_RUN)
+        elif lost is None:
+            slow = _stopped(attempt) == "oracle over its time limit"
+            found.add(TOO_LONG if slow else STOPPED)
+    if what not in found and run.report.outcome == "cancelled":
+        # The step that was running at Ctrl-C is not saved. It can have been an oracle.
+        return None
+    return what in found
+
+
+def _models(run: Run) -> set[str | None] | None:
+    """Return the names in the answers. None inside the set is a request without one."""
+    if run.report is None:
+        return None
+    if run.report.ai is None:
+        return set()
+    calls = run.report.ai.details["ai"]["usage"]["calls"]
+    return {call["answered_model"] for call in calls}
+
+
+def _started(run: Run) -> datetime | None:
+    try:
+        return datetime.fromisoformat(run.start["started_utc"]).astimezone(UTC)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _with_unknown(text: str, unknown: int, runs: int) -> str:
+    if not runs:
+        return "-"
+    if unknown == runs:
+        return f"unknown in {runs}"
+    return f"{text}, unknown in {unknown}" if unknown else text
+
+
+def _count(answers: Sequence[bool | None]) -> str:
+    """Count every yes. A run that saved nothing about it is never a no."""
+    return _with_unknown(
+        str(sum(item is True for item in answers)),
+        sum(item is None for item in answers),
+        len(answers),
+    )
+
+
+def _names(found: Sequence[set[str | None] | None]) -> str:
+    names = Counter(
+        name for seen in found if seen is not None for name in seen if name is not None
+    )
+    text = ", ".join(f"{name} in {number}" for name, number in sorted(names.items()))
+    return _with_unknown(
+        text or "none", sum(seen is None for seen in found), len(found)
+    )
+
+
+def _date(
+    found: Sequence[datetime | None], choose: Callable[[list[datetime]], datetime]
+) -> str:
+    known = [item for item in found if item is not None]
+    text = choose(known).strftime("%Y-%m-%d %H:%M") if known else ""
+    return _with_unknown(text, len(found) - len(known), len(found))
+
+
 def by_place(results: Sequence[Result]) -> list[list[object]]:
     """Show whether the place inside a case changes the time."""
     rows: list[list[object]] = []
@@ -554,6 +701,7 @@ def body(
         ),
         table("Time by the place inside a case", by_place(results)),
         table("What happened in all runs", events(states)),
+        runs_part(states),
         failures_table(states, private=private),
         unnoticed_key(states),
         jobs_table(states, results),
@@ -605,6 +753,7 @@ def older_rounds(
             "",
             table("How its jobs ended", endings(results)),
             table("What happened in it", events(states)),
+            runs_part(states),
             failures_table(states, private=private),
             unnoticed_key(states),
             jobs_table(states, results),
@@ -625,7 +774,6 @@ def write_reports(
     states, cases, shown = found.states(), frozen.cases, frozen.open_cases
     results = [result_of(state, cases[state.job.case], fixed) for state in states]
     known = {name for name in shown if cases[name].kind != "control"}
-    hidden = sorted(set(cases) - shown)
     chosen = [state for state in states if state.job.case in shown]
     open_results = [item for item in results if item.case in shown]
     rounds = [*older, frozen]
@@ -639,12 +787,7 @@ def write_reports(
         if changed is None
         else f"**Not all files and versions are the frozen ones.** {changed}.",
         "",
-        (
-            f"Not in this file: {len(hidden)} cases without a repair in the public case "
-            f"files ({', '.join(hidden) or 'none'}). Everything about their jobs, also "
-            "every failure, is in the private file, together with all rates. The written "
-            "reasons are only there, too, because they can hold anything."
-        ),
+        LEFT_OUT,
         "",
         *body(chosen, open_results, known),
         "## Earlier rounds, not counted",
