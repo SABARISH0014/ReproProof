@@ -1686,6 +1686,10 @@ def test_only_the_exact_sentence_of_the_product_is_an_own_key() -> None:
     assert not _held_own_key(repair._budget_expired("baseline", "install"))
     for text in ("", repair.NOT_SHOWN + ".", "Not shown", "x " + repair.NOT_SHOWN):
         assert not _held_own_key(repair.replace(found, logs=text))
+    # Every other state is an install that ran, so a package can have printed this.
+    for state in repair.JobState:
+        if state is not repair.JobState.UNAVAILABLE:
+            assert not _held_own_key(repair.replace(found, state=state))
 
 
 def test_a_final_job_without_a_report_needs_no_check(

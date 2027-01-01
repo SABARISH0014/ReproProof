@@ -95,7 +95,7 @@ These rules are the same for `rule`, `ai` and `hybrid`. **Only a recorded outage
 2. **The files of this run are named:** do not write a reason. The job must not run again before the source of the key is known.
 3. **They are not named, or the run has no such files:** this is no proof, because the output may never have been saved. Look at the provider's page for a warning about the key. If there is none, the reason may be written, and it says that this check was made. The next run searches every output again before it sends anything.
 
-The report names every such run.
+The report names these runs, with two rare exceptions: Ctrl-C during another serious stop, such as a refused login, and a `logs.txt` that was cut exactly at the end of a line. So the user makes this check also if the report names no run.
 
 ## 6. When something changes after the first job
 
@@ -111,7 +111,7 @@ The report names every such run.
 
 ## 7. What is reported
 
-- **Repair rate** as "5 of 7": verified by the oracle in both clean runs. Also without the marked repairs. Until the final evaluation, a private file holds the rates with and without the cases that only a version of the places 9 to 18 repairs, the tables for the groups A, B and C, and everything about the cases without a repair in the public case files. The open report names these cases and says that their jobs are left out there. One repair of such a case would tell what the measuring found.
+- **Repair rate** as "5 of 7": verified by the oracle in both clean runs. Also without the marked repairs. Until the final evaluation, a private file holds the rates with and without the cases that only a version of the places 9 to 18 repairs, the tables for the groups A, B and C, and everything about the cases without a repair in the public case files. The open report says that it leaves out some cases and that the private file has the full numbers. It does not say which cases, or how many. One repair of such a case would tell what the measuring found.
 - Repairs within 1, 2, 4 and 8 tries, all tries, and second checks separately.
 - Median and total time, with waiting and AI requests separately, and the times by the place of a job in its case.
 - Requests and tokens, also of failed requests, for the last runs and again for all runs. Estimated tokens are marked.
@@ -120,11 +120,12 @@ The report names every such run.
 - **Every failure caused by a provider, the network, Docker or the computer,** in a table of its own with its cause: repeated runs, runs that were final because no repeat was left, and serious stops. Also the rounds before a restart, with every job and its ending, read with the cases as they were frozen then.
 - **Slow cases** of the measuring by name and how their jobs ended, in the private file. A verified repair that neither the case files nor the measuring knew is named there as well.
 - For each strategy: crashes, steps without enough memory, timeouts of steps and of the oracle, runs under the rule for pip conflicts, and how often and how long dead IPv6 cost time.
+- **Saved facts about the runs, for each strategy:** in how many runs the computer slept, and in how many an oracle took too long, crashed or could not run, also if the run was cancelled, paused or stopped. Also the names of the model that Google returned, and when the first and the last run started (UTC). These numbers count runs, not jobs, because one job can have more than one run. A 0 is shown only if the runs saved it. Otherwise the table says "unknown" and in how many runs.
 - Repairs of the older single-pass method count as "not repaired by search". The control never counts in the repair rate, but a false repair of it is reported.
 - **What the user writes** (decisions, reasons) can hold anything, so only the private file shows it.
 - **Nothing is reported before all jobs are final,** so that no early result can influence anything.
 
-**The report must say:** the text of section 1; groups A and B mostly show tries and time; the easy cases were used during development; the hybrid search equals the rules for its first 3 tries; the idea for the sentence in the prompt came from a run on ormsgpack, which is one of the cases; the behaviour during outages was not compared; no claim about conflicts between lines of a project; how many cases of group B share a similar cause.
+**The report must say:** the text of section 1; groups A and B mostly show tries and time; the easy cases were used during development; the hybrid search equals the rules for its first 3 tries; the idea for the sentence in the prompt came from a run on ormsgpack, which is one of the cases; the behaviour during outages was not compared; the name of the model that Google returned and the dates of the runs, because the provider can change a model behind the same name; no claim about conflicts between lines of a project; how many cases of group B share a similar cause.
 
 ## 8. Known limits
 

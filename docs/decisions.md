@@ -2973,9 +2973,9 @@ The next part has the same words as section 5 of the protocol:
 2. **The files of this run are named:** do not write a reason. The job must not run again before the source of the key is known.
 3. **They are not named, or the run has no such files:** this is no proof, because the output may never have been saved. Look at the provider's page for a warning about the key. If there is none, the reason may be written, and it says that this check was made. The next run searches every output again before it sends anything.
 
-The report names every such run.
+The report names these runs, with two rare exceptions: Ctrl-C during another serious stop, such as a refused login, and a `logs.txt` that was cut exactly at the end of a line. So the user makes this check also if the report names no run.
 
-**From the last check (independent reviewer, only this change).** Nothing blocks. The user ended the Codex reviews after three runs, so Codex has not seen this change. Known limits:
+**From the last check (independent reviewer, only this change).** Nothing blocks. At that time Codex had not seen this change (see "From the fourth Codex check" below). Known limits:
 
 - The check command can also name files of `rule` jobs, of older rounds, or of a package that printed one of the two phrases. So a named file is a reason to look, not a proof.
 - The open report names the runs to check only for the cases that it shows. The others are in the private file.
@@ -2983,3 +2983,46 @@ The report names every such run.
 **The live runs of the user (1 January 2027).** `model-test` passed with Gemini 3.5 Flash Lite, and the trial finished all 9 jobs. The trial did not show `hybrid` asking the AI. That happened live only once, on Day 28 with a made-up project, and the searches, the prompt and the fixed model have changed since then. Tests with made-up answers cover it. Nothing was changed because of the trial, and its results are not in the repository.
 
 **Deliberate bugs, caught on the first try:** 34 of 37 from Claude and 13 of 24 from the independent review. For the fixes: 20 of 22 from Claude and 10 of 15 from the recheck. The missed ones have tests now. Only two places still have none: a payment demand is found in two records of a job, and an unreadable report is stopped by its hash first. For the fixes after the Codex review: Claude 15 of 16, the recheck 6 of 10. Of five older bugs fitted to the changed code, 4 were caught. All missed ones but a harmless one have a test now. For the three saved places: Claude 13 of 17, Codex 2 of 3. Three of the missed ones and the one of Codex have tests now. The last showed code that was not needed, and it was removed. For the own key and the last fixes: Claude 11 of 14, Codex 3 of 4. The missed ones have tests now. On the final code 148 of all 149 were caught at first. The last one was caught after a test of its own was added.
+
+### After the merge: the last Codex check, a live run of `hybrid`, and the known limits for G4 (1 January 2027)
+
+The user merged pull request 88 before these points were finished. Nothing was frozen and no tag was set, so they are in a small pull request of their own (`p69-d30-fixes`). It changes texts, tests and the report script, and nothing that a job uses. The tag `p69-d30-complete` is set only after this one is merged and CI is green.
+
+**From the fourth Codex check** (only the fixes that it had not seen; a run more than planned, decided by the user). Nothing blocks. Two known limits, accepted: the report does not name a run to check for an own key if Ctrl-C came during another serious stop, or if `logs.txt` was cut exactly at the end of a line. No verdict changes, and the protocol tells the user to make the check anyway. Codex's own deliberate bugs: 3 of 4 caught on the first try. The missed one (an own key only in an attempt that is unavailable) has a test now.
+
+**A live run of `hybrid` by the user** on the made-up project of Day 28, with the current code: the first 3 tries of the rules failed, then the AI was asked. 2 requests, 2 usable answers, only Gemini 3.5 Flash Lite answered. The fourth try passed in both clean runs, without a supplied oracle, so it is `limited`. The rules had the same version on their own list, so this says nothing about which search is better. The normal command may switch the provider, so `hybrid` with a fixed model was not shown live. Nothing was changed because of this run.
+
+**The known limits for gate G4,** reviewed and decided by the user:
+
+| | Known limit | Decision |
+|---|---|---|
+| 1 | The report does not name every run with a possibly unnoticed own key. | text corrected, the two exceptions accepted |
+| 2 | One deliberate bug of Codex was missed. | fixed with a test |
+| 3 | A short failure of the network or Docker that is over before the check is a failed try. | accepted: the same rule for all three |
+| 4 | A stopped or slow oracle ends the whole search. | accepted: the same for all three. The report counts it for each search. |
+| 5 | Sleep, an empty battery and caches outside our control. | accepted. The report counts sleep for each search. |
+| 6 | Package files are not saved, so a file that is removed from the package index can change a result. | accepted: the same for all three |
+| 7 | Requests from elsewhere, or a clock set forward, can make the count wrong. | accepted: the user types the number from the provider's page |
+| 8 | Google can change a model behind the same name. | accepted. The report gives the returned name of the model and the dates of the runs. |
+| 9 | A serious answer or an own key is lost if nothing was saved. | accepted: the protocol says what the user checks |
+| 10 | `freeze` does not check whether the trial was done. | accepted: it is done |
+| 11 | With several packages, one can use all 8 tries. | accepted: the 10 harder cases need one package |
+| 12 | Repairs that need two packages have fewer tries. | deadline Day 52, as decided before |
+| 13 | The search cannot handle files with mixed line endings or unrelated lines that it cannot read. | deadline Day 52 |
+| 14 | Small errors in old scripts and checkers, and the open S7 pair. | deadline Day 52 |
+| 15 | Gaps when hiding keys and paths in our logs and reports. | deadline Day 52, before the engine freeze. **Until then raw logs and reports are not committed, shared or published.** |
+| 16 | After a payment demand all providers stay stopped until the program ends. | deadline Day 52, before the engine freeze |
+| 17 | Parallel AI jobs are not safe after a payment demand. | before any parallel jobs. Until then one job at a time |
+
+The details of 13 to 15 are in HISTORY.md, section 22. Every other known limit that was accepted on its day stays accepted.
+
+**The report for 4, 5 and 8** (approved by the user before the freeze; only `report.py` and its tests changed)
+
+- A new table, "Saved facts about the runs", shows for each search: runs in which the computer slept; runs in which an oracle took too long, crashed or could not run; the returned names of the model; runs with an AI request without a returned name; and when the first and the last run started. Before, sleep was not counted in runs that were cancelled, paused or stopped, oracles were not counted in cancelled and stopped runs, and the returned name and the dates were missing.
+- **It counts runs, not jobs.** A 0 stands only where the data was saved. Otherwise the table says "unknown" and in how many runs. After Ctrl-C each kind of oracle trouble that was not saved is unknown, because the step that was running is not saved.
+- It only reads saved files. Verdicts, rates and all older tables are the same. A test compares them with the output of the code before, and the old and the new code gave the same files for the same made-up rounds, apart from the new table and the sentence below.
+- **The open report no longer says which cases it leaves out, or how many.** It always has the same sentence. **This is no secret for a careful reader:** the older tables did not change, so their totals and the list of jobs still show what is missing, and the public case files and the freeze file name the cases without a repair. What stays private is any result of these cases.
+- **Still known limits:** an empty battery looks like every other lost run, and caches outside our control cannot be recognised. An oracle without enough memory that still ends by itself with a wrong exit code is a failed try and is not counted here. If an oracle uses up its time limit in the same moment in which the time of the whole job ends, only the end of the job is saved, and the table shows 0.
+- **From the independent review (nothing blocked).** Fixed: after Ctrl-C during an oracle the table showed 0 instead of "unknown", and two sentences of this entry were not exact. Deliberate bugs, caught on the first try: 15 of 17 from Claude and 6 of 10 from the review. The missed ones have tests now, except one that the product cannot cause. The recheck of the fixes found nothing that blocks. Codex did not see this change.
+
+**`AGENTS.md`:** at most two Codex runs for each task (the user's decision).

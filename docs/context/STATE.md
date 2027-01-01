@@ -10,17 +10,17 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
   Three searches: rules (RADRS-R), AI (RADRS-A) and hybrid (RADRS-H).
 - Repo: https://github.com/SABARISH0014/ReproProof, local `E:\ReproProof`. Windows ARM64, Docker Desktop, WSL2.
 
-## 2. Status (31 December 2026)
+## 2. Status (1 January 2027)
 
 - Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete, Day 30 parts 1 and 2a as well (tag `p68-d30-complete`).
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 9558 passed, 10 skipped (p69). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 9588 passed, 10 skipped (p69-d30-fixes). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
 **`p70-d31-pilot` (Day 31, gate G4):** the freeze, the 39 jobs and the report, in a new session. Read the protocol first, then decisions.md, "Day 30, part 2b".
-`p69-d30-run` is part 2b (planned tag `p69-d30-complete`).
+`p69-d30-run` is part 2b and is merged. `p69-d30-fixes` adds the last texts, tests and a table in the report. The tag `p69-d30-complete` comes after it.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 
@@ -51,9 +51,10 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 **Day 44 and G6:** decide about hosting (AWS/EC2); Windows and macOS evidence.
 
-**Before Day 52 (engine freeze):** repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
-
-**Before Day 53 (API)**
+**Before Day 52 (engine freeze)**
+- Repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
+- Hiding gaps, limits of the search with odd files, old scripts, checkers and the S7 pair: HISTORY.md, section 22.
+- **Until the hiding gaps are fixed, raw logs and reports are not committed, shared or published.**
 - Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
 - Reports leave out invisible characters (`job_output.clean_text`).
 - A locked file during cleanup can show a path that holds a key instead of the refusal.
@@ -61,13 +62,9 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 **Before any parallel AI jobs:** check for a payment demand again directly before the first byte (gap A, decisions.md, Day 22). Until then, one job at a time.
 
-**At every gate, next G4 on Day 31:** review the known limits (AGENTS.md). Each one is fixed, accepted with a reason, or given a deadline.
+**At every gate:** review the known limits (AGENTS.md). Done for G4 on 1 January 2027 (decisions.md, end of "Day 30, part 2b").
 
-**Without a deadline**
-- Smaller open points (hiding gaps, reports, old scripts, checkers) are in HISTORY.md, section 22.
-- Dependency conflicts as facts, only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
-- Unrepairable cases for Rust, C++, Go and Maven, and a Python case that needs two packages changed.
-- Later, as an experiment of its own with its own cases: the AI may change packages that the failure does not name.
+**Without a deadline:** three points in HISTORY.md, section 25.
 
 ## 5. Rules that are not in AGENTS.md or CLAUDE.md
 
@@ -92,10 +89,10 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p69-d30-run** (decisions.md, "Day 30, part 2b"): `run`, `run --trial`, `freeze` and `report`, and the draft of the protocol in `docs/reports/comparison-protocol.md`. No comparison ran, and nothing is frozen.
+- **p69-d30-run** and **p69-d30-fixes** (decisions.md, "Day 30, part 2b"): `run`, `run --trial`, `freeze` and `report`, and the draft of the protocol in `docs/reports/comparison-protocol.md`. No comparison ran, and nothing is frozen.
 - **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs. After the freeze, every change of `src/` or `scripts/` starts all 39 jobs again.
 - **Day 31, in this order:** the open steps of the user (section 4), then `freeze`, the commit and tag of the freeze file, `run`, `report`. The module notes are in HISTORY.md, section 23.
 - The settings, the count of requests and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder. The report is in the user's output folder; the session may see only what the user shows it.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 24.
+- Older handovers are in HISTORY.md, sections 13 to 25.

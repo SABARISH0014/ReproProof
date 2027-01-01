@@ -23,10 +23,10 @@ from reproproof.environment import CommandResult
 from scripts import measure_harder_cases as measuring
 from scripts import name_repairable_cases as naming
 from scripts import run_comparison
-from scripts.comparison import freeze, model_test
+from scripts.comparison import freeze, model_test, report
 from scripts.comparison.check import Line
 from scripts.comparison.private import Stop
-from scripts.comparison.rounds import digest
+from scripts.comparison.rounds import STRATEGIES, digest
 
 CASES = {"made-up-one": "harder", "made-up-two": "easy", "made-up-control": "control"}
 OTHER = next(item for item in model_test.MODELS if item != GEMINI)
@@ -676,9 +676,29 @@ def test_the_open_report_shows_nothing_of_a_case_without_a_known_repair(
     assert text.count("this had changed: code.") == 2
     for reason in ("a real error", "another error"):
         assert reason in private and reason not in text + data
-    # Only the sentence that says that it is left out, also for the earlier round.
-    assert text.count("made-up-one") == 1 and "made-up-one" not in data
-    assert "Not in this file: 1 cases" in text and "made-up-two" in text
+    # Also for the earlier rounds. The sentence does not say which cases, or how many.
+    assert "made-up-one" not in text + data
+    assert text.count(report.LEFT_OUT) == 1 and report.LEFT_OUT not in private
+    # Nothing else stands between the head and the first table, such as a number.
+    assert f"frozen ones.\n\n{report.LEFT_OUT}\n\n## How the jobs ended" in text
+    # The open numbers are smaller, and the private ones are for all jobs.
+    runs = [
+        [line for line in part.splitlines() if line.startswith("| Runs |")]
+        for part in (text, private)
+    ]
+    assert len(runs[0]) == len(runs[1]) == 3
+    for lines, hidden in zip(runs, ({"made-up-one"}, set[str]()), strict=True):
+        own = [
+            sum(
+                len(state.runs)
+                for state in study.last.round().states()
+                if state.job.strategy == strategy and state.job.case not in hidden
+            )
+            for strategy in STRATEGIES
+        ]
+        assert lines[0] == f"| Runs | {' | '.join(map(str, own))} |"
+    assert runs[0][0] != runs[1][0]
+    assert "made-up-two" in text
     assert "Cases that were slow in the measuring: made-up-one." in private
     assert private.count("| made-up-one |") >= 3
     unlisted = "They are in no repair rate: " + ("none." if listed else "made-up-one.")
@@ -752,7 +772,7 @@ def test_a_change_of_the_case_files_reveals_no_hidden_repair(
     monkeypatch.setattr(run_comparison, "load_cases", changed)
     text, data, private = report_of(study)
     assert "**Not all files and versions are the frozen ones.**" in text
-    assert text.count("made-up-one") == 1 and "made-up-one" not in data
+    assert "made-up-one" not in text + data
     assert "| made-up-one |" in private
 
 
@@ -789,8 +809,6 @@ def test_an_old_round_is_read_with_its_own_cases(
         if state.runs
     ]
     assert after == before
-    from scripts.comparison import report
-
     fixed = run_comparison.fixed_loader(world.fixed_folder)
     text = "\n".join(report.older_rounds([first], fixed, second, private=False))
     assert text.count("| made-up-two |") >= 2 and "serious stop" not in text
@@ -826,8 +844,6 @@ def test_a_case_hidden_in_one_freeze_is_hidden_in_old_rounds(
     second = study.freeze_now()
     assert ("made-up-one" in first.open_cases) == (hidden_in == "new")
     assert ("made-up-one" in second.open_cases) == (hidden_in == "old")
-    from scripts.comparison import report
-
     fixed = study.world.fixed
     text = "\n".join(report.older_rounds([first], fixed, second, private=False))
     private = "\n".join(report.older_rounds([first], fixed, second, private=True))
@@ -852,8 +868,6 @@ def test_an_unnoticed_own_key_of_an_old_round_is_named(
     study.answers = {"Why?": "a real error"}
     (study.repository.root / "src" / "tool.py").write_bytes(b"other\n")
     second = study.freeze_now()
-    from scripts.comparison import report
-
     fixed = study.world.fixed
     text = "\n".join(report.older_rounds([first], fixed, second, private=False))
     assert "could have stayed unnoticed" in text and ", ai), run-1" in text
@@ -864,6 +878,6 @@ def test_the_two_texts_about_an_own_key_are_the_same() -> None:
     for name in ("docs/decisions.md", "docs/reports/comparison-protocol.md"):
         whole = (freeze.ROOT / name).read_text("utf-8")
         start = whole.index("**An own key in the output of an install.** `ai`")
-        end = "The report names every such run."
+        end = "also if the report names no run."
         texts.append(whole[start : whole.index(end, start)])
     assert texts[0] == texts[1] and "**Known limit:**" in texts[0]

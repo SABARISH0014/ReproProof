@@ -1,5 +1,6 @@
 """Tests for the tables of `report`. The expected numbers were worked out by hand."""
 
+import signal
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
@@ -8,16 +9,18 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from comparison_world import MadeUp
+from comparison_world import MadeUp, tree
 from test_ai_failover import broken, http
-from test_comparison_run import NO_DOCKER, TIMEOUT, once
+from test_comparison_run import BROKEN_ORACLE, KILLED, NO_DOCKER, TIMEOUT, once
 
 from reproproof import ai_failover
+from reproproof.environment import CommandResult
 from scripts import measure_harder_cases as measuring
 from scripts.comparison import report
 from scripts.comparison.private import Stop
 from scripts.comparison.report import Change, Result
-from scripts.comparison.rounds import STRATEGIES, Round
+from scripts.comparison.rounds import STRATEGIES, Job, Round, Run, State
+from scripts.comparison.verdict import TIME_EXPIRED, End, Reading, Verdict
 
 
 def job(case: str, strategy: str, **values: Any) -> Result:
@@ -224,8 +227,6 @@ def test_a_serious_stop_never_counts_as_repaired(world: MadeUp, strategy: str) -
     found = world.round([("made-up-one", (strategy,))])
     finish(world, found)
     (state,) = found.states()
-    from scripts.comparison.verdict import Verdict
-
     run = state.runs[0]
     assert run.reading.repaired
     for verdict in (Verdict.FINAL, Verdict.STOP):
@@ -389,3 +390,366 @@ def test_places_are_unknown_with_other_or_missing_index_data(world: MadeUp) -> N
             [state], [item]
         )
         assert "place 1" not in text
+
+
+# Facts about runs
+
+
+def saved(
+    *, name: str = "run-1", verdict: Verdict = Verdict.COUNTED, causes: Any = ()
+) -> Run:
+    """A run without a report, as after a crash."""
+    notes = Counter({"step over its time limit": 2})
+    reading = Reading(verdict=verdict, causes=causes, notes=notes)
+    return Run(Path(name), {}, None, End(None, False, False), reading, None)
+
+
+def made_up_states() -> list[State]:
+    """One state for each of `JOBS`, and two runs for the last one."""
+    outage = saved(verdict=Verdict.OUTAGE, causes=("the computer slept",))
+    states = [
+        State(Job(number, item.case, item.strategy, item.place), (saved(),), 3)
+        for number, item in enumerate(JOBS, 1)
+    ]
+    return [*states[:-1], replace(states[-1], runs=(outage, saved(name="run-2")))]
+
+
+# Made with the code before the facts about runs were added.
+OLD_TABLES = """\
+## How the jobs ended
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| not repaired | 1 | 1 | 0 |
+| not repaired, the last run had an outage or was stopped | 0 | 0 | 1 |
+| repaired | 2 | 2 | 2 |
+
+## Repairs, harder and easy cases
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Repaired | 2 of 2 | 1 of 2 | 2 of 2 |
+| Repaired, without marked repairs | 2 of 2 | 1 of 2 | 1 of 2 |
+| Repaired within 1 tries | 1 of 2 | 0 of 2 | 1 of 2 |
+| Repaired within 2 tries | 1 of 2 | 1 of 2 | 1 of 2 |
+| Repaired within 4 tries | 1 of 2 | 1 of 2 | 2 of 2 |
+| Repaired within 8 tries | 2 of 2 | 1 of 2 | 2 of 2 |
+
+## Effort, harder and easy cases
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Jobs that are compared | 3 | 2 | 2 |
+| Tries, all | 14 | 10 | 5 |
+| Second checks, all | 2 | 1 | 3 |
+| Time, median (s) | 50.0 | 60.0 | 26.0 |
+| Time, all (s) | 150.0 | 120.0 | 52.0 |
+| Waiting for the AI service, all (s) | 0.0 | 4.0 | 0.0 |
+| AI requests, time of all (s) | 0.0 | 0.0 | 0.0 |
+| AI requests | 0 | 11 | 1 |
+| AI requests without a usable answer | 0 | 2 | 0 |
+| Tokens | 0 | 5900 (some estimated) | 300 |
+| Largest distance of each repair, median (places) | 3.0 | 4 | 2.0 |
+| Repairs with a major / minor / patch change | 0 / 2 / 0 | 1 / 0 / 0 | 0 / 1 / 1 |
+| Repairs with 1 / more changed packages | 2 / 0 | 0 / 1 | 2 / 0 |
+
+## Repairs, harder cases
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Repaired | 2 of 2 | 1 of 2 | 2 of 2 |
+| Repaired, without marked repairs | 2 of 2 | 1 of 2 | 1 of 2 |
+| Repaired within 1 tries | 1 of 2 | 0 of 2 | 1 of 2 |
+| Repaired within 2 tries | 1 of 2 | 1 of 2 | 1 of 2 |
+| Repaired within 4 tries | 1 of 2 | 1 of 2 | 2 of 2 |
+| Repaired within 8 tries | 2 of 2 | 1 of 2 | 2 of 2 |
+
+## Effort, harder cases
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Jobs that are compared | 3 | 2 | 2 |
+| Tries, all | 14 | 10 | 5 |
+| Second checks, all | 2 | 1 | 3 |
+| Time, median (s) | 50.0 | 60.0 | 26.0 |
+| Time, all (s) | 150.0 | 120.0 | 52.0 |
+| Waiting for the AI service, all (s) | 0.0 | 4.0 | 0.0 |
+| AI requests, time of all (s) | 0.0 | 0.0 | 0.0 |
+| AI requests | 0 | 11 | 1 |
+| AI requests without a usable answer | 0 | 2 | 0 |
+| Tokens | 0 | 5900 (some estimated) | 300 |
+| Largest distance of each repair, median (places) | 3.0 | 4 | 2.0 |
+| Repairs with a major / minor / patch change | 0 / 2 / 0 | 1 / 0 / 0 | 0 / 1 / 1 |
+| Repairs with 1 / more changed packages | 2 / 0 | 0 / 1 | 2 / 0 |
+
+## Effort, only cases that all three strategies repaired
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Jobs that are compared | 1 | 1 | 1 |
+| Tries, all | 1 | 2 | 1 |
+| Second checks, all | 1 | 1 | 1 |
+| Time, median (s) | 10.0 | 20.0 | 12.0 |
+| Time, all (s) | 10.0 | 20.0 | 12.0 |
+| Waiting for the AI service, all (s) | 0.0 | 4.0 | 0.0 |
+| AI requests, time of all (s) | 0.0 | 0.0 | 0.0 |
+| AI requests | 0 | 3 | 0 |
+| AI requests without a usable answer | 0 | 0 | 0 |
+| Tokens | 0 | 900 | 0 |
+| Largest distance of each repair, median (places) | 1 | 4 | 1 |
+| Repairs with a major / minor / patch change | 0 / 1 / 0 | 1 / 0 / 0 | 0 / 1 / 0 |
+| Repairs with 1 / more changed packages | 1 / 0 | 0 / 1 | 1 / 0 |
+
+## Time by the place inside a case
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Time of the jobs at place 1, median (s) | 50.0 | 60.0 | 26.0 |
+| Time of the jobs at place 2, median (s) | - | - | - |
+| Time of the jobs at place 3, median (s) | - | - | - |
+
+## What happened in all runs
+
+|  | rule | ai | hybrid |
+| --- | --- | --- | --- |
+| Cause: the computer slept | 0 | 0 | 1 |
+| Happened: step over its time limit | 6 | 6 | 8 |
+| Runs that ended as: outage | 0 | 0 | 1 |
+| Runs, all | 3 | 3 | 4 |
+| Seconds lost to dead IPv6, at least | 0 | 0 | 0 |
+
+## Runs with an outage, a stop or a pause
+
+| Job | Case | Strategy | Run | Ending | Cause | Repair | Reason |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 9 | three | hybrid | run-1 | outage | the computer slept | - | - |
+
+**An own key in the output of an install could have stayed unnoticed in: job 9 (three, hybrid), run-1.** The run was stopped by hand, or its files are missing. The protocol says what the user checks then.
+
+## All jobs
+
+| Job | Case | Strategy | Ending | Marked | Suggested by | Tries | Seconds | Changes | Runs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | one | rule | repaired | - | - | 1 | 10.0 | made-up 1.0 -> 1.1 (place 1, minor) | 1 |
+| 1 | two | rule | repaired | - | - | 5 | 50.0 | made-up 1.0 -> 1.1 (place 5, minor) | 1 |
+| 1 | three | rule | not repaired | - | - | 8 | 90.0 | - | 1 |
+| 1 | one | ai | repaired | - | - | 2 | 20.0 | made-up 1.0 -> 1.1 (place 2, patch), made-up 1.0 -> 1.1 (place 4, major) | 1 |
+| 1 | two | ai | not repaired | - | - | 8 | 100.0 | - | 1 |
+| 1 | three | ai | repaired | outage in the last run | - | 1 | 500.0 | made-up 1.0 -> 1.1 (place 1, minor) | 1 |
+| 1 | one | hybrid | repaired | - | - | 1 | 12.0 | made-up 1.0 -> 1.1 (place 1, minor) | 1 |
+| 1 | two | hybrid | repaired | wrong answer of the model | - | 4 | 40.0 | made-up 1.0 -> 1.1 (place 3, patch) | 1 |
+| 1 | three | hybrid | not repaired, the last run had an outage or was stopped | - | - | 0 | 30.0 | - | 2 |
+"""
+
+
+@pytest.mark.parametrize("private", [True, False])
+def test_every_older_table_is_exactly_the_same(private: bool) -> None:
+    states = made_up_states()
+    parts = report.body(states, JOBS, {"one", "two"}, private=private)
+    new = report.runs_part(states)
+    assert parts.count(new) == 1
+    parts.remove(new)
+    assert "\n".join(parts) == OLD_TABLES
+
+
+def facts(states: list[State]) -> dict[str, list[str]]:
+    """Read the table as a person does, from its text."""
+    lines = report.runs_part(states).splitlines()
+    cells = [line.strip("| ").split(" | ") for line in lines if line.startswith("| ")]
+    # Without the two lines of the head.
+    return {row[0]: row[1:] for row in cells[2:]}
+
+
+SLEPT = "Runs in which the computer slept"
+LONG, STOPPED, NOT_RUN = (
+    f"Runs in which an oracle {what}"
+    for what in (report.TOO_LONG, report.STOPPED, report.COULD_NOT_RUN)
+)
+NAMES = "Returned names of the model"
+NO_NAME = "Runs with an AI request without a returned name"
+FIRST, LAST = (f"{name} run started (UTC)" for name in ("First", "Last"))
+MODEL = "gemini-3.5-flash-lite"
+
+
+def test_the_facts_only_read_the_saved_files(world: MadeUp) -> None:
+    found = world.round()
+    world.answers = iter([http("gemini", 503)] * 2)
+    finish(world, found)
+    before = tree(world.home)
+    states = found.states()
+    readings = repr([[run.reading for run in state.runs] for state in states])
+    done = list(results(world, found).values())
+    report.body(states, done, {"made-up-one"})
+    assert repr([[run.reading for run in state.runs] for state in states]) == readings
+    assert tree(world.home) == before
+    assert list(results(world, found).values()) == done
+
+
+def test_zero_is_shown_only_if_it_was_saved(world: MadeUp) -> None:
+    found = world.round([("made-up-one", STRATEGIES)])
+    finish(world, found)
+    states = found.states()
+    seen = facts(states)
+    assert seen["Runs"] == ["1", "1", "1"]
+    for name in (SLEPT, LONG, STOPPED, NOT_RUN):
+        assert seen[name] == ["0", "0", "0"], name
+    assert seen[NAMES] == ["-", f"{MODEL} in 1", "none"]
+    assert seen[NO_NAME] == ["-", "0", "0"]
+    # Without any run there is nothing to count, and also no 0.
+    empty = facts([replace(state, runs=()) for state in states])
+    assert empty.pop("Runs") == ["0", "0", "0"]
+    assert len(empty) == 8 and all(row == ["-"] * 3 for row in empty.values())
+
+
+def test_lost_data_is_unknown_and_never_zero(world: MadeUp) -> None:
+    found = world.round([("made-up-one", STRATEGIES)])
+    finish(world, found)
+    changed = []
+    for state in found.states():
+        (run,) = state.runs
+        lost = replace(run, start={}, report=None, end=None)
+        changed.append(replace(state, runs=(run, lost, lost)))
+    seen = facts(changed)
+    assert seen["Runs"] == ["3", "3", "3"]
+    for name in (SLEPT, LONG, STOPPED, NOT_RUN):
+        assert seen[name] == ["0, unknown in 2"] * 3, name
+    assert seen[NAMES] == ["-", f"{MODEL} in 1, unknown in 2", "none, unknown in 2"]
+    assert seen[NO_NAME] == ["-", "0, unknown in 2", "0, unknown in 2"]
+    for name in (FIRST, LAST):
+        assert all(cell.endswith(", unknown in 2") for cell in seen[name])
+    nothing = [replace(state, runs=state.runs[1:]) for state in changed]
+    seen = facts(nothing)
+    for name in (SLEPT, LONG, STOPPED, NOT_RUN, FIRST, LAST):
+        assert seen[name] == ["unknown in 2"] * 3, name
+    assert seen[NAMES] == seen[NO_NAME] == ["-", "unknown in 2", "unknown in 2"]
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_sleep_is_counted_whatever_else_ended_the_run(
+    world: MadeUp, strategy: str
+) -> None:
+    """The table of causes misses it if something more serious decided."""
+    found, _ = world.one(strategy)
+    finish(world, found)
+    (state,) = found.states()
+    (run,) = state.runs
+    place = STRATEGIES.index(strategy)
+    for verdict in Verdict:
+        slept = replace(
+            run,
+            end=End("KeyboardInterrupt", True, True),
+            reading=Reading(verdict=verdict),
+        )
+        # One job with three runs. Two of them slept.
+        seen = facts([replace(state, runs=(slept, run, slept))])
+        assert seen["Runs"][place] == "3" and seen[SLEPT][place] == "2"
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize(
+    ("answer", "row"),
+    [
+        (TIMEOUT, LONG),
+        (KILLED, STOPPED),
+        (BROKEN_ORACLE, NOT_RUN),
+    ],
+)
+def test_the_oracles_are_counted(
+    world: MadeUp, strategy: str, answer: CommandResult, row: str
+) -> None:
+    found, _ = world.one(strategy)
+    world.hook = once("oracle", 1, answer)
+    finish(world, found)
+    states, place = found.states(), STRATEGIES.index(strategy)
+    # A broken oracle is an outage, so it happens again in both repeats.
+    runs = "3" if row == NOT_RUN else "1"
+    seen = facts(states)
+    assert seen["Runs"][place] == runs
+    for name in (LONG, STOPPED, NOT_RUN):
+        assert seen[name][place] == (runs if name == row else "0"), name
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+@pytest.mark.parametrize("answer", [TIMEOUT, KILLED])
+def test_a_stopped_install_is_no_oracle(
+    world: MadeUp, strategy: str, answer: CommandResult
+) -> None:
+    found, _ = world.one(strategy)
+    world.hook = once("install", 1, answer)
+    finish(world, found)
+    (state,) = found.states()
+    assert any("step" in note for note in state.runs[0].reading.notes)
+    seen = facts([state])
+    for name in (LONG, STOPPED, NOT_RUN):
+        assert seen[name][STRATEGIES.index(strategy)] == "0", name
+
+
+@pytest.mark.parametrize("strategy", STRATEGIES)
+def test_an_oracle_that_ctrl_c_ended_is_unknown(world: MadeUp, strategy: str) -> None:
+    """The program saves nothing about the step that was running."""
+    found, _ = world.one(strategy)
+    world.hook = once("oracle", 1, lambda: signal.raise_signal(signal.SIGINT))
+    with pytest.raises(KeyboardInterrupt):
+        world.batch(found).run()
+    (state,) = found.states()
+    assert state.runs[0].report is not None
+    assert state.runs[0].verdict is Verdict.CANCELLED
+    seen = facts([state])
+    for name in (LONG, STOPPED, NOT_RUN):
+        assert seen[name][STRATEGIES.index(strategy)] == "unknown in 1", name
+
+
+def test_what_was_saved_about_an_oracle_counts(world: MadeUp) -> None:
+    found, _ = world.one("rule")
+    world.hook = once("oracle", 1, TIMEOUT)
+    finish(world, found)
+    (state,) = found.states()
+    (run,) = state.runs
+    assert run.report is not None
+
+    def shown(**values: Any) -> list[str]:
+        assert run.report is not None
+        other = replace(run, report=run.report.model_copy(update=values))
+        seen = facts([replace(state, runs=(other,))])
+        return [seen[name][0] for name in (LONG, STOPPED, NOT_RUN)]
+
+    assert shown() == ["1", "0", "0"]
+    # An oracle before the Ctrl-C was saved.
+    assert shown(outcome="cancelled") == ["1", "unknown in 1", "unknown in 1"]
+    # If the time of the whole job was over, this says nothing about the oracle.
+    over = tuple(
+        replace(item, interruption=TIME_EXPIRED) if item.step == "oracle" else item
+        for item in run.report.attempts
+    )
+    assert over != run.report.attempts and shown(attempts=over) == ["0", "0", "0"]
+
+
+def test_a_model_name_and_a_request_without_one(world: MadeUp) -> None:
+    found = world.round([("made-up-one", ("ai",))])
+    world.answers = iter([http("gemini", 503)])
+    finish(world, found)
+    seen = facts(found.states())
+    assert seen[NAMES][1] == f"{MODEL} in 1" and seen[NO_NAME][1] == "1"
+
+
+def test_the_first_and_the_last_date() -> None:
+    (state, *_) = made_up_states()
+    runs = tuple(
+        replace(state.runs[0], start={"started_utc": when})
+        for when in (
+            "2027-01-03T09:00:00+00:00",
+            # Another zone. In UTC this is the earliest one.
+            "2027-01-02T01:30:00+05:30",
+            "2027-01-02T23:59:59+00:00",
+        )
+    )
+    seen = facts([replace(state, runs=runs)])
+    assert seen[FIRST] == ["2027-01-01 20:00", "-", "-"]
+    assert seen[LAST] == ["2027-01-03 09:00", "-", "-"]
+    damaged = replace(state.runs[0], start={"started_utc": 5})
+    assert facts([replace(state, runs=(damaged,))])[FIRST][0] == "unknown in 1"
+
+
+def test_the_table_says_that_it_counts_runs() -> None:
+    text = report.runs_part(made_up_states())
+    assert "count runs, not jobs" in text and "more than one run" in text

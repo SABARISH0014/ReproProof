@@ -49,6 +49,7 @@ Approved by the user on 30 Dec 2026.
 Approved by the user on 29 Dec 2026.
 
 - One independent review and one Codex review for each task. After that, recheck only the fixes. Changes to documents only need no review (see above).
+- At most two Codex runs for each task: the review and one recheck of the fixes. A further run only if the user asks for it.
 - Changes to `AGENTS.md`, `CLAUDE.md`, the frozen contracts or the blocking list are always shown to the user before the commit, even if only documents changed.
 - A finding blocks only if it causes one of these:
   - a wrong "verified" result
