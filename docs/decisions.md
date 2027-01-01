@@ -3069,3 +3069,31 @@ Approved by the user with the plan for Day 31, before the freeze. Full process, 
 | 6 | CI on the freeze commit needed a second attempt, because a small Node program in one npm test took longer than 15 seconds on Windows. | accepted: the test reads nothing of the pilot, no file was changed, and the second attempt passed on the same commit. If it happens again, the test is looked at. |
 
 The known limits of the code were reviewed for G4 before the pilot (end of "Day 30, part 2b"). The pilot added only number 5.
+
+## Check of Days 0 to 31 and the output of `--json`, `p71` (1 January 2027)
+
+The user asked for a check of Days 0 to 31 before Day 32. It found no wrong "verified" result, no leak of a key, no unsafe use of containers and no wrong research evidence. It used fake containers and fake AI services. New bugs, and what the user decided:
+
+| | Bug | Decision |
+|---|---|---|
+| 1 | `--json` stopped with an error on Windows if the output went to a file or a pipe and held a letter that cp1252 does not have. The output was empty and the exit code was 1, "not repaired", also after a repair. The report folder was correct. | fixed in `p71` |
+| 2 | A container is not stopped if the time of the job ends during a step, or if Docker loses contact just after the start. It ends by itself, at the latest after the time that the job had left. | own branch with the full process, before part 2 of Day 32 |
+| 3 | With `pytest.ini` but without pytest in `requirements.txt`, or without any test, a good project or repair is "not repaired". | deadline Day 52 |
+| 4 | `detect --json` without `--target` printed nothing. | fixed in `p71` |
+| 5 | README.md and `docs/gates/g3.md` have old text. | with the next change of documents |
+
+Also open until Day 52: the installed package still calls itself 0.1.0, so the freeze of the pilot recorded that number. Its hashes of the code are correct, and the program and its reports show 0.2.0. The plan also asks for the commands `run` and `compare`, which do not exist.
+
+Suspected, not proven: the `build` step takes the network away from a container and gives it back. Python has no such step. Part 2 of Day 32 tests it before npm uses it.
+
+**The fix (`p71`, lighter process, because only the printing of finished results changes):**
+
+- On stdout, every letter outside ASCII is written as a `\u` escape. A JSON reader gives back the same letters. This works with every encoding, so nothing depends on the settings of Windows. UTF-8 on stdout was not chosen, because PowerShell 5.1 reads a pipe with another encoding and would change the letters.
+- The saved files (`report.json`, the profile) stay UTF-8 with readable letters.
+- `detect --json` without a target prints the same facts that it saves.
+- As before, a command that ends without a result (wrong input, no environment for `detect`, an internal error, Ctrl-C before a report exists) prints no JSON. The message is on stderr, and the exit code says what happened.
+
+**Reviews:** the independent reviewer and Codex (one run) found nothing that blocks. Deliberate bugs caught on the first try: 11 of 11 from Claude, 7 of 7 from Codex. Two known limits, accepted:
+
+- `doctor` without `--json` writes its text directly, so a letter outside cp1252 would stop it in a file or a pipe. Today its texts are fixed English sentences, so this needs a made-up check.
+- `detect` without a target now reads the host facts before it opens the file. If reading them fails and the file also exists, the exit code is 4 instead of 2. The existing file is kept in both cases, and a new path no longer leaves an empty file.

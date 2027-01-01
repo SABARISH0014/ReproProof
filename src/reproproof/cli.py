@@ -74,7 +74,7 @@ def doctor(
     except Exception as error:
         raise _internal_error() from error
     if machine:
-        typer.echo(report.model_dump_json())
+        _print_json(report.model_dump_json())
     else:
         for check in report.checks:
             label = f"{check.check} {check.target}" if check.target else check.check
@@ -86,6 +86,14 @@ def doctor(
 
 def _service(context: typer.Context) -> JobService:
     return context.obj if isinstance(context.obj, JobService) else JobService()
+
+
+def _print_json(document: str) -> None:
+    """Write other letters as \\u escapes, which every JSON reader turns back.
+
+    Python on Windows cannot write all of them to a file or a pipe.
+    """
+    typer.echo(json.dumps(json.loads(document), ensure_ascii=True))
 
 
 def _internal_error() -> typer.Exit:
@@ -104,19 +112,25 @@ def detect(
         str | None, typer.Option("--image", help="Override the digest-pinned image")
     ] = None,
     machine: Annotated[
-        bool, typer.Option("--json", help="Write the target profile JSON to stdout")
+        bool,
+        typer.Option(
+            "--json",
+            help="Write the target profile JSON to stdout, or the host facts with no target",
+        ),
     ] = False,
 ) -> None:
     """Write a target environment profile. With no target, write legacy host facts."""
     try:
         if target is None and image is None:
+            document = json.dumps(environment_facts(), indent=2)
             with output.open("x", encoding="utf-8") as stream:
-                json.dump(environment_facts(), stream, indent=2)
-                stream.write("\n")
-            return
-        if target is None:
+                stream.write(f"{document}\n")
+            probed = None
+        elif target is None:
             raise JobInputError("--image requires --target")
-        profile = _service(context).detect(target, output, image)
+        else:
+            profile = _service(context).detect(target, output, image)
+            document, probed = profile.model_dump_json(), profile.image
     except ProbeUnavailable as error:
         typer.echo(clean_text(f"Execution environment unavailable. {error}"), err=True)
         raise typer.Exit(3) from error
@@ -129,8 +143,9 @@ def detect(
     except Exception as error:
         raise _internal_error() from error
     if machine:
-        typer.echo(profile.model_dump_json())
-    typer.echo(clean_text(f"Probed image {profile.image}"), err=True)
+        _print_json(document)
+    if probed is not None:
+        typer.echo(clean_text(f"Probed image {probed}"), err=True)
 
 
 Project = Annotated[
@@ -251,7 +266,7 @@ def _run_job(
     except Exception as error:
         raise _internal_error() from error
     if machine:
-        typer.echo(report.model_dump_json())
+        _print_json(report.model_dump_json())
     typer.echo(clean_text(f"{_outcome(report)}. {report.reason}"), err=True)
     if report.fallback is not None:
         reasons = ", ".join(report.fallback.reasons)
