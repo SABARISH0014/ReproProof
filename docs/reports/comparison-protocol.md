@@ -1,6 +1,6 @@
-# Protocol of the comparison: pilot on Days 30 and 31 (draft)
+# Protocol of the comparison: pilot on Days 30 and 31
 
-**Status: draft of 31 December 2026. Nothing is frozen, and no comparison job has run.** `freeze` saves the hash of this file. After that, a change of this file means a new version and a new start.
+**Status: version 1 of 1 January 2027. No comparison job had run when this text was finished.** `freeze` saves the hash of this file. After that, a change of this file means a new version and a new start.
 
 The three searches are `rule` (RADRS-R), `ai` (RADRS-A) and `hybrid` (RADRS-H). The rules were decided in `docs/decisions.md`, "Day 30", part 1, 2a and 2b.
 
@@ -10,6 +10,7 @@ The three searches are `rule` (RADRS-R), `ai` (RADRS-A) and `hybrid` (RADRS-H). 
 - It has one round and few cases, so it shows no winner. The answers of the AI can differ each time, and one round cannot show how much.
 - After the pilot the 10 harder cases no longer count as unseen. Other held-out cases are chosen before Day 58.
 - How many rounds the evaluation gets is decided after the pilot, before Day 58.
+- The jobs run through `scripts/run_comparison.py`. It uses the same job service, searches and validation as the command `reproproof repair`, but it is not that command, whose option `--case` does not accept the harder cases. The normal command can also switch the AI provider, and the comparison cannot. Runs of the normal command are separate evidence for gate G4 and never count here.
 
 ## 2. Cases and jobs
 
@@ -40,7 +41,7 @@ The three searches are `rule` (RADRS-R), `ai` (RADRS-A) and `hybrid` (RADRS-H). 
 - If a Gemini model fails, the test is repeated once, at least an hour later. If no model passes, the comparison waits. The rule is never loosened.
 - If the model fails during the comparison, the batch stops. If it still fails after 3 days, the user decides.
 
-**Budget** (free limits of the user's page of 26 December 2026, for Gemini 3.1 of 11 December. The user reads them again before the freeze.)
+**Budget** (free limits of Gemini 3.5 Flash Lite that the user read on the provider's page on 1 January 2027. They are the same as on 26 December 2026, the date in the code. The limits of Gemini 3.1 Flash Lite are the same numbers, read on 11 December 2026. The freeze file names the date in the code for the chosen model.)
 
 | | One job | Pilot, 24 AI jobs | With all repeats (72 runs) | Free limit |
 |---|---|---|---|---|
@@ -48,7 +49,7 @@ The three searches are `rule` (RADRS-R), `ai` (RADRS-A) and `hybrid` (RADRS-H). 
 | Tokens, at most | 30,000 | 720,000 | 2,160,000 | 250,000 a minute, no daily limit shown |
 | Days needed for the requests | - | 1 | 2 | 492 requests can be used before a job must wait |
 
-The model test needs 20 requests, or 40 if it is repeated, and the trial at most 32. The longest time for one round is 6.5 hours.
+The model test needs 20 requests, or 40 if it is repeated, and the trial at most 32. The 39 jobs of one round take at most 6.5 hours together (39 times 10 minutes). The checks between the jobs, cleaning up, waiting for free requests, and jobs that start again come on top.
 
 **Counting requests:** every request is saved before it is sent. The last 24 hours count. At the start of a session the user types the number of the provider's page, and the higher number is used. An AI job starts only if 8 requests are left for the day and at most 7 were sent in the last 60 seconds. Before the first AI job of a case there must be enough for all its AI jobs.
 
@@ -111,7 +112,7 @@ The report names these runs, with two rare exceptions: Ctrl-C during another ser
 
 ## 7. What is reported
 
-- **Repair rate** as "5 of 7": verified by the oracle in both clean runs. Also without the marked repairs. Until the final evaluation, a private file holds the rates with and without the cases that only a version of the places 9 to 18 repairs, the tables for the groups A, B and C, and everything about the cases without a repair in the public case files. The open report says that it leaves out some cases and that the private file has the full numbers. It does not say which cases, or how many. One repair of such a case would tell what the measuring found.
+- **Repair rate** as "5 of 7": verified by the oracle in both clean runs. Also without the marked repairs. Until the final evaluation, a private file holds the rates with and without the cases that only a version of the places 9 to 18 repairs, the tables for the groups A, B and C, how many cases of group B share a similar cause, and everything about the cases without a repair in the public case files. The open report says that it leaves out some cases and that the private file has the full numbers. It does not say which cases, or how many. One repair of such a case would tell what the measuring found.
 - Repairs within 1, 2, 4 and 8 tries, all tries, and second checks separately.
 - Median and total time, with waiting and AI requests separately, and the times by the place of a job in its case.
 - Requests and tokens, also of failed requests, for the last runs and again for all runs. Estimated tokens are marked.
@@ -125,7 +126,7 @@ The report names these runs, with two rare exceptions: Ctrl-C during another ser
 - **What the user writes** (decisions, reasons) can hold anything, so only the private file shows it.
 - **Nothing is reported before all jobs are final,** so that no early result can influence anything.
 
-**The report must say:** the text of section 1; groups A and B mostly show tries and time; the easy cases were used during development; the hybrid search equals the rules for its first 3 tries; the idea for the sentence in the prompt came from a run on ormsgpack, which is one of the cases; the behaviour during outages was not compared; the name of the model that Google returned and the dates of the runs, because the provider can change a model behind the same name; no claim about conflicts between lines of a project; how many cases of group B share a similar cause.
+**The report and the summary in the repository together must say:** the text of section 1; groups A and B mostly show tries and time; the easy cases were used during development; the hybrid search equals the rules for its first 3 tries; the idea for the sentence in the prompt came from a run on ormsgpack, which is one of the cases; the behaviour during outages was not compared; the name of the model that Google returned and the dates of the runs, because the provider can change a model behind the same name; no claim about conflicts between lines of a project. `report.md` holds only a part of section 1, so the summary in the repository says all of this. It also says that the tables for the groups A, B and C and the number of group B cases with a similar cause exist, but stay private until the final evaluation.
 
 ## 8. Known limits
 

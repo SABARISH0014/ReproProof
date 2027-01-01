@@ -37,11 +37,10 @@ or cut-off answer of the model, but never after a payment demand, a wrong model 
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
 **Before Day 31**
-- **The user's steps before the freeze** (protocol, section 9): the repeated measuring, `name_repairable_cases.py`, the free limits and `first-error`. Done on 1 January 2027: `model-test` passed (Gemini 3.5 Flash Lite), and the trial finished. `name_repairable_cases.py` and `first-error` must run with the code of `p69`. If one says "different" or "not ok", nothing is frozen and the user decides.
-- The user reads the protocol and its budget table before the freeze.
+- **The user's steps before the freeze are done** (1 January 2027): `model-test` (Gemini 3.5 Flash Lite), the trial, the repeated measuring, `name_repairable_cases.py`, `first-error`, reading the protocol, and the free limits (no change). `freeze` checks the saved results again, but not the trial. If it stops, nothing is frozen and the user decides.
 
 **Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
-Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
+Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time. The tables for the groups A, B and C and the number of group B cases with a similar cause stay in the private file until the final evaluation (decisions.md, "Day 31").
 Report the runs under the rule for pip conflicts (`limit_conflicts`) for each strategy. Claim nothing about repairs that depend on conflicts between project lines.
 Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
 

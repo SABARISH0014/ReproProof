@@ -3026,3 +3026,16 @@ The details of 13 to 15 are in HISTORY.md, section 22. Every other known limit t
 - **From the independent review (nothing blocked).** Fixed: after Ctrl-C during an oracle the table showed 0 instead of "unknown", and two sentences of this entry were not exact. Deliberate bugs, caught on the first try: 15 of 17 from Claude and 6 of 10 from the review. The missed ones have tests now, except one that the product cannot cause. The recheck of the fixes found nothing that blocks. Codex did not see this change.
 
 **`AGENTS.md`:** at most two Codex runs for each task (the user's decision).
+
+## Day 31: the freeze of the protocol and gate G4, `p70` (1 January 2027)
+
+Approved by the user with the plan for Day 31, before the freeze. Full process, because it touches research evidence and AI requests. `src/`, `scripts/`, the cases and the limits do not change.
+
+**Decided before the freeze**
+
+1. **The groups stay private until the final evaluation:** the tables for the groups A, B and C, and how many cases of group B share a similar cause. The summary in the repository says that they exist and are not shown. This replaces "until the comparison is done" in "Harder Python cases" and "groups A, B and C separately" for the pilot. Reason: the protocol already kept the tables private, and the script writes the number only into the private file. The open report shows the version and the place of each repair, and a reader can guess the group from them. So the summary in the repository shows neither for single cases.
+2. **The pilot runs through `scripts/run_comparison.py`,** which uses the same job service as `reproproof repair` but is not that command: its option `--case` does not accept the harder cases. For gate G4 the runs of the normal command are listed separately.
+3. **Gate G4 includes a review of the budget** for the final evaluation, as the plan asks. It uses only the numbers of the open report and the upper limits.
+4. **"6.5 hours" covers only the jobs.** Checks, waiting and repeats come on top. The protocol says so now.
+
+**The open report lets a reader count the cases without a repair** (10 of 13 cases are in its tables). This is no secret: the public case files and "Day 29" ("The cases of Day 31") already say 7 with a repair and 3 without. What stays private is any result of these cases. So the summary does not compare the numbers of the open report with totals for all 39 jobs, such as the number of requests on the provider's page, because the difference would be such a result.
