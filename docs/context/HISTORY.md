@@ -346,3 +346,33 @@ Word for word.
 - Dependency conflicts as facts, only with a real recorded conflict log (decisions.md, Day 25). Until then no name that is only in the log is sent or checked.
 - Unrepairable cases for Rust, C++, Go and Maven, and a Python case that needs two packages changed.
 - Later, as an experiment of its own with its own cases: the AI may change packages that the failure does not name.
+
+## 26. Notes of p70 (Day 31, gate G4)
+
+- **The pilot is finished:** 39 final jobs, summary in `docs/reports/comparison-pilot.md`, protocol in `comparison-protocol.md`, hashes in `comparison-freeze.json`, tag `p70-d31-freeze`. G4 passed with six limits (decisions.md, "Day 31").
+- **The protocol and the freeze file are evidence of the pilot. Do not change them.** The final evaluation gets a protocol and a freeze of its own.
+- `report` can be run again and makes a new folder. After a change of code, Docker or Python it says that not all files are the frozen ones.
+- The open report ends for a session at the heading "Runs with an outage, a stop or a pause". After that it names single cases. Its totals may not be compared with totals of all jobs, such as the number on the provider's page.
+- **The commands of the comparison need the Python of `.venv`.** The normal Python of the laptop does not know `reproproof`.
+- After the freeze file was committed, a test that had needed a change would have made the freeze unusable. So wait for CI on the freeze commit before the first job.
+- The session of p70 knows one private number about the groups. It may not work on the searches.
+
+## 27. Moved from STATE.md after p70
+
+Word for word.
+
+**`p70-d31-pilot` (Day 31, gate G4):** the freeze, the 39 jobs and the report, in a new session. Read the protocol first, then decisions.md, "Day 30, part 2b".
+`p69-d30-run` is part 2b and is merged. `p69-d30-fixes` adds the last texts, tests and a table in the report. The tag `p69-d30-complete` comes after it.
+
+**Before Day 31**
+- **The user's steps before the freeze are done** (1 January 2027): `model-test` (Gemini 3.5 Flash Lite), the trial, the repeated measuring, `name_repairable_cases.py`, `first-error`, reading the protocol, and the free limits (no change). `freeze` checks the saved results again, but not the trial. If it stops, nothing is frozen and the user decides.
+
+**Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
+Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time. The tables for the groups A, B and C and the number of group B cases with a similar cause stay in the private file until the final evaluation (decisions.md, "Day 31").
+Report the runs under the rule for pip conflicts (`limit_conflicts`) for each strategy. Claim nothing about repairs that depend on conflicts between project lines.
+Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
+
+- **p69-d30-run** and **p69-d30-fixes** (decisions.md, "Day 30, part 2b"): `run`, `run --trial`, `freeze` and `report`, and the draft of the protocol in `docs/reports/comparison-protocol.md`. No comparison ran, and nothing is frozen.
+- **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs. After the freeze, every change of `src/` or `scripts/` starts all 39 jobs again.
+- **Day 31, in this order:** the open steps of the user (section 4), then `freeze`, the commit and tag of the freeze file, `run`, `report`. The module notes are in HISTORY.md, section 23.
+- The settings, the count of requests and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder. The report is in the user's output folder; the session may see only what the user shows it.

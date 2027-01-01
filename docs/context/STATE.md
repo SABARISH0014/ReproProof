@@ -12,17 +12,17 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 2. Status (1 January 2027)
 
-- Latest version tag: v0.2.0. Gates G1, G2 and G3 passed. Days 0 to 29 are complete, Day 30 parts 1 and 2a as well (tag `p68-d30-complete`).
+- Latest version tag: v0.2.0. Gates G1, G2, G3 and G4 passed (G4 with limits). Days 0 to 31 are complete.
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 9588 passed, 10 skipped (p69-d30-fixes). `check_g0_signoff` shows S7 as "partly", a known open item.
-- **Gates ahead:** G4 Day 31, G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
+- **Last full suite:** 9588 passed, 10 skipped (p70-d31-pilot). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Gates ahead:** G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-**`p70-d31-pilot` (Day 31, gate G4):** the freeze, the 39 jobs and the report, in a new session. Read the protocol first, then decisions.md, "Day 30, part 2b".
-`p69-d30-run` is part 2b and is merged. `p69-d30-fixes` adds the last texts, tests and a table in the report. The tag `p69-d30-complete` comes after it.
+**Day 32 (version 0.5, six ecosystems):** plan it first, in a new session. Read PLAN.md for Days 32 to 43 and gate G5a, then decisions.md, "Day 31". The tag `p70-d31-complete` comes after the merge of `p70-d31-pilot`.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
+The session of p70 may not work on the searches either (HISTORY.md, section 26).
 
 - The cases are in `benchmarks/harder-cases/`; `freeze.json` holds their hashes. **Never change a case because of a search result.** Rule and conditions: `docs/reports/harder-cases-proposal.md`
   and decisions.md ("Harder Python cases").
@@ -36,18 +36,13 @@ No session that built or measured the harder cases may work on the searches, and
 or cut-off answer of the model, but never after a payment demand, a wrong model or an own key. Accept only report version 2.
 Single-pass repairs stay in the total as "not repaired by search", for `rule` and `hybrid` alike.
 
-**Before Day 31**
-- **The user's steps before the freeze** (protocol, section 9): the repeated measuring, `name_repairable_cases.py`, the free limits and `first-error`. Done on 1 January 2027: `model-test` passed (Gemini 3.5 Flash Lite), and the trial finished. `name_repairable_cases.py` and `first-error` must run with the code of `p69`. If one says "different" or "not ok", nothing is frozen and the user decides.
-- The user reads the protocol and its budget table before the freeze.
-
-**Day 31:** 13 cases: the 10 harder ones, psutil and ormsgpack (easy, separate), and `py-orjson-ppc64le-compatible` as control.
-Say that groups A and B mostly show tries and time. Report repairs within 1, 2, 4 and 8 tries, total tries and time, each group (A, B, C) separately, and how many group B cases share a similar cause (number in the private folder).
-Report the runs under the rule for pip conflicts (`limit_conflicts`) for each strategy. Claim nothing about repairs that depend on conflicts between project lines.
-Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and never count "excluded" ones. Fallback repairs do not count as rule search.
-
 **After the evaluation:** publish the limits files with their random lines.
 
-**Before Day 58:** choose separate held-out cases. After the pilot the 10 harder cases no longer count as unseen.
+**Before Day 58**
+- Write the protocol of the final evaluation. Start from section 7 of the pilot protocol and the reporting rules in HISTORY.md, section 27.
+- Choose separate held-out cases. The 10 harder cases no longer count as unseen.
+- Decide how many rounds the evaluation gets, and about the request limit, which can end an AI search before its 8 tries (decisions.md, "Day 31").
+- Results of the cases without a known repair, the group tables and the number of group B cases with a similar cause stay private until the final evaluation.
 
 **Day 44 and G6:** decide about hosting (AWS/EC2); Windows and macOS evidence.
 
@@ -62,7 +57,7 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 **Before any parallel AI jobs:** check for a payment demand again directly before the first byte (gap A, decisions.md, Day 22). Until then, one job at a time.
 
-**At every gate:** review the known limits (AGENTS.md). Done for G4 on 1 January 2027 (decisions.md, end of "Day 30, part 2b").
+**At every gate:** review the known limits (AGENTS.md). Done for G4 on 1 January 2027 (decisions.md, "Day 30, part 2b" and "Day 31").
 
 **Without a deadline:** three points in HISTORY.md, section 25.
 
@@ -89,10 +84,9 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p69-d30-run** and **p69-d30-fixes** (decisions.md, "Day 30, part 2b"): `run`, `run --trial`, `freeze` and `report`, and the draft of the protocol in `docs/reports/comparison-protocol.md`. No comparison ran, and nothing is frozen.
-- **The searches, the prompt and the limits are final.** Change them only for a blocking error, and then repeat all live runs. After the freeze, every change of `src/` or `scripts/` starts all 39 jobs again.
-- **Day 31, in this order:** the open steps of the user (section 4), then `freeze`, the commit and tag of the freeze file, `run`, `report`. The module notes are in HISTORY.md, section 23.
-- The settings, the count of requests and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder. The report is in the user's output folder; the session may see only what the user shows it.
+- **p70-d31-pilot** (decisions.md, "Day 31"; HISTORY.md, section 26): the protocol was frozen, all 39 jobs are final, and G4 passed with six limits. The summary is `docs/reports/comparison-pilot.md`.
+- **Do not change the protocol or the freeze file of the pilot.** `src/` and `scripts/` may change again, but never because of a result of the harder cases.
+- The settings and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder or the user's output folder.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 25.
+- Older handovers are in HISTORY.md, sections 13 to 27.
