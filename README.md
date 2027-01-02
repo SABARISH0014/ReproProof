@@ -8,8 +8,12 @@ exist today.
 
 ## Status
 
-**v0.1 is complete.** The CLI provides `detect`, `analyse`, `repair`, and
-`doctor`. Python repair uses wheels only. G1 and G2 passed. [G1 sign-off](docs/gates/g1.md), [G2 sign-off](docs/gates/g2.md)
+**Days 0 to 31 are complete, and the latest version tag is v0.2.0.** The CLI provides
+`detect`, `analyse`, `repair`, and `doctor`. Python repair uses wheels only and has the
+strategies `rule`, `ai` and `hybrid`. The AI part uses three providers and switches
+between them. G1, G2, G3 and G4 passed, G4 with limits:
+[G1](docs/gates/g1.md), [G2](docs/gates/g2.md), [G3](docs/gates/g3.md),
+[pilot for G4](docs/reports/comparison-pilot.md).
 
 **Day 0 (G0 preparation) is complete.** Details and evidence links are in
 [docs/g0-signoff.md](docs/g0-signoff.md).
@@ -44,9 +48,7 @@ exist today.
 method covers a few lines that the search cannot edit. See [the G2 gate](docs/gates/g2.md).
 
 **Not built yet:**
-- The remaining ecosystem adapters and product runners.
-- The agentic and hybrid repair strategies.
-- The AI gateway. `scripts/probe_ai.py` is a Day 0 probe only.
+- Repair for npm, Cargo, Go, Maven and C++, and the product runners for Windows and macOS.
 - The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
 - The website.
 
@@ -55,7 +57,7 @@ method covers a few lines that the search cannot edit. See [the G2 gate](docs/ga
 | Path | Contents |
 | --- | --- |
 | [src/reproproof/](src/reproproof/) | CLI (`cli.py`), golden case metadata (`cases.py`), v1 contracts (`contracts.py`), adapter and runner interfaces (`interfaces.py`), conformance kit (`conformance.py`), shared credential patterns (`credential_patterns.py`) |
-| [benchmarks/cases/](benchmarks/cases/) | 16 golden cases across six ecosystems (Python, npm, Cargo, Go, Maven, C++ with Conan) and two CPU architectures (linux/arm64, linux/ppc64le). See [benchmarks/README.md](benchmarks/README.md). |
+| [benchmarks/cases/](benchmarks/cases/) | 17 golden cases across six ecosystems (Python, npm, Cargo, Go, Maven, C++ with Conan) and two CPU architectures (linux/arm64, linux/ppc64le). See [benchmarks/README.md](benchmarks/README.md). |
 | [scripts/](scripts/) | Bootstrap, offline checks, the case verifier, gap finders and Day 0 probes |
 | [docs/evidence/](docs/evidence/) | Day 0 evidence files |
 | [docs/contracts/](docs/contracts/) | v1 JSON Schemas, valid and invalid examples, and `transitions.json` |

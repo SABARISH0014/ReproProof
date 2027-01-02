@@ -12,18 +12,17 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
 
 ## 2. Status (1 January 2027)
 
-- Latest version tag: v0.2.0. Gates G1, G2, G3 and G4 passed (G4 with limits). Days 0 to 31 are complete.
+- Latest version tag: v0.2.0. Gates G1, G2, G3 and G4 passed (G4 with limits). Days 0 to 31 and Day 32, part 1, are complete.
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 9588 passed, 10 skipped (p70-d31-pilot). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 9692 passed, 10 skipped (p72-d32-npm-case). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
 In this order:
 
-1. **Day 32, part 1** (version 0.5, npm): after the merge of `p71-json-output`. The plan and the user's conditions are in `E:\rp-logs\day32-plan.md`.
-2. **Leftover containers**, on its own branch, with the full process, before part 2 (decisions.md, "Check of Days 0 to 31", bug 2).
-3. **Day 32, parts 2 and 3,** each in a new session that did not write part 1. Part 2 first tests the `build` step, which takes the network away from a container and gives it back, before npm uses it.
+1. **Leftover containers**, branch `p73-container-cleanup`, with the full process, before part 2 (decisions.md, "Check of Days 0 to 31", bug 2).
+2. **Day 32, part 2** (`p74-d32-npm-adapter`) **and part 3** (`p75-d33-npm-repair`), each in a new session that did not write part 1. Plan and conditions: `E:\rp-logs\day32-plan.md`; the plan is approved for part 1 only. Part 2 first tests the `build` step, which takes the network away from a container and gives it back, before npm uses it.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 The session of p70 may not work on the searches either (HISTORY.md, section 26).
@@ -67,8 +66,6 @@ Single-pass repairs stay in the total as "not repaired by search", for `rule` an
 
 **At every gate:** review the known limits (AGENTS.md). Done for G4 on 1 January 2027 (decisions.md, "Day 30, part 2b" and "Day 31").
 
-**With the next change of documents:** README.md (status and "Not built yet" are old) and the last line of the checklist in `docs/gates/g3.md` (CI is green).
-
 **Without a deadline:** three points in HISTORY.md, section 25.
 
 ## 5. Rules that are not in AGENTS.md or CLAUDE.md
@@ -94,9 +91,10 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p71-json-output** (decisions.md, "Check of Days 0 to 31"): `--json` prints only ASCII, so no output of Windows can stop it, and `detect --json` prints the host facts without a target. The check of Days 0 to 31 found nothing that blocks Day 32.
+- **p72-d32-npm-case** (decisions.md, "Day 32, part 1"): new golden case `npm-swc-arm64-repair` with a lockfile, verified by the user. No product code changed. The Node arm64 image is now on the laptop.
+- **The session of p72 knows the fix of this case.** It may not write parts 2 and 3. Do not search for the fix, and do not read its transcript or scratch files.
 - **Do not change the protocol or the freeze file of the pilot.** `src/` and `scripts/` may change again, but never because of a result of the harder cases.
 - The settings and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder or the user's output folder.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 28.
+- Older handovers are in HISTORY.md, sections 13 to 29.

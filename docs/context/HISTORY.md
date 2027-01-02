@@ -381,3 +381,9 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 
 - **p70-d31-pilot** (decisions.md, "Day 31"; HISTORY.md, section 26): the protocol was frozen, all 39 jobs are final, and G4 passed with six limits. The summary is `docs/reports/comparison-pilot.md`.
 - **`cli.py` (p71):** every command prints its JSON with `_print_json`, never with `typer.echo` directly. `tests/test_json_output.py` runs them with the encodings of Windows.
+
+## 29. Moved from STATE.md after p71, and the module note of p72
+
+- **p71-json-output** (decisions.md, "Check of Days 0 to 31"): `--json` prints only ASCII, so no output of Windows can stop it, and `detect --json` prints the host facts without a target. The check of Days 0 to 31 found nothing that blocks Day 32.
+- **`benchmarks/cases/npm-swc-arm64-repair` (p72):** the oracle checks `package.json` and the lockfile before npm runs, then `npm ci` without scripts, then the output of `app.js`. Its tests use a made-up npm in `tests/test_npm_cases.py`. If a file of the case changes, its hashes in `case.json` change too, and the user must verify the case again.
+- **mypy:** if it reports that `reproproof` has no attribute `cli`, its cache is old. Run it with a new `--cache-dir`.
