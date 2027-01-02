@@ -34,9 +34,9 @@ class DoctorExecutor:
         self, argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
         self.calls.append(tuple(argv))
-        assert argv[0] == "docker" and argv[1] in {"version", "image", "run", "kill"}
+        assert argv[0] == "docker" and argv[1] in {"version", "image", "run", "rm"}
         assert "--privileged" not in argv and "pull" not in argv
-        assert timeout == (CLEANUP_TIMEOUT if argv[1] == "kill" else TIMEOUT)
+        assert timeout == (CLEANUP_TIMEOUT if argv[1] == "rm" else TIMEOUT)
         assert output_limit == OUTPUT_LIMIT
         if argv[1] == "version":
             assert tuple(argv[2:]) == ("--format", "{{.Server.Os}}/{{.Server.Arch}}")
@@ -57,8 +57,8 @@ class DoctorExecutor:
                 if self.issue == "image"
                 else CommandResult(0, b"null")
             )
-        if argv[1] == "kill":
-            return CommandResult(0)
+        if argv[1] == "rm":
+            return CommandResult(0, argv[3].encode())
         assert (
             "--pull=never" in argv
             and "--read-only" in argv
@@ -176,7 +176,7 @@ def test_doctor_failure_is_bounded_and_safe(
     if issue in {"daemon", "unknown-cpu", "image"}:
         assert not any(call[1] == "run" for call in fake.calls)
     if issue == "timeout":
-        assert fake.calls[-1][1] == "kill"
+        assert fake.calls[-1][1] == "rm"
 
 
 @pytest.mark.parametrize("check", ["docker", "temp", "disk"])
@@ -430,7 +430,7 @@ def test_default_doctor_path_issues_only_exact_docker_commands(
             "-c",
             environment.CONTAINER_PROBE,
         ),
-        ("docker", "kill", name),
+        ("docker", "rm", "--force", name),
     ]
 
 

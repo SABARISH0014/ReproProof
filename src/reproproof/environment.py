@@ -25,6 +25,11 @@ from reproproof.credential_patterns import contains_credentials
 OUTPUT_LIMIT = 16 * 1024
 TIMEOUT = 30.0
 CLEANUP_TIMEOUT = 5.0
+# After an unclear start a cleanup makes two tries, so it ends after 5 + 2 + 5 seconds.
+CLEANUP_PAUSE = 2.0
+CLEANUP_COMMAND = ("docker", "rm", "--force")
+# Only names that we made ourselves: a kind and 32 random hex digits.
+OUR_CONTAINER = re.compile(r"reproproof-[a-z]+-[0-9a-f]{32}\Z")
 REFERENCE_LIMIT = 4096
 STDERR_LIMIT = 512
 REPOSITORY_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
@@ -370,16 +375,64 @@ def _diagnosed(reason: str, stderr: str) -> str:
     return f"{reason}: {compact[-STDERR_LIMIT:]}"
 
 
-def _kill_container(executor: CommandExecutor, container: str) -> str:
-    try:
-        result = executor(
-            ("docker", "kill", container),
-            timeout=CLEANUP_TIMEOUT,
-            output_limit=OUTPUT_LIMIT,
+def is_cleanup(argv: Sequence[str]) -> bool:
+    """Tell whether a command removes a container.
+
+    It has its own time limit, and the end of the job does not stop it.
+    """
+    return tuple(argv[:3]) == CLEANUP_COMMAND
+
+
+def _pause(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _remove_container(
+    executor: CommandExecutor, container: str, *, started: bool = False
+) -> str:
+    """Remove our container, also one that was created but does not run.
+
+    `started` says that Docker confirmed the start. Then one try is enough: a missing
+    container ended by itself, and one that stays ends at its own time limit. More time
+    here could make a finished run too late. After an unclear start Docker may still be
+    creating the container, and one that never ran has no time limit, so a first try
+    without success is repeated.
+    """
+    if not OUR_CONTAINER.fullmatch(container):
+        raise ValueError("Expected the name of a container of this program")
+    note = ""
+    for final in (True,) if started else (False, True):
+        if final and not started:
+            _pause(CLEANUP_PAUSE)
+        try:
+            result = executor(
+                (*CLEANUP_COMMAND, container),
+                timeout=CLEANUP_TIMEOUT,
+                output_limit=OUTPUT_LIMIT,
+            )
+        except OSError:
+            note = "; Docker cleanup could not be started"
+            continue
+        note = "; Docker cleanup was not confirmed"
+        # Docker prints the name of a removed container. For a missing one, new versions
+        # print nothing and exit with 0, and old versions print an error.
+        if result.exit_code == 0 and container.encode() in result.stdout.split():
+            return ""
+        missing = b"no such container" in result.stderr.lower() or (
+            result.exit_code == 0 and not (result.stdout + result.stderr).strip()
         )
-    except OSError:
-        return "; Docker cleanup could not be started"
-    return "" if result.exit_code == 0 else "; Docker cleanup was not confirmed"
+        if missing and final:
+            return ""
+    return note
+
+
+def _remove_unclear(executor: CommandExecutor, container: str) -> str:
+    """Remove a container after an unclear start, also if Ctrl-C comes meanwhile."""
+    try:
+        return _remove_container(executor, container)
+    except BaseException as error:
+        _cleanup_before_raise(executor, container, error)
+        raise
 
 
 def probe_target(
@@ -480,15 +533,16 @@ def probe_target(
             f"Container probe interrupted ({result.interruption or 'unknown reason'})",
             result.stderr.decode("utf-8", errors="replace"),
         )
-        raise unavailable(reason + _kill_container(executor, container))
+        raise unavailable(reason + _remove_unclear(executor, container))
     if result.exit_code != 0:
-        raise unavailable(
-            _diagnosed(
-                f"Container probe exited with status {result.exit_code}",
-                result.stderr.decode("utf-8", errors="replace"),
-            ),
-            result.exit_code,
+        reason = _diagnosed(
+            f"Container probe exited with status {result.exit_code}",
+            result.stderr.decode("utf-8", errors="replace"),
         )
+        if result.exit_code == 125:
+            # Docker itself failed, maybe after it had created the container.
+            reason += _remove_unclear(executor, container)
+        raise unavailable(reason, result.exit_code)
     try:
         observed, details, issues = _facts(result.stdout)
         return _observed_profile(
@@ -541,10 +595,14 @@ def container_arguments(
 
 
 def _cleanup_before_raise(
-    executor: CommandExecutor, container: str, error: BaseException
+    executor: CommandExecutor,
+    container: str,
+    error: BaseException,
+    *,
+    started: bool = False,
 ) -> None:
     try:
-        cleanup_note = _kill_container(executor, container)
+        cleanup_note = _remove_container(executor, container, started=started)
     except BaseException:  # noqa: BLE001 - Cleanup must preserve the original exception.
         error.add_note("Docker cleanup raised another exception")
     else:

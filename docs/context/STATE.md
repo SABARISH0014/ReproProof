@@ -10,19 +10,16 @@ module are in [HISTORY.md](HISTORY.md), decisions in `docs/decisions.md`, and th
   Three searches: rules (RADRS-R), AI (RADRS-A) and hybrid (RADRS-H).
 - Repo: https://github.com/SABARISH0014/ReproProof, local `E:\ReproProof`. Windows ARM64, Docker Desktop, WSL2.
 
-## 2. Status (1 January 2027)
+## 2. Status (2 January 2027)
 
 - Latest version tag: v0.2.0. Gates G1, G2, G3 and G4 passed (G4 with limits). Days 0 to 31 and Day 32, part 1, are complete.
 - **Built:** `repair` with the strategies `rule`, `ai` and `hybrid`, three AI providers with switching, hiding rules, key guard, report version 2, CI in parts.
-- **Last full suite:** 9692 passed, 10 skipped (p72-d32-npm-case). `check_g0_signoff` shows S7 as "partly", a known open item.
+- **Last full suite:** 9740 passed, 10 skipped (p73-container-cleanup). `check_g0_signoff` shows S7 as "partly", a known open item.
 - **Gates ahead:** G5a Day 35, G5 Day 43, G6 Day 52, G7 Day 54, evaluation Days 59-65, v1.0 Day 70.
 
 ## 3. Next task
 
-In this order:
-
-1. **Leftover containers**, branch `p73-container-cleanup`, with the full process, before part 2 (decisions.md, "Check of Days 0 to 31", bug 2).
-2. **Day 32, part 2** (`p74-d32-npm-adapter`) **and part 3** (`p75-d33-npm-repair`), each in a new session that did not write part 1. Plan and conditions: `E:\rp-logs\day32-plan.md`; the plan is approved for part 1 only. Part 2 first tests the `build` step, which takes the network away from a container and gives it back, before npm uses it.
+**Day 32, part 2** (`p74-d32-npm-adapter`) **and part 3** (`p75-d33-npm-repair`), each in a new session that did not write part 1. Plan and conditions: `E:\rp-logs\day32-plan.md`; the plan is approved for part 1 only. Part 2 first tests the `build` step, which takes the network away from a container and gives it back, before npm uses it.
 
 No session that built or measured the harder cases may work on the searches, and none that works on the searches may see the results of 9 to 18.
 The session of p70 may not work on the searches either (HISTORY.md, section 26).
@@ -42,24 +39,24 @@ Single-pass repairs stay in the total as "not repaired by search", for `rule` an
 **After the evaluation:** publish the limits files with their random lines.
 
 **Before Day 58**
-- Write the protocol of the final evaluation. Start from section 7 of the pilot protocol and the reporting rules in HISTORY.md, section 27.
+- Write the protocol of the final evaluation. Start from section 7 of the pilot protocol and the reporting rules in HISTORY.md, section 27. A start that Docker lost is an outage that may be repeated (decisions.md, "Leftover containers", limit 8).
 - Choose separate held-out cases. The 10 harder cases no longer count as unseen.
 - Decide how many rounds the evaluation gets, and about the request limit, which can end an AI search before its 8 tries (decisions.md, "Day 31").
 - Results of the cases without a known repair, the group tables and the number of group B cases with a similar cause stay private until the final evaluation.
 
 **Day 44 and G6:** decide about hosting (AWS/EC2); Windows and macOS evidence.
+A server that runs all the time must find and remove old `reproproof-` containers by itself (limits 1 and 2 of p73, decisions.md, "Leftover containers").
 
 **Before Day 52 (engine freeze)**
+- Docker 29 reports a lost connection with a new text ("failed to connect to the docker API") and exit code 1, so an outage can count as "not repaired". Fix it on its own branch with the full process, before the protocol of the final evaluation (decisions.md, "Leftover containers", older bug).
+- The report must say that a cleanup was not confirmed, also if the job was cancelled, stopped for an own key, or ended late (limits 3 and 4 of p73, decisions.md, "Leftover containers").
 - Repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
 - A project with `pytest.ini` but without pytest in `requirements.txt`, or without tests, always ends as "not repaired" (decisions.md, "Check of Days 0 to 31").
 - Install the package again before the next freeze (`python scripts/bootstrap.py`): `freeze.py` reads the old number 0.1.0.
 - The plan asks for the commands `run` and `compare`. Build them or decide against them.
 - No version tag exists for v0.3 and v0.4, and the program still says 0.2.0. The user decides about version 0.4.0.
-- Hiding gaps, limits of the search with odd files, old scripts, checkers and the S7 pair: HISTORY.md, section 22.
+- Hiding gaps, limits of the search with odd files, old scripts, checkers and the S7 pair: HISTORY.md, sections 22 and 31.
 - **Until the hiding gaps are fixed, raw logs and reports are not committed, shared or published.**
-- Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
-- Reports leave out invisible characters (`job_output.clean_text`).
-- A locked file during cleanup can show a path that holds a key instead of the refusal.
 - One 402 stops all providers until the program ends: a server needs a safe way to clear it. After an own key, a second job in the same run also stops.
 
 **Before any parallel AI jobs:** check for a payment demand again directly before the first byte (gap A, decisions.md, Day 22). Until then, one job at a time.
@@ -91,10 +88,11 @@ The full lists are in `docs/decisions.md` (each day) and `docs/ai-provider-contr
 
 Replace this at the end of each task: what was done, what is open, what the next session must know.
 
-- **p72-d32-npm-case** (decisions.md, "Day 32, part 1"): new golden case `npm-swc-arm64-repair` with a lockfile, verified by the user. No product code changed. The Node arm64 image is now on the laptop.
+- **p73-container-cleanup** (decisions.md, "Leftover containers"): containers are removed with `docker rm --force`, also after the end of the job and after an unclear start. A job can end up to 12 seconds late, or 27 if the probe hangs. New tag after the merge: `p73-cleanup-complete`.
+- **For part 2:** the plan still needs the approval of the user. The Node arm64 image is on the laptop, the ppc64le one was not found on 2 January; only the user loads images. Use `_remove_container` for Node containers too (HISTORY.md, section 30). The npm code must recognise the old and the new Docker text of a lost connection from the start.
 - **The session of p72 knows the fix of this case.** It may not write parts 2 and 3. Do not search for the fix, and do not read its transcript or scratch files.
 - **Do not change the protocol or the freeze file of the pilot.** `src/` and `scripts/` may change again, but never because of a result of the harder cases.
 - The settings and all rounds are in `reproproof-comparison` in the user's home folder. Never open that folder or the user's output folder.
 - From Day 28: read old and new reports with `read_report` (`job_report_v1.py`), and never compare their `verified` values.
 - The 3 tries of the rules must never be changed because of the harder cases.
-- Older handovers are in HISTORY.md, sections 13 to 29.
+- Older handovers are in HISTORY.md, sections 13 to 31.

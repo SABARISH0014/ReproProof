@@ -20,7 +20,7 @@ from reproproof.environment import (
     CommandResult,
     _capture_process,
     _cleanup_before_raise,
-    _kill_container,
+    _remove_container,
     container_arguments,
 )
 
@@ -313,13 +313,15 @@ def _started_container(
         CONTAINER_IDLE,
         str(lifetime),
     )
+    started = False
     try:
         startup = _invoke(executor, argv, timeout)
+        started = startup.exit_code == 0
         container = ProjectContainer(executor, name, startup)
         yield container
+        if timeout > 0:
+            # Also after a lost connection, because Docker may have started it.
+            container.cleanup_note = _remove_container(executor, name, started=started)
     except BaseException as error:
-        _cleanup_before_raise(executor, name, error)
+        _cleanup_before_raise(executor, name, error, started=started)
         raise
-    else:
-        if timeout > 0 and not startup.startup_failed:
-            container.cleanup_note = _kill_container(executor, name)

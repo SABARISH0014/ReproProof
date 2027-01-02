@@ -3135,3 +3135,70 @@ Full process, because the case is evidence for G5a. This part changes no code of
 **Codex recheck (run 2):** the three fixes work. One new finding, which Codex called blocking: the fix for the scope refuses the lockfile of limit 7, so a valid repair could count as invalid. The user decided to accept it as a known limit and not to change the oracle again.
 
 The user's last run was made after the last change of the oracle: both baselines and the wrong fix failed with EBADPLATFORM, both runs of the known fix passed, and every container was removed. Earlier runs belong to older versions of the oracle and were replaced.
+
+## Leftover containers, `p73` (2 January 2027)
+
+Full process, because it changes how containers are removed. It fixes bug 2 of the "Check of Days 0 to 31". Plan and seven conditions approved by the user on 2 January 2027.
+
+**Two causes.** Four new tests (two situations for each cause) failed with the old code, each because a container was left:
+
+- The time limit of the job also held for `docker kill`. With no time left, the command was never sent.
+- After a start that reported a lost connection, no cleanup was tried, although Docker may have started the container.
+
+**The fix:**
+
+- **`docker rm --force` takes the place of `docker kill`.** It also removes a container that was created but does not run, which `docker kill` refuses. But in Docker 29.10.2 it exits with 0 and prints nothing if there is no such container. So only our exact name in its output counts as "removed", never the exit code alone. Older versions print "No such container" instead; both are understood.
+- After a confirmed start, a missing container is fine, because it ended by itself. After an unclear start, Docker may still be creating it, so the cleanup waits 2 seconds and tries once more. If both tries find nothing, it counts as gone. Every other failed try after an unclear start is also repeated once.
+- After a confirmed start there is one try, as in the old code. Such a container ends at its own time limit anyway, and a second try could make a run too late that had already passed.
+- If the last try gives no clear answer, the log of the run says "Docker cleanup was not confirmed".
+- Only a name that the program made itself is removed: `reproproof-`, a kind and 32 random hex digits. Docker gets the full name.
+- The probe also cleans up if Docker itself failed (exit code 125), and a cancelled job does not stop the cleanup.
+- In `repair.py` only the time limit of the cleanup changed. Searches, ranking and validation are the same.
+
+**How late a job can end.** One cleanup takes at most 5 seconds after a confirmed start, and at most 12 after an unclear one: 5 for the first try, 2 of waiting, 5 for the second try. A job whose time is over starts no other container, so its containers make it end **at most 12 seconds late**. For the probe at the start it is 27 seconds, because there the program may wait up to 5 more seconds for each of its three Docker commands (the probe and two tries) that does not stop. If Ctrl-C comes during a cleanup, one more cleanup starts, with the same limits. Writing the report comes on top, as before.
+
+A cleanup that ends after the limit never makes a run count: the result stays "unavailable". The test `test_wall_deadline_skips_underfunded_oracle_and_caps_cleanup` changed only in its rule for the cleanup time. Every other command must still fit into the time of the job.
+
+**Known limits**, all decided by the user on 2 January 2027
+
+| | Limit | Decision |
+|---|---|---|
+| 1 | If Docker cannot be reached for the cleanup, the container stays until its own time limit. One that was created but never started has no such limit and stays until someone removes it. The report says that the cleanup was not confirmed, except in limits 3 and 4. | accepted: without Docker nothing can be removed, and a started container ends by itself. A server that runs all the time must remove old ones itself (STATE.md, "Day 44 and G6") |
+| 2 | If Docker creates the container only after the second try, it stays, and the report does not say so. | accepted: Docker would have to need longer than the two tries and the waiting time. Also for the server of Day 44 |
+| 3 | If a job is cancelled or stopped for an own key, the report does not say that the cleanup was not confirmed, as before. Such a job is never "verified". | fix before Day 52, together with limit 4 |
+| 4 | If all steps passed in time, but the cleanup ended late and was not confirmed, the report says only that the time was over. The note is lost in `repair.py`, which was not to be changed further. The result is "unavailable" in any case. | fix before Day 52 |
+| 5 | The probe cleans up after the exit code 125, which Docker uses for its own errors. If Docker ended with 1 after it had created the container, the container would stay without a note. This was not seen. Docker 29 does end with 1 if it cannot be reached at all, but then it has created nothing. | accepted: a lost contact during the start gave 125 in a test with a made-up server |
+| 6 | If Docker refuses a start because the name is already used, the cleanup removes the container with that name. Found by Codex. | accepted: the name has 122 random bits, so a second container with it is not realistic, and the old code did the same. |
+| 7 | A repair can be verified although a container could not be removed. The report then holds the note. | accepted, as before: both clean runs had already passed, and the leftover container has no part in them |
+| 8 | The waiting time after an unclear start can cost the result of a job. It needs a failure of Docker at the start of a container and so little time left that no further step fits after the cleanup. Found by Codex. | accepted: it can only give "unavailable" or "not repaired", never a wrong "verified", and it is the same for all three searches. Without the second try, a container that Docker creates late would stay |
+
+**Independent review:** nothing blocks. It found a wrong number for the probe (22 instead of 27 seconds), limits 3 and 5, and two missing tests: a cancelled job must not stop the real cleanup command, and an interrupt during an unclear start needs the second try. The code was correct in both places. The tests were added. Deliberate bugs from Claude: 15 of 15 caught on the first try; the reviewer's own: 15 of 17, and both are caught now.
+
+**Codex review (run 1):** four findings called blocking. Three were reproduced with failing tests and fixed:
+
+- The container check of the comparison (`scripts/comparison/check.py`) did not clean up if Docker itself failed with 125.
+- Ctrl-C during the cleanup of the probe left the container without a second try. This concerns commands that run outside a job, because a job notes Ctrl-C and goes on with its cleanup.
+- The second try could make a finished run too late: both oracle runs had passed, but the answer of the cleanup was lost, and the result became "unavailable" instead of "repaired". After a confirmed start there is now only one try.
+
+The fourth, a name used twice, is limit 6 and not blocking. A cleanup that prints something else than our name no longer counts as "missing". All 8 deliberate bugs of Codex were caught on the first try.
+
+**Codex recheck (run 2):** the fixes work, and there is no realistic way to limit 6. One finding called blocking, limit 8: at 49 of 60 seconds a start was lost, and both tries of the cleanup answered at once. The 2 seconds between them left 9 seconds, less than one step of 10. The old code went on and verified the next candidate, the new one ended as "unavailable". The two conditions of this task, a second try after a wait and no changed result, cannot both hold here. **The user decided on 2 January 2027** to keep the second try and to accept limit 8.
+
+**How the comparison counts a run of limit 8** (tried with the real job service, the real verdict and made-up containers, for all three searches):
+
+- A contact that is lost during the start is an **outage** and may be repeated, as in the pilot. The client of Docker 29.10.2 then ends with 125 and a text that begins with `docker:`. The lost start is noted before the waiting time, so the waiting does not hide it. **The protocol of the final evaluation must say that such a run is an outage that may be repeated.**
+- **Different:** if the start itself takes so long that no step fits into the rest of the time, the run has only the note "own time over" and counts as a real result. Nothing says that Docker was lost. If the start reaches its limit of 30 seconds, only the check after the job decides, as the pilot protocol says for a step that took too long.
+
+**Older bug, found by this check, not fixed here:** Docker 29 has a new text if it cannot be reached at all: "failed to connect to the docker API", with the exit code 1. `DAEMON_UNAVAILABLE` and the classifier know only the old text "Cannot connect to the Docker daemon". So such a loss counts as a real failure:
+
+- during an install: the candidate counts as failed, and the run is no outage
+- during the oracle: the oracle counts as "rejected", and the run is no outage
+- at a start: only the check after the job decides
+
+It cannot give a wrong "verified", but it can turn an outage into "not repaired", against the rule of the pilot protocol. **Decision of the user (2 January 2027):** deadline Day 52. It is fixed on its own branch with the full process, before the protocol of the final evaluation is written. The npm code of Day 32, part 2, must know both texts from the start.
+
+**Was the pilot affected?** On 2 January 2027 the user searched the saved files of the comparison (`reproproof-comparison`) for the new text. Number of files found: 0. So no saved log, for example of an install, shows such a loss. The search cannot rule out a loss during the oracle, because the report then keeps only the exit code and not the text of Docker.
+
+**Live run by the user** with real Docker on 2 January 2027, without AI requests: the time of the job ended during a step, contact was lost after the start with a running container, and contact was lost with a container that was only created. In each case the container was there before the cleanup and gone after it, and the result was "unavailable". The clock and the lost answer of Docker were arranged by the script, the containers and their removal were real. The first run was before the fixes for Codex. The user repeated it on the final code, after the full suite, with the same result.
+
+**Final checks on the same code:** full suite 9740 passed, 10 skipped. Deliberate bugs: 29 of 29 caught, 21 from Claude and 8 from Codex.

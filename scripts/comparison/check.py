@@ -22,7 +22,7 @@ from reproproof.connection import Ipv4Fallbacks, _attempt
 from reproproof.environment import (
     CommandExecutor,
     CommandResult,
-    _kill_container,
+    _remove_unclear,
     container_arguments,
 )
 from reproproof.python_index import IndexErrorResponse, PyPIClient
@@ -249,9 +249,10 @@ class Checker:
         except OSError:
             return None
         finally:
-            if result.exit_code is None:
-                # Only the client was stopped. The container may still run.
-                _kill_container(self.executor, name)
+            if result.exit_code in (None, 125):
+                # Only the client was stopped, or Docker itself failed. The container
+                # may still be there.
+                _remove_unclear(self.executor, name)
         return result.stdout.strip() if result.exit_code == 0 else None
 
     def docker(self, cases: Sequence[ComparisonCase]) -> list[Line]:
