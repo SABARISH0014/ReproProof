@@ -653,7 +653,7 @@ class FakeDocker:
         self.calls.append(call)
         if call[1] == "image":
             return CommandResult(0, b"arm64\n")
-        if call[1] == "kill":
+        if call[1] == "rm":
             self.active -= 1
             return self.kill
         if call[1] == "run":

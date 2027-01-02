@@ -22,7 +22,7 @@ from reproproof.acquisition import acquire_local
 from reproproof.adapters.python import PythonAdapter
 from reproproof.classifier import FailureClassification, _unknown, classify
 from reproproof.contracts import JobState, RepairResult, TargetSpec
-from reproproof.environment import CommandResult, probe_target
+from reproproof.environment import CLEANUP_TIMEOUT, CommandResult, probe_target
 from reproproof.execution import (
     ORACLE_CHILD,
     STEP_OUTPUT_LIMIT,
@@ -132,10 +132,10 @@ class FakeDocker:
             return CommandResult(0, b"null")
         if argv[1] == "version":
             return CommandResult(0, f"linux/{self.host_arch}".encode())
-        if argv[1] == "kill":
-            self.containers.pop(argv[2])
-            self.installed.discard(argv[2])
-            return CommandResult(0)
+        if argv[1] == "rm":
+            self.containers.pop(argv[3])
+            self.installed.discard(argv[3])
+            return CommandResult(0, argv[3].encode())
         if argv[1] == "run":
             if "--mount" not in argv:
                 return CommandResult(0, json.dumps(self.observation).encode())
@@ -276,7 +276,7 @@ def test_nonrepair_outcomes(
         assert report.result.execution.state == JobState.UNAVAILABLE
         assert report.attempts[-1].exit_code is None
     if baseline.interruption == "timeout":
-        assert docker.calls[-1][0][:2] == ("docker", "kill")
+        assert docker.calls[-1][0][:2] == ("docker", "rm")
 
 
 def test_cli_runs_declared_tests_in_both_copies(
@@ -303,7 +303,7 @@ def test_cli_runs_declared_tests_in_both_copies(
     names = [argv[argv.index("--name") + 1] for argv in starts]
     assert len(set(names)) == len(starts) == 3
     assert [
-        argv[2] for argv, _, _ in docker.calls if argv[:2] == ("docker", "kill")
+        argv[3] for argv, _, _ in docker.calls if argv[:2] == ("docker", "rm")
     ] == names
     assert not docker.containers and not docker.installed
     assert all(
@@ -324,7 +324,7 @@ def test_step_arguments(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
         calls.append(tuple(argv))
-        if argv[1] == "kill":
+        if argv[1] == "rm":
             assert timeout == 5 and output_limit == 16 * 1024
         else:
             assert 0 < timeout <= 8 and output_limit == STEP_OUTPUT_LIMIT
@@ -432,7 +432,7 @@ def test_step_arguments(source: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         ("docker", "exec", name, "python", "-m", "build"),
         ("docker", "network", "connect", "bridge", name),
         ("docker", "exec", name, "python", "-m", "pytest"),
-        ("docker", "kill", name),
+        ("docker", "rm", "--force", name),
     ]
 
 
@@ -607,8 +607,8 @@ def test_cli_routes_probe_and_project_steps_to_separate_capture_modes(
     def step(
         argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
-        assert argv[1] in ("run", "exec", "kill")
-        assert output_limit == (16 * 1024 if argv[1] == "kill" else 256 * 1024)
+        assert argv[1] in ("run", "exec", "rm")
+        assert output_limit == (16 * 1024 if argv[1] == "rm" else 256 * 1024)
         return docker(argv, timeout=timeout, output_limit=output_limit)
 
     monkeypatch.setattr("scripts.repair_python.subprocess_executor", probe)
@@ -655,7 +655,7 @@ def test_attempt_startup_timeout_cleans_up_without_executing_install(
         report.outcome == "unavailable" and report.attempts[0].interruption == "timeout"
     )
     assert not docker.installs and not index.calls and not docker.containers
-    assert docker.calls[-1][0][:2] == ("docker", "kill")
+    assert docker.calls[-1][0][:2] == ("docker", "rm")
 
 
 def test_attempt_records_unconfirmed_container_cleanup(source: Path) -> None:
@@ -664,8 +664,9 @@ def test_attempt_records_unconfirmed_container_cleanup(source: Path) -> None:
     def executor(
         argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
-        result = docker(argv, timeout=timeout, output_limit=output_limit)
-        return CommandResult(1) if argv[1] == "kill" else result
+        if argv[1] == "rm":
+            return CommandResult(1)
+        return docker(argv, timeout=timeout, output_limit=output_limit)
 
     report = repair_project(
         source,
@@ -1524,12 +1525,16 @@ def test_wall_deadline_skips_underfunded_oracle_and_caps_cleanup(
         argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
         nonlocal tick
-        assert 0 < timeout <= total - tick
+        if argv[1] == "rm":
+            # The cleanup has its own limit. Every other command must fit in the time.
+            assert timeout == CLEANUP_TIMEOUT
+        else:
+            assert 0 < timeout <= total - tick
         result = docker(argv, timeout=timeout, output_limit=output_limit)
         if argv[1] == "exec":
             assert timeout > install_seconds - 0.1
             tick += install_seconds
-        elif argv[1] == "kill":
+        elif argv[1] == "rm":
             tick += timeout
         return result
 
@@ -1546,9 +1551,9 @@ def test_wall_deadline_skips_underfunded_oracle_and_caps_cleanup(
         step_timeout=10,
         wall_seconds=total,
     )
-    assert report.outcome == "unavailable" and tick <= total
+    assert report.outcome == "unavailable" and tick <= total + CLEANUP_TIMEOUT
     assert docker.installs == ["2.0"] and not docker.oracle_runs
-    assert report.attempts[-1].step == ("install" if tick == total == 10 else "oracle")
+    assert report.attempts[-1].step == ("install" if total == 10 else "oracle")
     assert report.attempts[-1].interruption == "wall-clock budget"
 
 

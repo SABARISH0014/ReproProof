@@ -1669,7 +1669,7 @@ def test_a_late_cleanup_does_not_erase_a_result(
         ) -> CommandResult:
             result = super().__call__(argv, timeout=timeout, output_limit=output_limit)
             if len(self.installs) == 2 + check:
-                clock[0] = 600.031 if argv[1] == "kill" else 599
+                clock[0] = 600.031 if argv[1] == "rm" else 599
                 if step == "install" and "pip" in argv:
                     return FAILED
             return result
@@ -1731,7 +1731,7 @@ def test_a_step_that_ends_at_the_limit_keeps_only_a_real_result(
 @pytest.mark.parametrize(
     ("search", "last"), [(None, 1), (None, 2), (DEFAULT_LIMITS, 1)]
 )
-@pytest.mark.parametrize("slow", ["exec", "kill"])
+@pytest.mark.parametrize("slow", ["exec", "rm"])
 def test_a_late_run_outside_the_search_is_still_out_of_time(
     tmp_path: Path, search: SearchLimits | None, last: int, slow: str
 ) -> None:

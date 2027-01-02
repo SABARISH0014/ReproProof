@@ -387,3 +387,17 @@ Report jobs with `comparison` "unavailable", "stopped" and "interrupted", and ne
 - **p71-json-output** (decisions.md, "Check of Days 0 to 31"): `--json` prints only ASCII, so no output of Windows can stop it, and `detect --json` prints the host facts without a target. The check of Days 0 to 31 found nothing that blocks Day 32.
 - **`benchmarks/cases/npm-swc-arm64-repair` (p72):** the oracle checks `package.json` and the lockfile before npm runs, then `npm ci` without scripts, then the output of `app.js`. Its tests use a made-up npm in `tests/test_npm_cases.py`. If a file of the case changes, its hashes in `case.json` change too, and the user must verify the case again.
 - **mypy:** if it reports that `reproproof` has no attribute `cli`, its cache is old. Run it with a new `--cache-dir`.
+
+## 30. Moved from STATE.md after p72, and the module note of p73
+
+- **p72-d32-npm-case** (decisions.md, "Day 32, part 1"): new golden case `npm-swc-arm64-repair` with a lockfile, verified by the user. No product code changed. The Node arm64 image is now on the laptop.
+- **`environment.py` (p73):** `_remove_container` is the only way to remove a container in `src/`, and `is_cleanup` recognises its command. `repair.py` and `jobs.py` use `is_cleanup`, so that neither the end of the job nor a cancelled job stops it. Anything that changes the command must change `CLEANUP_COMMAND`, not a copy of its words.
+- **Tests (p73):** `tests/test_container_cleanup.py` has a fake Docker that answers like version 29 and knows which containers are left. `tests/conftest.py` records the pause between two tries instead of waiting.
+
+## 31. Open tasks before Day 52, moved from STATE.md during p73
+
+Word for word. They are still open.
+
+- Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
+- Reports leave out invisible characters (`job_output.clean_text`).
+- A locked file during cleanup can show a path that holds a key instead of the refusal.

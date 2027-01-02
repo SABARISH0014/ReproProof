@@ -255,7 +255,7 @@ class Docker:
                 "online": b"online\n",
                 "run arm64": b"aarch64\n",
                 "run ppc64le": b"ppc64le\n",
-                "kill": b"",
+                "rm": argv[-1].encode(),
             }[kind],
         )
 
@@ -468,12 +468,22 @@ def test_a_container_that_stays_is_not_ok(tmp_path: Path) -> None:
     assert bad(outside.all(tmp_path)) == ["Containers are removed again"]
 
 
-def test_a_container_that_hangs_is_stopped(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "answer",
+    [
+        CommandResult(None, interruption="timeout"),
+        # Docker lost contact, maybe after it had created the container.
+        CommandResult(125, stderr=b"unexpected EOF"),
+    ],
+)
+def test_a_container_that_hangs_is_stopped(
+    tmp_path: Path, answer: CommandResult
+) -> None:
     outside = Outside()
-    outside.docker.answers["online"] = CommandResult(None, interruption="timeout")
+    outside.docker.answers["online"] = answer
     assert bad(outside.all(tmp_path)) == ["Container reaches the package index"]
-    (killed,) = [argv for argv in outside.docker.calls if argv[1] == "kill"]
-    assert killed[2] in [
+    (killed,) = [argv for argv in outside.docker.calls if argv[1] == "rm"]
+    assert killed[3] in [
         argv[argv.index("--name") + 1]
         for argv in outside.docker.calls
         if argv[1] == "run"
@@ -571,8 +581,8 @@ class Installs:
             waiting = self.answers[key]
             return waiting.pop(0) if len(waiting) > 1 else waiting[0]
         else:
-            assert argv[1] == "kill"
-            self.containers.pop(argv[2])
+            assert argv[1] == "rm"
+            self.containers.pop(argv[3])
         return PASSED
 
 
@@ -773,8 +783,9 @@ def test_no_answer_after_two_repeats_blocks_as_well(
 def test_a_container_that_stays_stops_first_error(tmp_path: Path) -> None:
     class Stays(Installs):
         def __call__(self, argv: Sequence[str], **options: Any) -> CommandResult:
-            done = super().__call__(argv, **options)
-            return CommandResult(1) if argv[1] == "kill" else done
+            if argv[1] == "rm":
+                return CommandResult(1)
+            return super().__call__(argv, **options)
 
     installs = Stays(alpha_kit_with=[failure()], alpha_kit_without=[failure()])
     with pytest.raises(Stop, match="could not be removed"):

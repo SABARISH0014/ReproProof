@@ -48,6 +48,7 @@ from reproproof.environment import (
     CommandExecutor,
     CommandResult,
     ProbeUnavailable,
+    is_cleanup,
     probe_target,
     subprocess_executor,
 )
@@ -709,6 +710,11 @@ def repair_project(
         def execute(
             argv: Sequence[str], *, timeout: float, output_limit: int
         ) -> CommandResult:
+            if is_cleanup(argv):
+                # It has its own short limit, also when the time of the job is over.
+                return command_executor(
+                    argv, timeout=timeout, output_limit=output_limit
+                )
             available = remaining()
             if tuple(argv[:2]) == ("docker", "exec") and available < timeout:
                 return CommandResult(None, interruption="timeout")

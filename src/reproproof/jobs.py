@@ -44,6 +44,7 @@ from reproproof.environment import (
     CommandResult,
     ProbeUnavailable,
     _capture_process,
+    is_cleanup,
     probe_target,
 )
 from reproproof.execution import InstallPolicy, remaining_seconds
@@ -294,7 +295,7 @@ class JobService:
         def run(
             argv: Sequence[str], *, timeout: float, output_limit: int
         ) -> CommandResult:
-            cleanup = tuple(argv[:2]) == ("docker", "kill")
+            cleanup = is_cleanup(argv)
             if event.is_set() and not cleanup:
                 raise JobCancelled
             if self._executor is None:

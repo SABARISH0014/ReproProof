@@ -182,9 +182,9 @@ def test_cancellation_in_each_phase(
         argv: Sequence[str], *, timeout: float, output_limit: int
     ) -> CommandResult:
         assert service.status(job) == JobState.RUNNING
-        if argv[1] == "kill":
-            killed.append(argv[2])
-            if argv[2] not in docker.containers:
+        if argv[1] == "rm":
+            killed.append(argv[3])
+            if argv[3] not in docker.containers:
                 return CommandResult(0)
         result = docker(argv, timeout=timeout, output_limit=output_limit)
         if (
@@ -254,8 +254,8 @@ def test_keyboard_interrupt_kills_named_attempt(project: Path) -> None:
     ) -> CommandResult:
         if argv[1] == "exec":
             raise KeyboardInterrupt
-        if argv[1] == "kill":
-            killed.append(argv[2])
+        if argv[1] == "rm":
+            killed.append(argv[3])
         return docker(argv, timeout=timeout, output_limit=output_limit)
 
     service = JobService(executor=execute, index=FakeIndex())

@@ -444,7 +444,11 @@ def test_interrupted_container_is_killed_and_has_no_exit_code(
     reason: Interruption,
 ) -> None:
     executor = FakeExecutor(
-        AVAILABLE, DAEMON, CommandResult(None, interruption=reason), CommandResult(0)
+        AVAILABLE,
+        DAEMON,
+        CommandResult(None, interruption=reason),
+        CommandResult(0),
+        CommandResult(0),
     )
     with pytest.raises(ProbeUnavailable) as caught:
         probe_target(executor, IMAGE, TARGET)
@@ -455,10 +459,12 @@ def test_interrupted_container_is_killed_and_has_no_exit_code(
     run = executor.calls[2][0]
     container = run[run.index("--name") + 1]
     assert executor.calls[3] == (
-        ("docker", "kill", container),
+        ("docker", "rm", "--force", container),
         CLEANUP_TIMEOUT,
         OUTPUT_LIMIT,
     )
+    # Nothing was found, so it is checked once more.
+    assert executor.calls[4:] == [executor.calls[3]]
 
 
 @pytest.mark.parametrize(
@@ -472,12 +478,12 @@ def test_timeout_reports_failed_cleanup(
     result: CommandResult | OSError, message: str
 ) -> None:
     executor = FakeExecutor(
-        AVAILABLE, DAEMON, CommandResult(None, interruption="timeout"), result
+        AVAILABLE, DAEMON, CommandResult(None, interruption="timeout"), result, result
     )
     with pytest.raises(ProbeUnavailable, match=message) as caught:
         probe_target(executor, IMAGE, TARGET)
     assert caught.value.exit_code is None
-    assert executor.calls[-1][0][:2] == ("docker", "kill")
+    assert executor.calls[-1][0][:2] == ("docker", "rm")
 
 
 @pytest.mark.parametrize(
@@ -486,12 +492,15 @@ def test_timeout_reports_failed_cleanup(
 def test_unexpected_executor_exception_kills_named_container_and_propagates(
     error: BaseException,
 ) -> None:
-    executor = FakeExecutor(AVAILABLE, DAEMON, error, CommandResult(0))
+    executor = FakeExecutor(
+        AVAILABLE, DAEMON, error, CommandResult(0), CommandResult(0)
+    )
     with pytest.raises(type(error)) as caught:
         probe_target(executor, IMAGE, TARGET)
     assert caught.value is error
     run, kill = executor.calls[2][0], executor.calls[3][0]
-    assert kill == ("docker", "kill", run[run.index("--name") + 1])
+    assert kill == ("docker", "rm", "--force", run[run.index("--name") + 1])
+    assert executor.calls[4:] == [executor.calls[3]]
 
 
 def test_nonzero_exit_with_valid_json_is_unavailable_and_reports_sanitized_stderr() -> (
