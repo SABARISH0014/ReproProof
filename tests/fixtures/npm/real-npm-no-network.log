@@ -1,0 +1,6 @@
+npm error code EAI_AGAIN
+npm error syscall getaddrinfo
+npm error errno EAI_AGAIN
+npm error request to https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org
+npm error A complete log of this run can be found in: /tmp/reproproof-npm-logs/reproproof-edbdb79226c543b8b04ad2c3f20a08c7/2027-01-02T09_30_32_085Z-debug-0.log
+

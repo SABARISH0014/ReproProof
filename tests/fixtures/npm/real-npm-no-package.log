@@ -1,0 +1,9 @@
+npm error code E404
+npm error 404 Not Found - GET https://registry.npmjs.org/@reproproof-none%2fno-such-x1 - Not found
+npm error 404
+npm error 404  The requested resource '@reproproof-none/no-such-x1@1.0.0' could not be found or you do not have permission to access it.
+npm error 404
+npm error 404 Note that you can also install from a
+npm error 404 tarball, folder, http url, or git url.
+npm error A complete log of this run can be found in: /tmp/reproproof-npm-logs/reproproof-7ef90ec66746455f8e82e0f4daf09333/2027-01-02T09_30_27_884Z-debug-0.log
+

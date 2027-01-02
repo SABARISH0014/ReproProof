@@ -1,0 +1,5 @@
+npm error code ETARGET
+npm error notarget No matching version found for is-number@7.999.0.
+npm error notarget In most cases you or one of your dependencies are requesting a package version that doesn't exist.
+npm error A complete log of this run can be found in: /tmp/reproproof-npm-logs/reproproof-06e0b84030f94ea9aa0130be9bd0492f/2027-01-02T09_30_27_879Z-debug-0.log
+

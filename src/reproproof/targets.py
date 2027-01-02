@@ -1,4 +1,4 @@
-"""Pinned Python targets shared by the probe and job service."""
+"""Pinned Python and Node targets shared by the probe and job service."""
 
 from reproproof.contracts import TargetSpec
 from reproproof.environment import PINNED_IMAGE
@@ -10,6 +10,14 @@ PYTHON_DIGESTS = {
     "amd64": "sha256:4a68d3169325c47e1bafbb86425220f03fbdff6f079a419e8d39407183288217",
     "arm64": "sha256:d85015f061f0c189e6cc615135bf107d344b9eedcfaaf9d13c45aca0377c6a35",
     "ppc64le": "sha256:916d9f5fca009a95d591ee72fb758d75758923ae9fac57df3899b08eec73cfb4",
+}
+
+NODE_REPOSITORY = "node"
+NODE_RUNTIME = "node 26"
+# The Node 26.15.0 images of the golden cases.
+NODE_DIGESTS = {
+    "arm64": "sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0",
+    "ppc64le": "sha256:d982b7e739e5215a0adea645903eed36a7aefc0ace2dbca88be8670ed9f6ba15",
 }
 
 
@@ -34,3 +42,14 @@ def resolve_python_target(
     if len(image) > 256 or not PINNED_IMAGE.fullmatch(image):
         raise ValueError("--image requires a digest-pinned repository@sha256 reference")
     return TargetSpec(os="linux", cpu=cpu, runtime=PYTHON_RUNTIME, abi="any"), image
+
+
+def resolve_node_target(platform: str) -> tuple[TargetSpec, str]:
+    os_name, _, cpu = platform.partition("/")
+    digest = NODE_DIGESTS.get(cpu)
+    if os_name != "linux" or digest is None:
+        raise ValueError("No pinned Node image for this target")
+    return (
+        TargetSpec(os="linux", cpu=cpu, runtime=NODE_RUNTIME, abi="any"),
+        f"{NODE_REPOSITORY}@{digest}",
+    )

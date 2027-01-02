@@ -1,8 +1,8 @@
-"""Run a Python attempt in one disposable Linux container."""
+"""Run an attempt in one disposable Linux container, by default a Python one."""
 
 import os
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -127,8 +127,50 @@ def step_subprocess_executor(
     return _capture_process(argv, timeout=timeout, output_limit=output_limit, tail=True)
 
 
+def _python_step(
+    step: Step, command: tuple[str, ...], install_policy: InstallPolicy
+) -> tuple[str, ...]:
+    if step == "install":
+        if command[:4] != ("python", "-m", "pip", "install"):
+            raise ValueError("Expected a pip install argument vector")
+        binary = ("--only-binary=:all:",) if install_policy == "wheel-only" else ()
+        return (*command[:4], "--user", *binary, *command[4:])
+    return oracle_argv("python", command) if step == "oracle" else command
+
+
+def _as_it_is(argv: tuple[str, ...], result: CommandResult) -> CommandResult:
+    return result
+
+
+@dataclass(frozen=True)
+class Runtime:
+    """What differs between the containers of two languages. The limits never differ."""
+
+    # Waits in the container. The number of seconds follows as the last argument.
+    program: str
+    idle: tuple[str, ...]
+    env: tuple[str, ...]
+    # Turns the command of a step into the one that runs.
+    prepare: Callable[[Step, tuple[str, ...], InstallPolicy], tuple[str, ...]]
+    # Gets the prepared command and its result, before anything else reads the result.
+    finish: Callable[[tuple[str, ...], CommandResult], CommandResult] = _as_it_is
+    # What Docker prints if it cannot be reached.
+    lost: re.Pattern[bytes] = DAEMON_UNAVAILABLE
+
+
+PYTHON = Runtime(
+    program="python",
+    idle=("-I", "-B", "-c", CONTAINER_IDLE),
+    env=PROJECT_ENV,
+    prepare=_python_step,
+)
+
+
 def _invoke(
-    executor: CommandExecutor, argv: Sequence[str], timeout: float
+    executor: CommandExecutor,
+    argv: Sequence[str],
+    timeout: float,
+    lost: re.Pattern[bytes] = DAEMON_UNAVAILABLE,
 ) -> CommandResult:
     if timeout <= 0:
         return CommandResult(None, interruption="timeout")
@@ -138,7 +180,7 @@ def _invoke(
         return CommandResult(
             None, stderr=b"Docker execution could not be started", startup_failed=True
         )
-    if result.exit_code in (1, 125) and DAEMON_UNAVAILABLE.search(result.stderr):
+    if result.exit_code in (1, 125) and lost.search(result.stderr):
         return CommandResult(None, result.stdout, result.stderr, startup_failed=True)
     return result
 
@@ -159,6 +201,16 @@ class ProjectContainer:
     name: str
     startup: CommandResult
     cleanup_note: str = ""
+    runtime: Runtime = PYTHON
+
+    def _docker(self, argv: Sequence[str], timeout: float) -> CommandResult:
+        return _invoke(self.executor, argv, timeout, self.runtime.lost)
+
+    def inspect(self, command: Sequence[str], *, timeout: float) -> CommandResult:
+        """Run a command of our own between two steps, without changing it."""
+        if self.startup.exit_code != 0:
+            return _unavailable(self.startup)
+        return self._docker(("docker", "exec", self.name, *command), timeout)
 
     def run_step(
         self,
@@ -174,30 +226,21 @@ class ProjectContainer:
             return CommandResult(None, interruption="timeout")
         if self.startup.exit_code != 0:
             return _unavailable(self.startup)
-        if step == "install":
-            if tuple(command[:4]) != ("python", "-m", "pip", "install"):
-                raise ValueError("Expected a pip install argument vector")
-            binary = ("--only-binary=:all:",) if install_policy == "wheel-only" else ()
-            command = (*command[:4], "--user", *binary, *command[4:])
-        elif step == "oracle":
-            command = oracle_argv("python", command)
+        prepared = self.runtime.prepare(step, tuple(command), install_policy)
         started = monotonic()
         if step == "build":
-            disconnected = _invoke(
-                self.executor,
-                ("docker", "network", "disconnect", "bridge", self.name),
-                timeout,
+            disconnected = self._docker(
+                ("docker", "network", "disconnect", "bridge", self.name), timeout
             )
             if disconnected.exit_code != 0:
                 return _unavailable(disconnected)
-        result = _invoke(
-            self.executor,
-            ("docker", "exec", self.name, *command),
+        result = self._docker(
+            ("docker", "exec", self.name, *prepared),
             remaining_seconds(timeout, started, monotonic()),
         )
+        result = self.runtime.finish(prepared, result)
         if step == "build" and result.exit_code == 0:
-            connected = _invoke(
-                self.executor,
+            connected = self._docker(
                 ("docker", "network", "connect", "bridge", self.name),
                 remaining_seconds(timeout, started, monotonic()),
             )
@@ -247,12 +290,13 @@ def project_container(
     timeout: float,
     lifetime: float,
     limits: bytes | None = None,
+    runtime: Runtime = PYTHON,
 ) -> Iterator[ProjectContainer]:
     """Start a container for one run. `limits` holds upper limits for every pip call."""
     with (
         _limits_arguments(limits) as extra,
         _started_container(
-            executor, image, target, copy, timeout, lifetime, extra
+            executor, image, target, copy, timeout, lifetime, extra, runtime
         ) as container,
     ):
         yield container
@@ -267,6 +311,7 @@ def _started_container(
     timeout: float,
     lifetime: float,
     extra: tuple[str, ...],
+    runtime: Runtime,
 ) -> Iterator[ProjectContainer]:
     if len(image) > 256 or not PINNED_IMAGE.fullmatch(image):
         raise ValueError("Expected a digest-pinned image")
@@ -302,22 +347,19 @@ def _started_container(
         f"type=bind,source={path},target={WORKDIR}",
         "--workdir",
         WORKDIR,
-        *(arg for value in PROJECT_ENV for arg in ("--env", value)),
+        *(arg for value in runtime.env for arg in ("--env", value)),
         *extra,
         "--entrypoint",
-        "python",
+        runtime.program,
         image,
-        "-I",
-        "-B",
-        "-c",
-        CONTAINER_IDLE,
+        *runtime.idle,
         str(lifetime),
     )
     started = False
     try:
-        startup = _invoke(executor, argv, timeout)
+        startup = _invoke(executor, argv, timeout, runtime.lost)
         started = startup.exit_code == 0
-        container = ProjectContainer(executor, name, startup)
+        container = ProjectContainer(executor, name, startup, runtime=runtime)
         yield container
         if timeout > 0:
             # Also after a lost connection, because Docker may have started it.

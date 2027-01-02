@@ -1,4 +1,4 @@
-"""Offline-capable Linux environment probes for pinned Python images."""
+"""Offline-capable Linux environment probes for pinned images, by default of Python."""
 
 import hashlib
 import json
@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from typing import Any, BinaryIO, Literal, Protocol
@@ -333,6 +333,18 @@ def _facts(stdout: bytes) -> tuple[ObservedTarget, dict[str, object], tuple[str,
     return observed, details, tuple(issues)
 
 
+@dataclass(frozen=True)
+class Probe:
+    """A program that describes its container, and the function that reads its answer."""
+
+    program: str
+    arguments: tuple[str, ...]
+    facts: Callable[[bytes], tuple[ObservedTarget, dict[str, object], tuple[str, ...]]]
+
+
+PYTHON_PROBE = Probe("python", ("-I", "-B", "-c", CONTAINER_PROBE), _facts)
+
+
 def _daemon_host(executor: CommandExecutor) -> dict[str, str]:
     unknown = {"os": "unknown", "cpu": "unknown"}
     try:
@@ -439,6 +451,7 @@ def probe_target(
     executor: CommandExecutor,
     image_ref: str,
     target: TargetSpec,
+    probe: Probe = PYTHON_PROBE,
 ) -> EnvironmentProfile:
     """Probe a local pinned image or raise an explicit unavailable outcome."""
     if len(image_ref) > 256 or not PINNED_IMAGE.fullmatch(image_ref):
@@ -512,12 +525,9 @@ def probe_target(
     argv = (
         *container_arguments(container, requested_platform, "none"),
         "--entrypoint",
-        "python",
+        probe.program,
         image_ref,
-        "-I",
-        "-B",
-        "-c",
-        CONTAINER_PROBE,
+        *probe.arguments,
     )
     try:
         result = executor(argv, timeout=TIMEOUT, output_limit=OUTPUT_LIMIT)
@@ -544,7 +554,7 @@ def probe_target(
             reason += _remove_unclear(executor, container)
         raise unavailable(reason, result.exit_code)
     try:
-        observed, details, issues = _facts(result.stdout)
+        observed, details, issues = probe.facts(result.stdout)
         return _observed_profile(
             reference, target, host, observed, details, issues, result.stdout
         )
