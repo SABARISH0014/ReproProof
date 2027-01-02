@@ -413,3 +413,30 @@ Word for word. They are still open.
 - **`npm_run.py`:** one clean run (`run_npm_project`) with its result `NpmRun`. Part 3 uses it for the first run, each candidate and the confirming run.
 - **Tests:** `LocalDocker` in `tests/test_npm_run.py` runs the real programs on this computer, with a made-up npm. It needs `sh` and `node`; without them these tests are skipped.
 - **`scripts/run_npm_live.py`** tries everything with real containers, for arm64 or ppc64le. Only the user runs it for the record, one platform after the other.
+
+## 33. Module notes of p75, and the handover of p74
+
+- **p74-d32-npm-adapter** (decisions.md, "Day 32, part 2"; modules in section 32): adapter, probe, container and error rules for npm. Tag: `p74-npm-adapter-complete`. An npm oracle installs the packages itself and sees no build results. A missing optional package without a lockfile always ends as "unavailable"; the check was wrong five times, so never add other excuses.
+- **`npm_repair.py`:** one npm job, `repair_npm_project`. It returns the same `RepairReport` as Python. `_Repair.status` decides what is an outage.
+- **`npm_search.py`:** the search. It knows no containers: `attempt` makes the run. A `Strategy` only suggests versions; `VersionFilter` and the limits are the same for all.
+- **`npm_candidate.py`:** changes one version in `package.json` as text, prepares the files for npm and checks the lockfile that comes back. Nothing here runs npm.
+- **`npm_registry.py`:** the only network access for npm outside the containers. One fixed address, no redirects, no proxy, 16 MB. `JobRegistry` asks once more after a short outage and keeps the answers of one job.
+- **`npm_versions.py`:** versions and ranges. `satisfies` answers None if a range is not clear, and then the version stays in. A test compares it with npm's own code.
+- **`npm_errors.py`:** `Cause` and `OUTAGES` decide what may be repeated. Never move a cause to the outages without the user.
+- **`system_sleep.py`:** how long the computer slept. Without it, a step that ran into its limit during sleep would count as a result.
+- **`scripts/run_npm_repair_live.py`:** repairs cases with real containers and applies the counting rule. Only the user runs it.
+
+## 34. Open tasks before Day 52, moved from STATE.md during p75
+
+- Docker 29 reports a lost connection with a new text ("failed to connect to the docker API") and exit code 1, so an outage can count as "not repaired". The old pattern also misses a third text, "error during connect:". npm already knows all three. Fix it on its own branch with the full process, before the protocol of the final evaluation (decisions.md, "Leftover containers", older bug).
+- npm (decisions.md, "Day 32, part 2", limits 1 to 3 and 14 to 17; the last four are gaps of the install check): packages with names such as `csrf-token` or `@octokit/auth-token` are refused; lockfile version 2, support it or decide against it; large projects and the time limit of a step.
+- npm: if Docker hangs at the start of a project container, or the registry hangs until the time is over, this counts as used-up time (decisions.md, "Day 32, part 3", limits 20 and 22).
+- The report must say that a cleanup was not confirmed, also if the job was cancelled, stopped for an own key, or ended late (limits 3 and 4 of p73, decisions.md, "Leftover containers").
+- Repairs that need two packages have fewer tries since p65. Fix this or decide again (decisions.md, "Day 29, part 1").
+- A project with `pytest.ini` but without pytest in `requirements.txt`, or without tests, always ends as "not repaired" (decisions.md, "Check of Days 0 to 31").
+- Install the package again before the next freeze (`python scripts/bootstrap.py`): `freeze.py` reads the old number 0.1.0.
+- The plan asks for the commands `run` and `compare`. Build them or decide against them.
+- No version tag exists for v0.3 and v0.4, and the program still says 0.2.0. The user decides about version 0.4.0.
+- Hiding gaps, limits of the search with odd files, old scripts, checkers and the S7 pair: HISTORY.md, sections 22 and 31.
+- **Until the hiding gaps are fixed, raw logs and reports are not committed, shared or published.**
+- One 402 stops all providers until the program ends: a server needs a safe way to clear it. After an own key, a second job in the same run also stops.

@@ -30,6 +30,18 @@ CLEANUP_PAUSE = 2.0
 CLEANUP_COMMAND = ("docker", "rm", "--force")
 # Only names that we made ourselves: a kind and 32 random hex digits.
 OUR_CONTAINER = re.compile(r"reproproof-[a-z]+-[0-9a-f]{32}\Z")
+# Both texts of Docker, the old and the new one, and a third one for a TCP connection.
+DOCKER_LOST = re.compile(
+    rb"^(?:docker: )?(?:cannot connect to the docker daemon"
+    rb"|failed to connect to the docker api|error during connect:)",
+    re.IGNORECASE | re.MULTILINE,
+)
+# Docker answered, and it will always say this about the image on this computer.
+DOCKER_REFUSED = re.compile(
+    rb"no such image|unable to find image|no match for platform|unsupported platform"
+    rb"|(?:match|provide) the specified platform|invalid platform|unknown flag",
+    re.IGNORECASE,
+)
 REFERENCE_LIMIT = 4096
 STDERR_LIMIT = 512
 REPOSITORY_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
@@ -218,9 +230,19 @@ class ProbeUnavailable(RuntimeError):
     outcome = "unavailable"
 
     def __init__(
-        self, reason: str, profile: EnvironmentProfile, exit_code: int | None
+        self,
+        reason: str,
+        profile: EnvironmentProfile,
+        exit_code: int | None,
+        *,
+        outage: bool = False,
+        late: bool = False,
     ) -> None:
         super().__init__(reason)
+        # Docker itself did not answer. Every other reason would come back.
+        self.outage = outage
+        # It did not answer in the time that we gave it, which can be too short.
+        self.late = late
         self.profile = profile
         self.exit_code = exit_code
 
@@ -463,7 +485,13 @@ def probe_target(
         "host": {"os": "unknown", "cpu": "unknown"},
     }
 
-    def unavailable(reason: str, exit_code: int | None = None) -> ProbeUnavailable:
+    def unavailable(
+        reason: str,
+        exit_code: int | None = None,
+        *,
+        outage: bool = False,
+        late: bool = False,
+    ) -> ProbeUnavailable:
         return ProbeUnavailable(
             reason,
             EnvironmentProfile(
@@ -483,6 +511,8 @@ def probe_target(
                 ),
             ),
             exit_code,
+            outage=outage,
+            late=late,
         )
 
     if target.cpu not in TARGET_CPUS:
@@ -506,14 +536,20 @@ def probe_target(
             output_limit=OUTPUT_LIMIT,
         )
     except OSError as error:
-        raise unavailable("Docker executable could not be started") from error
+        raise unavailable(
+            "Docker executable could not be started", outage=True
+        ) from error
     if inspection.exit_code != 0:
         if (
             b"no such image" in inspection.stderr.lower()
             or b"no such object" in inspection.stderr.lower()
         ):
             raise unavailable("Pinned image is unavailable locally")
-        raise unavailable("Docker could not inspect the local pinned image")
+        raise unavailable(
+            "Docker could not inspect the local pinned image",
+            outage=True,
+            late=inspection.interruption == "timeout",
+        )
     if inspection.stdout.strip() not in (b"null", b"{}"):
         raise unavailable(
             "The local image declares volumes or returned invalid volume metadata"
@@ -533,7 +569,7 @@ def probe_target(
         result = executor(argv, timeout=TIMEOUT, output_limit=OUTPUT_LIMIT)
     except OSError as error:
         raise unavailable(
-            _diagnosed("Docker run could not be started", str(error))
+            _diagnosed("Docker run could not be started", str(error)), outage=True
         ) from None
     except BaseException as error:
         _cleanup_before_raise(executor, container, error)
@@ -543,7 +579,11 @@ def probe_target(
             f"Container probe interrupted ({result.interruption or 'unknown reason'})",
             result.stderr.decode("utf-8", errors="replace"),
         )
-        raise unavailable(reason + _remove_unclear(executor, container))
+        raise unavailable(
+            reason + _remove_unclear(executor, container),
+            outage=True,
+            late=result.interruption == "timeout",
+        )
     if result.exit_code != 0:
         reason = _diagnosed(
             f"Container probe exited with status {result.exit_code}",
@@ -552,7 +592,11 @@ def probe_target(
         if result.exit_code == 125:
             # Docker itself failed, maybe after it had created the container.
             reason += _remove_unclear(executor, container)
-        raise unavailable(reason, result.exit_code)
+        # New versions of Docker end with 1 if the connection is lost.
+        lost = DOCKER_LOST.search(result.stderr) is not None or (
+            result.exit_code == 125 and DOCKER_REFUSED.search(result.stderr) is None
+        )
+        raise unavailable(reason, result.exit_code, outage=lost)
     try:
         observed, details, issues = probe.facts(result.stdout)
         return _observed_profile(

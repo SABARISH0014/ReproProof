@@ -47,8 +47,11 @@ between them. G1, G2, G3 and G4 passed, G4 with limits:
 **Day 18, part 1: `repair` uses the bounded rule search.** An older single-pass
 method covers a few lines that the search cannot edit. See [the G2 gate](docs/gates/g2.md).
 
+**Day 32: `repair` also accepts npm projects.** If npm refuses a direct dependency for the
+target, a bounded search looks for another version and updates the lockfile.
+
 **Not built yet:**
-- Repair for npm, Cargo, Go, Maven and C++, and the product runners for Windows and macOS.
+- Repair for Cargo, Go, Maven and C++, AI repair for npm, and the product runners for Windows and macOS.
 - The HTTPS API. `scripts/probe_hosting.py` is a Day 0 probe only.
 - The website.
 

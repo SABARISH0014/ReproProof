@@ -415,7 +415,7 @@ def test_a_repair_that_breaks_one_rule_does_not_count(
     assert report["result"]["verified"] is True
     if version == "1":
         # The version of the retained evidence.
-        for added in ("hybrid", "fixed_versions", "ipv4_fallbacks"):
+        for added in ("hybrid", "fixed_versions", "ipv4_fallbacks", "npm"):
             del report[added]
         report["report_version"] = "1"
         inspect(accepted, spec, {**data, "report.json": json.dumps(report).encode()})

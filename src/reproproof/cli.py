@@ -2,10 +2,10 @@ import json
 import platform
 import shutil
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 
@@ -15,8 +15,14 @@ from reproproof.ai_notice import privacy_notice
 from reproproof.contracts import JobState
 from reproproof.environment import ProbeUnavailable
 from reproproof.execution import InstallPolicy
-from reproproof.job_output import AiChange, JobReport, clean_text
-from reproproof.jobs import AI_STRATEGIES, JobInputError, JobRequest, JobService
+from reproproof.job_output import AiChange, JobReport, NpmReport, clean_text
+from reproproof.jobs import (
+    AI_STRATEGIES,
+    NPM_RULE_ONLY,
+    JobInputError,
+    JobRequest,
+    JobService,
+)
 
 EXIT_HELP = (
     "Exit codes: 0 success or compatible, 1 baseline failed or not repaired, "
@@ -149,11 +155,15 @@ def detect(
 
 
 Project = Annotated[
-    Path | None, typer.Option("--project", help="Local Python project directory")
+    Path | None, typer.Option("--project", help="Local Python or npm project directory")
 ]
 Case = Annotated[
     Path | None,
-    typer.Option("--case", help="In-repo Python case.json for benchmark runs"),
+    typer.Option("--case", help="In-repo case.json (Python or npm) for benchmark runs"),
+]
+Ecosystem = Annotated[
+    Literal["python", "node"] | None,
+    typer.Option("--ecosystem", help="Only needed if a project has both manifests"),
 ]
 Target = Annotated[
     str | None, typer.Option("--target", help="Linux platform, for example linux/arm64")
@@ -241,6 +251,22 @@ def _hybrid_line(report: JobReport) -> str:
     return line
 
 
+def _npm_lines(npm: NpmReport, repaired: bool) -> Iterator[str]:
+    if repaired and npm.change is not None:
+        yield (
+            f"Changed {npm.change.package} from {npm.change.before} to "
+            f"{npm.change.after} in {', '.join(npm.changed_files)}."
+        )
+    if npm.skipped_count:
+        yield f"Versions left out without a try: {npm.skipped_count}. See report.json."
+    if npm.unavailable is not None:
+        yield (
+            "This was an outage, so the job may be repeated."
+            if npm.unavailable.kind == "outage"
+            else "This was no outage, so it counts as a result."
+        )
+
+
 def _run_job(
     context: typer.Context,
     request: JobRequest,
@@ -268,6 +294,9 @@ def _run_job(
     if machine:
         _print_json(report.model_dump_json())
     typer.echo(clean_text(f"{_outcome(report)}. {report.reason}"), err=True)
+    if report.npm is not None:
+        for line in _npm_lines(report.npm, report.outcome == "repaired"):
+            typer.echo(clean_text(line), err=True)
     if report.fallback is not None:
         reasons = ", ".join(report.fallback.reasons)
         typer.echo(
@@ -307,6 +336,7 @@ def analyse(
     output: Output,
     project: Project = None,
     case: Case = None,
+    ecosystem: Ecosystem = None,
     target: Target = None,
     image: Image = None,
     profile: Profile = None,
@@ -326,6 +356,7 @@ def analyse(
             image=image,
             profile=profile,
             mode="analyse",
+            ecosystem=ecosystem,
             install_policy=install_policy,
             step_timeout=step_timeout,
             total_timeout=total_timeout,
@@ -340,6 +371,7 @@ def repair(
     output: Output,
     project: Project = None,
     case: Case = None,
+    ecosystem: Ecosystem = None,
     target: Target = None,
     image: Image = None,
     profile: Profile = None,
@@ -365,10 +397,14 @@ def repair(
     ] = None,
     machine: Machine = False,
 ) -> None:
-    """Repair a local Python project. Only a supplied oracle can verify the result."""
+    """Repair a local Python or npm project. Only a supplied oracle can verify the result."""
     accept: Callable[[], bool] = lambda: True
     if key_file is not None or strategy in AI_STRATEGIES:
         try:
+            if strategy in AI_STRATEGIES and _service(context).npm_request(
+                JobRequest(output, project, case=case, ecosystem=ecosystem)
+            ):
+                raise JobInputError(NPM_RULE_ONLY)
             if strategy not in AI_STRATEGIES:
                 raise JobInputError("--key-file is only for --strategy ai or hybrid")
             if key_file is None:
@@ -395,6 +431,7 @@ def repair(
             profile=profile,
             allowed_edits=tuple(allow or ()),
             strategy=strategy,
+            ecosystem=ecosystem,
             install_policy=install_policy,
             step_timeout=step_timeout,
             total_timeout=total_timeout,

@@ -11,6 +11,12 @@ from reproproof.contracts import TargetSpec
 from reproproof.repair import SuppliedValidation
 from reproproof.source_tree import is_link, read_regular_file
 
+# The part of the version that a target names.
+RUNTIMES = {
+    "python": re.compile(r"(?:python )?(3\.\d{1,3})(?:\.\d+)?"),
+    "node": re.compile(r"(?:node )?(\d{1,3})(?:\.\d+){0,2}"),
+}
+
 
 class CaseInputError(ValueError):
     pass
@@ -39,9 +45,12 @@ def case_settings(
     ):
         raise CaseInputError("Case input must be benchmarks/cases/<id>/case.json")
     spec = CaseSpec.model_validate_json(read(path, 64 * 1024))
-    runtime = re.fullmatch(r"(?:python )?(3\.\d{1,3})(?:\.\d+)?", spec.target.runtime)
-    if spec.id != path.parent.name or spec.ecosystem != "python" or runtime is None:
-        raise CaseInputError("Case input must describe the selected Python case")
+    pattern = RUNTIMES.get(spec.ecosystem)
+    runtime = pattern.fullmatch(spec.target.runtime) if pattern else None
+    if spec.id != path.parent.name or runtime is None:
+        raise CaseInputError(
+            "Case input must describe the selected Python case or npm case"
+        )
     if spec.target.label != f"{spec.target.os}/{spec.target.cpu}":
         raise CaseInputError("The case platform label does not match its target")
     if spec.target.image is None or spec.pins.runner_image_digest is None:
@@ -66,7 +75,7 @@ def case_settings(
     target = TargetSpec(
         os=spec.target.os,
         cpu=spec.target.cpu,
-        runtime=f"python {runtime[1]}",
+        runtime=f"{spec.ecosystem} {runtime[1]}",
         abi="any",
     )
     validation = SuppliedValidation(

@@ -25,6 +25,7 @@ from reproproof.classifier import redact, sanitized_log
 from reproproof.contracts import SHA256, JobId, JobState, RepairResult
 from reproproof.execution import InstallPolicy
 from reproproof.key_guard import KEY_IN_NAME, hide_keys, holds_key, visible
+from reproproof.npm_errors import OUTAGES, Cause
 from reproproof.output_safety import credential_content, sensitive_path
 from reproproof.repair import (
     Attempt,
@@ -336,6 +337,46 @@ class FixedVersionsReport(_SearchPart):
         return self
 
 
+class NpmUnavailable(_SearchPart):
+    """Why an npm job has no result. Only an outage may be repeated.
+
+    Everything else would come back, so it is a real result: not repaired by the search.
+    """
+
+    kind: Literal["outage", "result"]
+    cause: Cause
+
+    @model_validator(mode="after")
+    def validate_kind(self) -> Self:
+        if (self.kind == "outage") != (self.cause in OUTAGES):
+            raise ValueError("The kind does not match the cause")
+        return self
+
+
+class NpmChange(_SearchPart):
+    package: str
+    before: str
+    after: str
+
+
+class NpmSkipped(_SearchPart):
+    version: str
+    reason: str
+
+
+class NpmReport(_SearchPart):
+    """What only an npm job has to say. The search itself is in `search`."""
+
+    test: Literal["not declared", "not run", "failed", "passed"]
+    unavailable: NpmUnavailable | None = None
+    # The version that ended the search, also if it was rejected.
+    change: NpmChange | None = None
+    changed_files: tuple[str, ...] = ()
+    # Versions that were left out without a try. The list can be shorter than the count.
+    skipped: tuple[NpmSkipped, ...] = ()
+    skipped_count: Count = 0
+
+
 class Ipv4Fallback(_SearchPart):
     """One connection for which IPv6 failed and IPv4 was used."""
 
@@ -412,6 +453,8 @@ class JobReportDraft(ReportBase):
     # Connections of our own program, so none of pip in a container. Absent from reports
     # written before Day 30.
     ipv4_fallbacks: tuple[Ipv4Fallback, ...] | None = None
+    # Set only for npm projects. Absent from reports written before Day 33.
+    npm: NpmReport | None = None
 
 
 def _const(**values: object) -> dict[str, Any]:
@@ -495,6 +538,10 @@ class JobReport(JobReportDraft):
             raise ValueError("Only an AI or hybrid search has a record of the AI")
         if self.hybrid is not None and self.strategy != "hybrid":
             raise ValueError("Only a hybrid search has a record of both strategies")
+        if self.npm is not None and (self.npm.unavailable is not None) != (
+            self.outcome == "unavailable"
+        ):
+            raise ValueError("Only an unavailable npm job says why it has no result")
         return self
 
 
@@ -664,9 +711,10 @@ def publish_report(
                 raise PackageError("The dependency diff contains unsafe text")
             _write(staged / "dependency.diff", diff)
             limited = report.repair_validation == "limited"
+            npm = result.job.ecosystem == "node"
             instructions = (
                 "Extract repaired-source.zip into a fresh directory.\n"
-                "Use the Python runtime and platform in report.json.\n"
+                f"Use the {'Node' if npm else 'Python'} runtime and platform in report.json.\n"
                 "Install dependencies from the extracted project using the policy in report.json.\n"
             )
             target = result.job.target
@@ -688,9 +736,17 @@ def publish_report(
                 if (repaired / "requirements.txt").is_file()
                 else " ."
             )
+            if npm:
+                locked = (repaired / "package-lock.json").is_file()
+                command = f"npm {'ci' if locked else 'install --no-package-lock'}"
+                command += " --ignore-scripts"
             instructions += f"From the extracted directory: {command}\n"
             instructions += (
-                "Run python -m pytest if the project declares pytest.\n"
+                "Run npm test if the project declares a test.\n"
+                if npm
+                else "Run python -m pytest if the project declares pytest.\n"
+            )
+            instructions += (
                 "Follow the project's own run instructions for its entry point.\n"
             )
             _write(staged / "RUN.txt", clean_text(instructions))

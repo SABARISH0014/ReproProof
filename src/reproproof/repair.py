@@ -11,7 +11,7 @@ from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile, mkdtemp
 from time import monotonic
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import uuid4
 
 from reproproof.acquisition import AcquiredProject, acquire_local
@@ -36,6 +36,7 @@ from reproproof.contracts import (
     JobBudget,
     JobSpec,
     JobState,
+    ManifestEdit,
     RepairCandidate,
     RepairResult,
     TargetSpec,
@@ -102,6 +103,8 @@ WALL_SECONDS = 600
 MAX_STEP_SECONDS = 86400
 MAX_TOTAL_SECONDS = 86400
 TIME_EXPIRED = "wall-clock budget"
+# The report holds at most 1 MB of text in one field.
+MAX_FILE_DIFF = 400_000
 Outcome = Literal["compatible", "repaired", "not_repaired", "unavailable"]
 # What chose the candidates: the bounded search, or the older single-pass method.
 RepairMethod = Literal["search", "single-pass"]
@@ -148,6 +151,9 @@ class RepairReport:
     ai_chosen: tuple[dict[str, object], ...] = ()
     # Who proposed each candidate of a hybrid search. Set only if that search began.
     hybrid: dict[str, object] | None = None
+    # The record of an npm search, and what else the report says about an npm job.
+    npm_search: dict[str, object] | None = None
+    npm: dict[str, object] | None = None
 
     @property
     def repair_validation(self) -> RepairValidation | None:
@@ -255,8 +261,14 @@ def _input_digest(workspace: Path) -> str:
         return hashlib.file_digest(data, "sha256").hexdigest()
 
 
+class EditAdapter(Protocol):
+    def apply_edit(
+        self, project_copy: Path, edit: ManifestEdit, allowed_paths: tuple[str, ...]
+    ) -> None: ...
+
+
 def _apply(
-    adapter: PythonAdapter,
+    adapter: EditAdapter,
     workspace: Path,
     job: JobSpec,
     candidate: RepairCandidate | None,
@@ -581,18 +593,39 @@ class _InstallLog:
         return RunResult(RunStatus.FAILED, attempt.step, log)
 
 
+def _file_diff(name: str, old: Path, new: Path) -> str:
+    """Show the changed lines. A very long lockfile change is shown by its hashes only."""
+    before, after = old.read_bytes(), new.read_bytes()
+    lines = unified_diff(
+        before.decode("utf-8").splitlines(keepends=True),
+        after.decode("utf-8").splitlines(keepends=True),
+        fromfile=f"a/{name}",
+        tofile=f"b/{name}",
+        n=0,
+    )
+    diff = "".join(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in lines
+    )
+    if name != "package-lock.json" or len(diff) <= MAX_FILE_DIFF:
+        return diff
+    hashes = (hashlib.sha256(data).hexdigest() for data in (before, after))
+    return (
+        f"--- a/{name}\n+++ b/{name}\n"
+        f"# Too long to show. SHA-256 before and after: {' '.join(hashes)}\n"
+    )
+
+
 def _publish(
     source: Path,
     output: Path,
-    adapter: PythonAdapter,
+    adapter: EditAdapter,
     job: JobSpec,
     candidate: RepairCandidate,
     remaining: Callable[[], float],
 ) -> str | None:
     if remaining() <= 0:
         return None
-    manifest = candidate.edits[0].path
-    before = (source / manifest).read_bytes().decode("utf-8")
     if output.exists() or output.is_symlink():
         raise FileExistsError("The output directory already exists")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -603,20 +636,10 @@ def _publish(
         project = staged / "project"
         shutil.copytree(source, project)
         _apply(adapter, project, job, candidate)
-        after = (project / manifest).read_bytes().decode("utf-8")
-        lines = unified_diff(
-            before.splitlines(keepends=True),
-            after.splitlines(keepends=True),
-            fromfile=f"a/{manifest}",
-            tofile=f"b/{manifest}",
-            n=0,
-        )
         diff = redact(
             "".join(
-                line
-                if line.endswith("\n")
-                else f"{line}\n\\ No newline at end of file\n"
-                for line in lines
+                _file_diff(edit.path, source / edit.path, project / edit.path)
+                for edit in candidate.edits
             )
         )
         (staged / "dependency.diff").write_bytes(diff.encode("utf-8"))
@@ -624,6 +647,110 @@ def _publish(
             return None
         staged.rename(output)
     return diff
+
+
+def build_result(
+    job: JobSpec,
+    attempts: Sequence[Attempt],
+    profile: EnvironmentProfile | None,
+    outcome: Outcome,
+    reason: str,
+    candidate: RepairCandidate | None = None,
+    validation: ValidationResult | None = None,
+    diff: str = "",
+) -> RepairResult:
+    """Build the result of one job from its runs. The first run is the baseline."""
+    attempt = attempts[-1] if attempts else None
+    failed_candidates = [
+        item for item in attempts[1:] if item.state == JobState.FAILURE
+    ]
+    state = (
+        JobState.UNAVAILABLE
+        if outcome == "unavailable"
+        else (
+            JobState.SUCCESS
+            if outcome in ("compatible", "repaired")
+            else JobState.FAILURE
+        )
+    )
+    if state == JobState.FAILURE and failed_candidates:
+        attempt = failed_candidates[-1]
+    exit_code = (
+        0
+        if state == JobState.SUCCESS
+        else (
+            attempt.exit_code
+            if state == JobState.FAILURE and attempt and attempt.exit_code != 0
+            else None
+        )
+    )
+    evidence = profile.provenance if profile is not None else ()
+    citations = ""
+    if outcome == "repaired" and attempt is not None and candidate is not None:
+        citations = f"{candidate.candidate_id}, {attempt.label}: {reason}"
+    elif outcome == "not_repaired" and failed_candidates:
+        citations = "; ".join(
+            f"{item.label} (exit {item.exit_code}, {item.classification.rule_id if item.classification else 'unclassified'})"
+            for item in failed_candidates
+        )
+    if profile is not None and citations:
+        evidence += (
+            EvidenceRef(
+                source="local execution",
+                reference=citations,
+                subject="candidate validation",
+                target=job.target,
+                verdict="supports" if outcome == "repaired" else "contradicts",
+            ),
+        )
+    execution = ExecutionResult(
+        job_id=job.job_id,
+        state=state,
+        input_sha256=job.input_sha256,
+        source_tree_sha256=job.source_tree_sha256,
+        requested_execution=job.requested_execution,
+        execution=profile.execution if profile is not None else "unknown",
+        environment=profile,
+        exit_code=exit_code,
+        failure_class="RepairNotCompleted"
+        if state == JobState.FAILURE
+        else None,
+        logs=attempt.logs if attempt is not None else reason,
+        diff=diff,
+        tests=validation.tests if validation is not None else (),
+    )
+    return RepairResult(
+        job=job,
+        execution=execution,
+        candidate=candidate,
+        validation=validation,
+        evidence=evidence,
+        verified=outcome == "repaired" and oracle_passed_twice(attempts),
+    )
+
+
+def bounded_executor(
+    command_executor: CommandExecutor, remaining: Callable[[], float]
+) -> CommandExecutor:
+    """Let no command run longer than the job has left."""
+
+    def execute(
+        argv: Sequence[str], *, timeout: float, output_limit: int
+    ) -> CommandResult:
+        if is_cleanup(argv):
+            # It has its own short limit, also when the time of the job is over.
+            return command_executor(
+                argv, timeout=timeout, output_limit=output_limit
+            )
+        available = remaining()
+        if tuple(argv[:2]) == ("docker", "exec") and available < timeout:
+            return CommandResult(None, interruption="timeout")
+        timeout = min(timeout, available)
+        if timeout <= 0:
+            return CommandResult(None, interruption="timeout")
+        return command_executor(argv, timeout=timeout, output_limit=output_limit)
+
+    return execute
 
 
 def repair_project(
@@ -707,23 +834,7 @@ def repair_project(
         return min(available, deadline - now) if deadline is not None else available
 
     def bounded(command_executor: CommandExecutor) -> CommandExecutor:
-        def execute(
-            argv: Sequence[str], *, timeout: float, output_limit: int
-        ) -> CommandResult:
-            if is_cleanup(argv):
-                # It has its own short limit, also when the time of the job is over.
-                return command_executor(
-                    argv, timeout=timeout, output_limit=output_limit
-                )
-            available = remaining()
-            if tuple(argv[:2]) == ("docker", "exec") and available < timeout:
-                return CommandResult(None, interruption="timeout")
-            timeout = min(timeout, available)
-            if timeout <= 0:
-                return CommandResult(None, interruption="timeout")
-            return command_executor(argv, timeout=timeout, output_limit=output_limit)
-
-        return execute
+        return bounded_executor(command_executor, remaining)
 
     project = project.absolute()
     output = output.absolute()
@@ -767,72 +878,8 @@ def repair_project(
             validation: ValidationResult | None = None,
             diff: str = "",
         ) -> RepairReport:
-            attempt = attempts[-1] if attempts else None
-            failed_candidates = [
-                item for item in attempts[1:] if item.state == JobState.FAILURE
-            ]
-            state = (
-                JobState.UNAVAILABLE
-                if outcome == "unavailable"
-                else (
-                    JobState.SUCCESS
-                    if outcome in ("compatible", "repaired")
-                    else JobState.FAILURE
-                )
-            )
-            if state == JobState.FAILURE and failed_candidates:
-                attempt = failed_candidates[-1]
-            exit_code = (
-                0
-                if state == JobState.SUCCESS
-                else (
-                    attempt.exit_code
-                    if state == JobState.FAILURE and attempt and attempt.exit_code != 0
-                    else None
-                )
-            )
-            evidence = profile.provenance if profile is not None else ()
-            citations = ""
-            if outcome == "repaired" and attempt is not None and candidate is not None:
-                citations = f"{candidate.candidate_id}, {attempt.label}: {reason}"
-            elif outcome == "not_repaired" and failed_candidates:
-                citations = "; ".join(
-                    f"{item.label} (exit {item.exit_code}, {item.classification.rule_id if item.classification else 'unclassified'})"
-                    for item in failed_candidates
-                )
-            if profile is not None and citations:
-                evidence += (
-                    EvidenceRef(
-                        source="local execution",
-                        reference=citations,
-                        subject="candidate validation",
-                        target=target,
-                        verdict="supports" if outcome == "repaired" else "contradicts",
-                    ),
-                )
-            execution = ExecutionResult(
-                job_id=job.job_id,
-                state=state,
-                input_sha256=job.input_sha256,
-                source_tree_sha256=job.source_tree_sha256,
-                requested_execution=job.requested_execution,
-                execution=profile.execution if profile is not None else "unknown",
-                environment=profile,
-                exit_code=exit_code,
-                failure_class="RepairNotCompleted"
-                if state == JobState.FAILURE
-                else None,
-                logs=attempt.logs if attempt is not None else reason,
-                diff=diff,
-                tests=validation.tests if validation is not None else (),
-            )
-            result = RepairResult(
-                job=job,
-                execution=execution,
-                candidate=candidate,
-                validation=validation,
-                evidence=evidence,
-                verified=outcome == "repaired" and oracle_passed_twice(attempts),
+            result = build_result(
+                job, attempts, profile, outcome, reason, candidate, validation, diff
             )
             chosen: list[dict[str, object]] = []
             if agent is not None and found is not None and found.candidate is not None:

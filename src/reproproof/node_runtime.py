@@ -6,6 +6,7 @@ from uuid import uuid4
 from reproproof.contracts import ObservedTarget
 from reproproof.environment import (
     CPU,
+    DOCKER_LOST,
     OS,
     CommandResult,
     Probe,
@@ -91,8 +92,14 @@ NPM_SETTINGS = (
     "npm_config_fetch_retry_mintimeout=1000",
     "npm_config_fetch_retry_maxtimeout=3000",
 )
+# Writes only package-lock.json, and installs nothing.
+WRITE_LOCKFILE = ("npm", "install", "--package-lock-only")
 NPM_COMMANDS: dict[Step, tuple[tuple[str, ...], ...]] = {
-    "install": (("npm", "ci"), ("npm", "install", "--no-package-lock")),
+    "install": (
+        ("npm", "ci"),
+        ("npm", "install", "--no-package-lock"),
+        WRITE_LOCKFILE,
+    ),
     "build": (("npm", "run", "build"),),
     "test": (("npm", "test"),),
 }
@@ -159,12 +166,6 @@ def _finished(argv: tuple[str, ...], result: CommandResult) -> CommandResult:
     )
 
 
-# Both texts of Docker, the old and the new one, and a third one for a TCP connection.
-DOCKER_LOST = re.compile(
-    rb"^(?:docker: )?(?:cannot connect to the docker daemon"
-    rb"|failed to connect to the docker api|error during connect:)",
-    re.IGNORECASE | re.MULTILINE,
-)
 NODE_CONTAINER = Runtime(
     program="node",
     idle=("-e", "setTimeout(() => {}, Number(process.argv[1]) * 1000)"),
@@ -391,6 +392,11 @@ def install_check(workdir: str) -> tuple[str, ...]:
 
 def read_install_check(result: CommandResult) -> str:
     """Return why the install does not count, or an empty text if all is there."""
+    return read_install_gap(result)[1]
+
+
+def read_install_gap(result: CommandResult) -> tuple[str, str]:
+    """Return the kind of the gap and its text. Both are empty if all is there."""
     unknown = "It is not known whether npm installed every package"
     # The first reason counts. After a lost network, a lockfile would not help.
     texts = {
@@ -402,19 +408,19 @@ def read_install_check(result: CommandResult) -> str:
         "npm did not report it",
     }
     if result.exit_code != 0:
-        return unknown
+        return "unclear", unknown
     try:
         data = _decode_probe(result.stdout)
         counts = {kind: data[f"{kind}Count"] for kind in texts}
         if any(type(count) is not int or count < 0 for count in counts.values()):
-            return unknown
+            return "unclear", unknown
         kind = next((kind for kind, count in counts.items() if count), None)
         if kind is None:
-            return ""
+            return "", ""
         names = ", ".join(map(str, data[kind]))
     except (KeyError, TypeError, ValueError, RecursionError):
-        return unknown
-    return (
+        return "unclear", unknown
+    return kind, (
         f"{texts[kind]} Missing: {names}"
         if kind == "missing"
         else f"{texts[kind]}: {names}"
