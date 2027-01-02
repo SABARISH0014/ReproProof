@@ -103,7 +103,8 @@ def main(
             report = jobs.run(
                 jobs.submit(
                     JobRequest(
-                        Path(folder) / spec.id,
+                        # The temporary folder of macOS stands behind a link.
+                        Path(folder).resolve() / spec.id,
                         case=path,
                         step_timeout=STEP_SECONDS.get(spec.target.cpu),
                     )
