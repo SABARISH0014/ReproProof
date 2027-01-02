@@ -212,7 +212,11 @@ def plain(argv: list[str]) -> list[str]:
 
 
 @pytest.mark.parametrize("name", JOBS)
-def test_python_jobs_are_as_before(name: str, tmp_path: Path) -> None:
+def test_python_jobs_are_as_before(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fine clock, as on Linux and macOS, would turn 60.0 seconds into 59.9999996.
+    monkeypatch.setattr("reproproof.execution.monotonic", lambda: 0.0)
     recorded = json.loads(RECORD.read_bytes())
     assert json.loads(json.dumps(observe(name, tmp_path))) == recorded[name]
 
