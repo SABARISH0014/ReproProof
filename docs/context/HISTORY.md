@@ -401,3 +401,15 @@ Word for word. They are still open.
 - Shared hiding rule leaves `b@host` of `https://user:a@b@host` in our logs and reports. It also decides which projects are refused, so take care.
 - Reports leave out invisible characters (`job_output.clean_text`).
 - A locked file during cleanup can show a path that holds a key instead of the refusal.
+
+## 32. Moved from STATE.md after p73, and the module notes of p74
+
+- **p73-container-cleanup** (decisions.md, "Leftover containers"): containers are removed with `docker rm --force`, also after the end of the job and after an unclear start. A job can end up to 12 seconds late, or 27 if the probe hangs. New tag after the merge: `p73-cleanup-complete`.
+- **`npm_lockfile.py`** checks the text of `package.json` and `package-lock.json`, and **`adapters/node.py`** plans the commands. Neither runs anything. The adapter writes edits with the code of the Python adapter.
+- **`execution.py`:** `Runtime` holds what differs between Python and Node containers. The limits are the same for both and are not part of it. Without a `runtime`, every command is the recorded Python one.
+- **`node_runtime.py`:** the settings of npm, the proof that npm ran (`PROVEN_STEP`) and the check of the installed packages (`INSTALL_CHECK`). Both programs run inside the container. Its project must not have run any code before the check.
+- **`tests/test_npm_random_trees.py`:** random installs for `INSTALL_CHECK`, with its own copy of npm's placing rules. Run it after every change of the check, and never loosen it.
+- **`npm_errors.py`:** what the codes of npm mean. A code of the network or of the container is an outage. The logs in `tests/fixtures/npm` are real.
+- **`npm_run.py`:** one clean run (`run_npm_project`) with its result `NpmRun`. Part 3 uses it for the first run, each candidate and the confirming run.
+- **Tests:** `LocalDocker` in `tests/test_npm_run.py` runs the real programs on this computer, with a made-up npm. It needs `sh` and `node`; without them these tests are skipped.
+- **`scripts/run_npm_live.py`** tries everything with real containers, for arm64 or ppc64le. Only the user runs it for the record, one platform after the other.

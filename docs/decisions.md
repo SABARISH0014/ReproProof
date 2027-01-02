@@ -3202,3 +3202,81 @@ It cannot give a wrong "verified", but it can turn an outage into "not repaired"
 **Live run by the user** with real Docker on 2 January 2027, without AI requests: the time of the job ended during a step, contact was lost after the start with a running container, and contact was lost with a container that was only created. In each case the container was there before the cleanup and gone after it, and the result was "unavailable". The clock and the lost answer of Docker were arranged by the script, the containers and their removal were real. The first run was before the fixes for Codex. The user repeated it on the final code, after the full suite, with the same result.
 
 **Final checks on the same code:** full suite 9740 passed, 10 skipped. Deliberate bugs: 29 of 29 caught, 21 from Claude and 8 from Codex.
+
+## Day 32, part 2: the npm adapter, `p74` (2 January 2027)
+
+Full process, because it changes how containers run. The plan and five more conditions were approved by the user on 2 January 2027. npm cannot be reached from the command yet: that is part 3.
+
+**Tested first, with real Node containers on arm64**
+
+- Taking the network from a container and giving it back works for the build step. The suspected bug of an older entry does not exist for the normal Docker network.
+- `npm ci` ends with 0 if an optional package could not be downloaded. Without any network, `npm install` can end with 0 as well.
+- npm stops if its user settings and its global settings are the same file, so the container names two files that do not exist.
+- With npm's own numbers, a lost network took 70 seconds. With one repeat it takes about 2.
+- Links that npm creates in the project folder work, and the cleanup on Windows removes them.
+- Real lockfiles with 7, 123 and 1,316 entries pass the rules that look for keys.
+
+**Decisions**
+
+- **Python stays the same.** The commands of 22 Python jobs were recorded on `main` (a3982b7) before any code was changed. `tests/test_python_commands.py` compares them. Never record them again to make a test pass.
+- **What is accepted:** `package.json`, and a lockfile of version 3 in which every package has an exact version, one SHA-512 hash and its own address at `registry.npmjs.org`. Refused before a container starts: `.npmrc`, `npm-shrinkwrap.json`, files of yarn, pnpm and bun, workspaces, overrides, aliases, links, bundled packages, and dependencies from Git, files or addresses. npm also gets `--allow-git=none` and `--allow-remote=none`, for what the packages need themselves.
+- **Commands:** `npm ci` with a lockfile, else `npm install --no-package-lock`. `npm run build` runs without a network, if the project has such a script. Pre, post and install scripts never run.
+- **When a test is declared:** the script `test` does more than `echo`, `printf`, `exit`, `true`, `false` or `:`. So npm's "no test specified" is not a test.
+- **Proof that npm ran:** our own shell line around each step looks for npm's log file and prints the exit code with a random word. Without this line the step is an outage. With it, 126 and 127 of build and test are failures of the project. Python keeps its old rule.
+- **Packages that npm leaves out:** a check in the container runs after the install and before any code of the project. It also reads npm's whole log file, not the output of the step. An unclear answer ends as "unavailable".
+  - One rule, with and without a lockfile: what the `package.json` of every installed package asks for must be there, in the place where Node looks and in a version that fits.
+  - Only the lockfile can excuse a missing optional package, and only if that package, or something it needs, does not fit this system. An installed package can never be that reason, in whatever version.
+  - Without a lockfile, the message asks for one of version 3. If npm's log shows that the network was lost, also in part, the message names the network instead.
+- **Rule: an npm oracle installs the packages itself and sees no build results.** It gets a second copy of exactly the same files in a container of its own, after the first container is removed. The hash of the second copy is compared first. If it differs, or if it is not confirmed that the first container is gone, the oracle does not start and the run is "unavailable". The same holds for an oracle without a command, as for Python.
+- **The report** of a run always says whether a test was declared and what happened to it. Without a test and an oracle, the validation is only "install-only".
+- **Lost Docker:** Node containers know three texts: "Cannot connect to the Docker daemon", "failed to connect to the docker API" and "error during connect:". The pattern for Python was not changed here (open task in STATE.md).
+
+**Known limits**
+
+| | Limit | Decision |
+|---|---|---|
+| 1 | Packages with names such as `csrf-token` or `@octokit/auth-token` are refused, because the rules that look for keys take them for a key. About 1 of 550 projects with 1,300 packages is refused because a hash looks like a key. | deadline Day 52 |
+| 2 | A lockfile of version 2 is refused. | deadline Day 52: support it or decide against it |
+| 3 | Large projects do not fit into the time limit of a step. 98 packages took 7 seconds, 1,313 took 124. | deadline Day 52 |
+| 4 | An oracle that needs the result of a build must build it itself. The packages are installed twice. | accepted: this is the price of a clean oracle |
+| 5 | Without a lockfile, the two containers may get different versions, if a new one is published in between. | accepted: Python has the same limit. A lockfile prevents it |
+| 6 | A project whose own test prints one of the three Docker texts at the start of a line and ends with 1 counts as an outage. | accepted: never a wrong success |
+| 7 | A step that ends through a signal (codes 129 to 192), such as too little memory, counts as an outage. | accepted, for the same reason |
+| 8 | Packages that need an install script do not work. | accepted since part 1 |
+| 9 | A Docker that is lost in the middle of a step was only tested with a fake Docker. | accepted: a real test would stop Docker for everything on the laptop |
+| 10 | The packages that the oracle installs itself are not checked. If an older oracle loses an optional package, an outage can count as "not repaired". It can never become a wrong success. | deadline: before the protocol of the final evaluation (Day 58) |
+| 11 | Without a lockfile, every project with an optional package for another system ends as "unavailable", for example with `chokidar`. Repeating does not help. | accepted by the user: never a wrong success. A lockfile of version 3 helps |
+| 12 | `npm-lightningcss-ppc64le-unrepairable` has no lockfile, so the product ends as "unavailable" and cannot show that the case cannot be repaired. The case itself was not changed. | deadline: before Day 58, a new npm case with a lockfile that cannot be repaired |
+| 13 | If the lockfile names a wrong system for a package, or wrong needs of a package that is missing, the check takes this as the reason. It cannot be detected without the network, because the package is not there. | accepted by the user: no oracle, no "verified" |
+| 14 | With a lockfile, an old copy of a package inside another package is accepted, if the copy that the lockfile lists does not fit this system. Node then finds the old copy, in a wrong version. Found by the third review, 4 times in 203,929 random installs with a gap. | deadline Day 52 |
+| 15 | Without a lockfile, an answer of the registry that is cut off leaves no line of a lost network in npm's log. The run is "unavailable", but the message asks for a lockfile. The live script cannot tell this from the expected result of the lightningcss case. | deadline Day 52 |
+| 16 | An optional package that is asked for with a tag such as `latest` always ends as "unavailable", also with a lockfile. | deadline Day 52: never a wrong success |
+| 17 | The version of a needed peer, and of the project's own `devDependencies`, is not compared with the request. They only have to be there. npm itself may choose another version of a peer and only warns. | deadline Day 52 |
+
+**Independent review:** one finding blocked. Without a lockfile, an answer of the registry that was cut off made npm leave out an optional package without any line that the check knew. Reproduced with the npm of the pinned image and fixed. Also fixed: packages with a lockfile of their own, more scripts that only print, indirect dependencies from Git or addresses, and tests for ten gaps. Limits 10 and 11 come from this review. The recheck of the fixes found nothing that blocks.
+
+**Codex review (run 1):** three findings blocked, all fixed. A package that npm had planned but not installed was accepted without a lockfile. The oracle started although the first container could still exist. The live script accepted any failure of a baseline; now the step and the reason must be right. Also fixed: `engines.npm` was not read, and a test that ended at the time limit was reported as not run. Codex caught 7 of its 8 deliberate bugs at the first try; the test for the eighth was added.
+
+**The install check was wrong five times.** Each time it accepted an install from which an optional package was missing without a reason.
+
+| | Found by | Mistake |
+|---|---|---|
+| 1 | independent review | without a lockfile, a cut-off answer of the registry left no line that the check knew |
+| 2 | Codex, run 1 | without a lockfile, npm's plan alone was accepted as proof |
+| 3 | Codex, run 2 | without a lockfile, packages were compared by name only, not by version and place |
+| 4 | our random test | an installed package was taken as the reason for a missing one, with and without a lockfile |
+| 5 | second independent review | with a lockfile, only the lockfile told what an installed package needs, not its own `package.json`. They differ if the registry and the package differ. An old copy inside a package was not seen either |
+
+After the fourth mistake the part without a lockfile was replaced and not patched again (decision of the user). npm's plan and npm's cache are no longer read. After the fifth, both parts got the one rule above. `tests/test_npm_random_trees.py` builds 4,000 random trees with a fixed start number. It knows itself which packages are missing and why. Silent losses accepted: 0 of 10,540 with this start number, 74. With 20 other start numbers the third review found limit 14, and no lost package. Good installs refused: 0 of 4,056 with a lockfile. Without a lockfile, 0 of 328 complete ones and all 1,881 with a correct gap, as decided.
+
+**This was the last round for this check (decision of the user).** A finding blocks only for the reasons in AGENTS.md. In the code that exists now, `verified` needs two runs that a supplied oracle passed (`oracle_passed_twice`), and an npm oracle installs its packages itself. So a gap in this check alone cannot make a repair verified, if the oracle uses the missing package. `test_a_gap_in_the_check_alone_never_makes_a_repair_verified` shows this with the check switched off. What such a gap can still cause is a wrong success without an oracle ("declared-tests" or "install-only"). Further unusual gaps of this kind become known limits with the deadline Day 52. Part 3 must keep this rule for `verified`.
+
+**Codex used both of its runs for this task and did not see this last version.** Fresh independent reviews checked it instead. The third one looked only at the last correction and found nothing that blocks. Its findings are limits 14 to 17, and two missing tests were added.
+
+**Deliberate bugs:** all 73 in the final list were caught. At the first try, 50 of our first 54, 7 of 8 of Codex, 20 of 22 for the last two versions of the check, and 13 of 15 of the third review. Every missed one got a test, or the duplicate code that hid it was removed.
+
+**The live script** now expects "unavailable" for `npm-lightningcss-ppc64le-unrepairable`, together with the message that asks for a lockfile. The old expectation, a failure in the oracle, needed the check to excuse the missing binding without a lockfile, and that is no longer done. An outage that npm's log shows does not count as this result (see limit 15).
+
+**Live runs of the user with the final code** (2 January 2027): `linux/arm64` 16 of 16 tries as expected, and `linux/ppc64le`, emulated, 17 of 17. They cover the probe, installs with and without a lockfile, the network change of the build step, the oracle on a fresh copy, a Python project and the unchanged npm cases. No container was left. `npm-lightningcss-ppc64le-unrepairable` ended as "unavailable" with the lockfile message. Two live runs at the same time count the containers of each other, so start them one after the other.
+
+**For part 3:** npm gets a small search of its own, with a list of candidates, a limit of tries and a clean confirming run, so that its repairs count as "repaired by search". The single-pass method is not used for npm. `ai` and `hybrid` can later add their suggestions to the same list. The counting rule still needs the approval of the user.

@@ -1,0 +1,6 @@
+npm error code EBADPLATFORM
+npm error notsup Unsupported platform for fsevents@2.3.3: wanted {"os":"darwin"} (current: {"os":"linux"})
+npm error notsup Valid os:  darwin
+npm error notsup Actual os: linux
+npm error A complete log of this run can be found in: /tmp/reproproof-npm-logs/reproproof-38d257f300b8418eba3d91f83886ae32/2027-01-02T09_30_27_885Z-debug-0.log
+
