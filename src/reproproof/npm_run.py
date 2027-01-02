@@ -3,18 +3,16 @@
 Rule: an npm oracle installs the packages itself. It gets a second copy of exactly the
 files that the first container got, in a container of its own. So it sees nothing that
 the install, the build or the tests made.
-
-Not reachable from the command yet.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
 from reproproof.acquisition import AcquiredProject
-from reproproof.adapters.node import NodeAdapter
+from reproproof.adapters.node import LOCKFILE, NodeAdapter
 from reproproof.classifier import (
     MAX_EXCERPT,
     FailureClassification,
@@ -24,8 +22,14 @@ from reproproof.contracts import JobState, RepairCandidate, TargetSpec
 from reproproof.environment import CommandExecutor, CommandResult
 from reproproof.execution import WORKDIR, ProjectContainer, Step, project_container
 from reproproof.interfaces import CommandPlan
-from reproproof.node_runtime import NODE_CONTAINER, install_check, read_install_check
-from reproproof.npm_errors import classify_install
+from reproproof.node_runtime import (
+    NODE_CONTAINER,
+    WRITE_LOCKFILE,
+    install_check,
+    read_install_gap,
+)
+from reproproof.npm_errors import OUTAGES, Cause, classify_install, install_cause
+from reproproof.npm_lockfile import MAX_BYTES
 from reproproof.repair import (
     Attempt,
     SuppliedValidation,
@@ -34,6 +38,7 @@ from reproproof.repair import (
     _input_digest,
     _oracle_failure,
 )
+from reproproof.source_tree import SourceMismatch, read_regular_file
 
 # What happened to the tests of the project itself.
 TestState = Literal["not declared", "not run", "failed", "passed"]
@@ -46,6 +51,8 @@ class NpmRun:
     attempt: Attempt
     test: TestState
     oracle_passed: bool = False
+    # Why there is no result. Set only if the state of the attempt is unavailable.
+    cause: Cause | None = None
 
     @property
     def test_declared(self) -> bool:
@@ -87,11 +94,13 @@ def _unavailable(
     )
 
 
-def _failure(label: str, step: Step, result: CommandResult) -> Attempt | None:
+def _failure(
+    label: str, step: Step, result: CommandResult
+) -> tuple[Attempt | None, Cause | None]:
     """Judge one npm command. The container has already proven that it ended."""
     code = result.exit_code
     if code == 0:
-        return None
+        return None, None
     logs = sanitized_log(result.stdout, result.stderr)
     if code is None or 128 < code <= 192:
         reason = (
@@ -99,7 +108,18 @@ def _failure(label: str, step: Step, result: CommandResult) -> Attempt | None:
             if result.interruption == "timeout"
             else "It is not proven that npm ran and ended by itself"
         )
-        return replace(_unavailable(label, step, reason, result), logs=logs or reason)
+        cause: Cause = (
+            "time"
+            if result.interruption == "timeout"
+            else "docker"
+            if code is None
+            # The system or Node itself stopped the program, for lack of memory.
+            else "too-large"
+            if code in (134, 137)
+            else "other"
+        )
+        attempt = _unavailable(label, step, reason, result)
+        return replace(attempt, logs=logs or reason), cause
     diagnosis = (
         classify_install(result.stderr)
         if step == "install"
@@ -109,7 +129,7 @@ def _failure(label: str, step: Step, result: CommandResult) -> Attempt | None:
         )
     )
     outage = diagnosis.rule_id.startswith("execution.")
-    return Attempt(
+    attempt = Attempt(
         label,
         JobState.UNAVAILABLE if outage else JobState.FAILURE,
         step,
@@ -118,6 +138,18 @@ def _failure(label: str, step: Step, result: CommandResult) -> Attempt | None:
         diagnosis,
         diagnosis.rule_id if outage else None,
     )
+    return attempt, install_cause(result.stderr) if outage else None
+
+
+def _oracle_cause(result: CommandResult) -> Cause:
+    if result.startup_failed or (
+        result.exit_code is None and result.interruption != "timeout"
+    ):
+        return "docker"
+    if result.interruption == "timeout":
+        return "time"
+    # The oracle itself says that it could not load something.
+    return "network" if result.exit_code == 75 else "other"
 
 
 @dataclass
@@ -133,6 +165,8 @@ class _Run:
     candidate: RepairCandidate | None
     allowed_edits: tuple[str, ...]
     notes: str = ""
+    # Belongs to the attempt that ended the run.
+    cause: Cause | None = None
 
     @contextmanager
     def container(self, copy: AcquiredProject) -> Iterator[ProjectContainer]:
@@ -151,6 +185,20 @@ class _Run:
 
     def expired(self) -> bool:
         return self.remaining() < self.timeout
+
+    def over(self) -> bool:
+        """The time is used up. A lost network or Docker that was seen stays one."""
+        return self.remaining() <= 0 and self.cause not in OUTAGES
+
+    def late(self, step: Step) -> Attempt:
+        self.cause = "time"
+        return _budget_expired(self.label, step)
+
+    def stopped(
+        self, step: Step, reason: str, cause: Cause, result: CommandResult | None = None
+    ) -> Attempt:
+        self.cause = cause
+        return _unavailable(self.label, step, reason, result)
 
     def apply(self, copy: AcquiredProject) -> str:
         """Put the candidate into a copy, and return the hash of all its files."""
@@ -171,16 +219,16 @@ class _Run:
         for step, commands in steps:
             for command in commands:
                 if self.expired():
-                    return _budget_expired(self.label, step), test
+                    return self.late(step), test
                 result = container.run_step(step, command, timeout=self.timeout)
-                failure = _failure(self.label, step, result)
+                failure, self.cause = _failure(self.label, step, result)
                 # What the test did stays true, also if the time of the run is over.
                 if step == "test" and failure is None:
                     test = "passed"
                 elif step == "test" and failure and failure.state == JobState.FAILURE:
                     test = "failed"
-                if self.remaining() <= 0:
-                    return _budget_expired(self.label, step), test
+                if self.over():
+                    return self.late(step), test
                 if failure:
                     return failure, test
                 if step == "install" and (stopped := self.check_install(container)):
@@ -190,44 +238,53 @@ class _Run:
     def check_install(self, container: ProjectContainer) -> Attempt | None:
         """An install with a silent gap never counts, whatever the next steps say."""
         if self.expired():
-            return _budget_expired(self.label, "install")
+            return self.late("install")
         result = container.inspect(install_check(WORKDIR), timeout=self.timeout)
-        reason = sanitized_log(read_install_check(result).encode())
-        return _unavailable(self.label, "install", reason, result) if reason else None
+        kind, text = read_install_gap(result)
+        if not text:
+            return None
+        causes: dict[str, Cause] = {"network": "network", "missing": "no-lockfile"}
+        cause = causes.get(kind, "other")
+        if result.exit_code is None:
+            cause = "time" if result.interruption == "timeout" else "docker"
+        return self.stopped("install", sanitized_log(text.encode()), cause, result)
 
     def oracle(self, validation: SuppliedValidation, expected: str) -> Attempt | None:
         if self.expired():
-            return _budget_expired(self.label, "oracle")
+            return self.late("oracle")
         if self.notes:
-            return _unavailable(
-                self.label,
+            return self.stopped(
                 "oracle",
                 "The first container may still exist, so the oracle was not started",
+                "docker",
             )
         with _copy(self.source) as copy:
             if self.apply(copy) != expected:
-                return _unavailable(
-                    self.label,
+                return self.stopped(
                     "oracle",
                     "The copy for the oracle differs from the tested one, so the oracle "
                     "was not started",
+                    "other",
                 )
             commands = tuple(validation.stage(copy.workspace))
             if not commands:
                 # Without a command nothing would be checked, yet the run would pass.
-                return _unavailable(
-                    self.label, "oracle", "The supplied oracle has no command to run"
+                return self.stopped(
+                    "oracle", "The supplied oracle has no command to run", "other"
                 )
             with self.container(copy) as container:
                 for command in commands:
                     if self.expired():
-                        return _budget_expired(self.label, "oracle")
+                        return self.late("oracle")
                     result = container.run_step("oracle", command, timeout=self.timeout)
-                    if self.remaining() <= 0:
-                        return _budget_expired(self.label, "oracle")
-                    if failure := _oracle_failure(
+                    failure = _oracle_failure(
                         self.label, result, validation.expected_exit_status
-                    ):
+                    )
+                    if failure and failure.state == JobState.UNAVAILABLE:
+                        self.cause = _oracle_cause(result)
+                    if self.over():
+                        return self.late("oracle")
+                    if failure:
                         return failure
         return None
 
@@ -288,7 +345,7 @@ def run_npm_project(
         plan = run.adapter.commands(copy.workspace, target)
         test: TestState = "not run" if plan.test else "not declared"
         if run.expired():
-            attempt = _budget_expired(label, "install")
+            attempt = run.late("install")
         else:
             with run.container(copy) as container:
                 attempt, test = run.project_steps(container, plan)
@@ -298,9 +355,68 @@ def run_npm_project(
     if attempt is None:
         attempt = _passed(label, plan, validation is not None)
         if remaining() <= 0:
-            attempt = _budget_expired(label, attempt.step)
+            attempt = run.late(attempt.step)
     passed = attempt.state == JobState.SUCCESS
-    if run.notes:
-        limit = MAX_EXCERPT - len(run.notes)
-        attempt = replace(attempt, logs=attempt.logs[:limit] + run.notes)
-    return NpmRun(attempt, test, oracle_passed=passed and validation is not None)
+    return NpmRun(
+        with_notes(attempt, run.notes),
+        test,
+        oracle_passed=passed and validation is not None,
+        cause=run.cause if attempt.state == JobState.UNAVAILABLE else None,
+    )
+
+
+def with_notes(attempt: Attempt, notes: str) -> Attempt:
+    limit = MAX_EXCERPT - len(notes)
+    return replace(attempt, logs=attempt.logs[:limit] + notes) if notes else attempt
+
+
+def write_lockfile(
+    label: str,
+    source: Path,
+    target: TargetSpec,
+    image: str,
+    files: Mapping[str, str],
+    *,
+    executor: CommandExecutor,
+    timeout: float,
+    remaining: Callable[[], float],
+) -> tuple[bytes, str] | NpmRun:
+    """Let npm write a new lockfile for these files, in a container of its own.
+
+    Returns its bytes, and what the log must say about the container, only if npm ended
+    with 0. After a failure, npm leaves the old file in
+    the folder, which still looks valid.
+    """
+    run = _Run(
+        *(label, NodeAdapter(), source, target, image, executor, timeout, remaining),
+        candidate=None,
+        allowed_edits=(),
+    )
+    data = b""
+    with _copy(source) as copy:
+        for name, text in files.items():
+            (copy.workspace / name).write_bytes(text.encode("utf-8"))
+        attempt: Attempt | None
+        if run.expired():
+            attempt = run.late("install")
+        else:
+            with run.container(copy) as container:
+                result = container.run_step("install", WRITE_LOCKFILE, timeout=timeout)
+            attempt, run.cause = _failure(label, "install", result)
+            if run.over():
+                attempt = run.late("install")
+            if attempt is None:
+                try:
+                    data = read_regular_file(copy.workspace / LOCKFILE, MAX_BYTES)
+                except (OSError, SourceMismatch):
+                    attempt = Attempt(
+                        *(label, JobState.FAILURE, "install", None),
+                        "npm wrote no lockfile of at most 1 MB",
+                    )
+    if attempt is None:
+        return data, run.notes
+    return NpmRun(
+        with_notes(attempt, run.notes),
+        "not run",
+        cause=run.cause if attempt.state == JobState.UNAVAILABLE else None,
+    )

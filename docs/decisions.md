@@ -3280,3 +3280,93 @@ After the fourth mistake the part without a lockfile was replaced and not patche
 **Live runs of the user with the final code** (2 January 2027): `linux/arm64` 16 of 16 tries as expected, and `linux/ppc64le`, emulated, 17 of 17. They cover the probe, installs with and without a lockfile, the network change of the build step, the oracle on a fresh copy, a Python project and the unchanged npm cases. No container was left. `npm-lightningcss-ppc64le-unrepairable` ended as "unavailable" with the lockfile message. Two live runs at the same time count the containers of each other, so start them one after the other.
 
 **For part 3:** npm gets a small search of its own, with a list of candidates, a limit of tries and a clean confirming run, so that its repairs count as "repaired by search". The single-pass method is not used for npm. `ai` and `hybrid` can later add their suggestions to the same list. The counting rule still needs the approval of the user.
+
+## Day 32, part 3: npm repairs in the command, `p75` (2 January 2027)
+
+Full process. The user approved the plan with ten conditions, and the lockfile step after tests in real containers.
+
+**What it does.** `reproproof repair` and `analyse` accept npm projects and npm cases. A project with a `package.json` and no Python manifest is an npm project; `--ecosystem` decides if both are there. If npm refuses a direct dependency because of the platform (`EBADPLATFORM`) or a missing version (`ETARGET`), the search looks for another version of this package. Other failures end as "not repaired". There is no single-pass method for npm.
+
+**The search.** Limits as for Python: 8 tries, 2 second checks, 600 seconds for all containers together. The rule suggests the nearest version first. The registry data then leaves out pre-releases, versions for another system, CPU, C library or Node, and versions that have native parts for this system but none for this CPU. The report lists them with their reason. `ai` and `hybrid` are refused, but a strategy is only a list of suggestions, so they can use the same search later.
+
+**The lockfile.** npm writes it in a container of its own, as part of the try. In the tests npm also moved other direct dependencies to newer versions. So they are fixed to their locked versions while npm writes, and their ranges are put back afterwards. Our code checks that the archive and the hash of every other direct dependency stayed the same; if not, the try failed. A new lockfile counts only if npm ended with 0 and it holds the chosen version, because npm leaves the old file behind after a failure. npm also ends with 0 if it could not load an optional package, and leaves it out of the lockfile; after an answer that was cut off, even its log is silent. So every optional package that is newly missing is looked up in the registry. If it exists, the network was lost, which is an outage. If it does not exist, this is a normal answer. A package that the chosen one does not need must keep its archive, and every other package must get the same archives as before, unless the chosen one needs them now. npm may move packages to other places. Both clean runs and the published project get the same bytes.
+
+**Counting rule for npm (approved by the user).** "Repaired by search" counts only if all of this is true:
+
+- report version 2, ecosystem `node`, outcome `repaired`, method `search`;
+- the supplied oracle passed in both clean runs, each on a fresh copy. Limited repairs never count;
+- both runs used the same bytes of `package.json` and the lockfile, and the limits were kept.
+
+Every failing npm case stays in the total. Only a recorded outage (network, registry, Docker, sleep of the computer) may be repeated, at most twice. "Unavailable" for another reason is a result and counts as "not repaired by search", listed with its reason. The report saves which of the two it was, in `npm.unavailable` (`kind` is `outage` or `result`). Compatible cases and cases without a known repair are listed separately. npm gets its own table. Whether there is also a total for all ecosystems is decided in the protocol of the final evaluation, before Day 58.
+
+**Report format.** Version 2 got one new optional object, `npm`. Old reports stay readable. The diff now shows every changed file; for Python this is the same as before.
+
+| | Known limit | Status |
+|---|---|---|
+| 1 | Only direct dependencies can be changed, and only one package for each repair. Packages that must change together, such as `react` and `react-dom`, cannot be repaired. | accepted |
+| 2 | Only versions such as `1.2.3`, `^1.2.3` and `~1.2.3` can be changed. A name in two lists of `package.json` is refused. | accepted |
+| 3 | A package that also works without its native part can be left out wrongly. The report shows it. | accepted (condition 5) |
+| 4 | Packages that the chosen one needs may also change for other packages, also to an older version. | accepted |
+| 5 | If the oracle reports a missing native part, the search does not start. Only npm's own refusal starts it. | deadline Day 43, together with limit 6 |
+| 6 | The search does not change to the package for the matching CPU (same scope, version and repository). | deadline Day 43 (condition 9) |
+| 7 | Without an oracle, a version that installs but does not work can be offered. In a try, a package for macOS was "repaired" with a very old version. It is marked as limited. | accepted: never "verified" |
+| 8 | A missing image counts as a result and not as an outage, because Docker answered and the same would happen again. | accepted: check the images before a comparison |
+| 9 | A range such as `1.0.0-0` with a pre-release is read differently from npm in one rare form, and forms such as `x.2.3` are unclear to us. Pre-releases are never suggested. | accepted |
+| 10 | If a diff is longer than 400,000 characters, the report shows the hashes of the file. The ZIP holds the whole file. | accepted |
+| 11 | A network that hangs, without an error, until the time of a step is over counts as used-up time, so as a result. npm's own limit for one request is longer than a step. | open: the user decides, before Day 52 |
+| 12 | Without a lockfile, an answer of the registry that was cut off looks like a missing optional package (limit 15 of part 2), and now this counts as a result. The report says so. | deadline Day 52, with limit 15 of part 2 |
+| 13 | If an optional package exists, but something that it needs does not, npm leaves it out. This looks like a lost network and ends as an outage. | accepted: at most two repeats |
+| 14 | If npm moves a package that already lacked an optional one to another place in the lockfile, this looks like a lost network and ends as an outage. | accepted: at most two repeats |
+| 15 | If Docker does not confirm that the last container was removed, the repair still counts. The reason in the report says so. The container has all limits and ends at its own time limit. | accepted for the result; the same text for Python has the deadline Day 52 (limits 3 and 4 of p73) |
+| 16 | The registry refuses a request with 401 or 403: this counts as an outage, as for npm itself since part 2, because the public registry needs no sign-in. A lasting block of this computer would be repeated twice. | accepted |
+| 17 | The report says 24 proposals. For npm only versions that the registry data allows are proposals, and the 8 tries end the search first. Versions left out are counted in `npm.skipped_count`. | shown to the user |
+| 18 | If the old lockfile lacks a package that is not related to the chosen one, and npm adds it now, the try fails. | accepted (condition 4) |
+| 19 | If npm removes two nested copies of the same unrelated package and puts one shared copy at another place, one user can get the inner version of the other. The reviewer knows no case where npm does this by itself. Both clean runs test these exact files. | accepted: a small exception to condition 4 |
+| 20 | If Docker hangs while a project container starts, with time left, this counts as used-up time and not as an outage. It can only make our own number worse. | deadline Day 52, with limit 11 |
+| 21 | If Docker refuses to start a project container for a lasting reason, such as a folder that is not shared, this counts as an outage. The same holds for a refusal of the probe with words that are not in our list. | accepted: a mistake in the setup, at most two useless repeats |
+| 22 | If the registry hangs and the second request has little time left, this counts as used-up time. | deadline Day 52, with limit 11 |
+
+**Tried in real containers** with made-up projects and packages of no case: a project with a lockfile, one without, and one with a package for macOS. All three were repaired as "limited" in 5 to 7 seconds, and no container was left.
+
+**Deliberate bugs:** 24 of our 29 were caught at the first try. The five others showed missing tests, which were added.
+
+**Independent review:** one finding blocked, and it is fixed. A short loss of the network while npm wrote the lockfile counted as "not repaired". The reviewer showed it with real npm and a made-up registry on the same computer: a dropped connection, a code 503 and a cut-off answer. With the same three losses, the new check finds the missing package, and it finds nothing after a healthy answer. Also fixed: a name or an answer that the registry client always refuses is no outage any more; half a character in `package.json` and a very long version number gave an internal error; a note about a container that was perhaps not removed got lost; sleep directly before publishing counted as used-up time. The reviewer found no way to a wrong "verified". 17 of 20 changes by the reviewer were not caught by the npm tests, so tests were added. Of 17 deliberate bugs made from them and from the fixes, 16 were caught at the first try; the last needed a better test. An 18th was left out, because another check refuses the same case. The recheck of the fixes found nothing that blocks. Two smaller gaps of the new check were fixed with tests: an old gap of the chosen package could hide a new loss, and `*` with a pre-release looked like a loss. Limit 14 comes from the recheck.
+
+**Codex review (run 1):** seven findings, all marked as blocking. We agree with five and a half:
+
+- an unrelated inner package could change in the lockfile (condition 4 of the user);
+- a job with more than 600 seconds could count as repaired in the live script;
+- an image that we refuse, or that is missing, counted as an outage of Docker. In the same place we found the opposite mistake: a Docker that was lost between two steps of the probe counted as a result;
+- a lost optional package that was asked for with a tag such as `latest` counted as "not repaired";
+- if the registry was lost after npm had written the lockfile, the try was missing in the report;
+- a very long patch of a Python project was replaced by hashes. Now this happens only for `package-lock.json`.
+
+Not changed, with a reason: an unconfirmed removal of a container does not make the result wrong, so it is now named in the reason (limit 15). 403 of the registry stays an outage (limit 16). Versions that the registry data rules out are no proposals (limit 17).
+
+The new rule for the lockfile was tried with real npm on this computer, without containers: eight made-up projects with many shared packages. All eight lockfiles were accepted, also where npm moved packages to other places. Codex caught 6 of its 7 deliberate bugs at the first try; the seventh needed `sh`, which was missing in its first run. All 12 deliberate bugs for these fixes were caught at the first try.
+
+**Codex recheck (run 2, the last one):** three of the seven fixes still had a blocking problem. The user decided on 2 January 2027 to fix all five cases and to let the independent reviewer recheck only these:
+
+- two copies of the same unrelated package could swap their inner versions. Now a copy that stays at its place is compared with itself, and only a copy that moved is compared with the old copies that are gone;
+- a good lockfile was refused if the chosen package and another one got the same new archive at separate places. Now everything that the chosen package needs is allowed at every place;
+- an image that does not fit the platform ends with 125 and counted as an outage. Docker's own words for this, and for a missing image, now make it a result. Any other 125 stays an outage;
+- Docker lost in the last second counted as used-up time. Now a recorded outage is stronger than the time limit, in the probe and in every run;
+- the same for the registry. Only an answer that did not come within our own time counts as used-up time.
+
+12 of the 13 deliberate bugs for this were caught at the first try. The missed one (registry lost during the search) got a test of its own. The eight lockfiles of real npm are still accepted.
+
+**Recheck by the independent reviewer (only these five fixes):** nothing blocks. Limits 19 to 22 come from it. It also tried 27 changes of its own, and 13 were not noticed by the tests. We added tests for a slow registry with time left, a moved copy, a second copy of a needed package, and two more texts of Docker. The rest are checks that cover each other, and the reviewer saw no wrong final result from them.
+
+**Final checks on 2 January 2027:** the first full run had 45 failures. Two tests did not know the new report field `npm` and the new option `--ecosystem`; both lists were completed, and the program was not changed. The second run: 10345 passed, 10 skipped. All 86 deliberate bugs are caught on the final program code. At the first try, 66 of our 73 and 6 of 7 of Codex were caught. The last 6 were written together with their tests, so they have no first try.
+
+**Live run of the user with the final code** (2 January 2027, real containers, one run for each case, no container left):
+
+| Case | Result | Counts as repaired |
+|---|---|---|
+| `npm-swc-arm64-repair` | repaired and verified at the first try, 1.2.36 to 1.2.43, 31 seconds | yes |
+| `npm-esbuild-ppc64le-repair` | not repaired: 113 versions were left out, no try | no |
+| `npm-esbuild-ppc64le-compatible` | compatible | it needs no repair |
+| `npm-lightningcss-ppc64le-unrepairable` | unavailable, a result and no outage: no lockfile | it cannot be repaired |
+| `py-ormsgpack-arm64-repair` | repaired and verified at the first try, 13 seconds | the npm rule does not apply |
+
+So npm repairs one of its two repair cases. The esbuild case asks for a package that is made for another CPU only, and the search does not change to the package for the matching CPU (limit 6, deadline Day 43). The lightningcss case is limit 12 of part 2. Nothing was changed because of these results. The record of the script says `counts_as_repaired: false` for the Python case, because this field is only about npm.

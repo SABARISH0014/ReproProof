@@ -1,7 +1,7 @@
 """Say what a failed npm install means, from the code that npm prints."""
 
 import re
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from reproproof.classifier import (
     FailureCategory,
@@ -26,6 +26,16 @@ NETWORK = re.compile(
 CONTAINER = frozenset(
     {"ENOSPC", "ENOMEM", "EIO", "EROFS", "EACCES", "EPERM", "EMFILE", "ENFILE", "EBUSY"}
 )
+
+
+# Of these, what a smaller project would not have met.
+TOO_LARGE = frozenset({"ENOSPC", "ENOMEM", "EMFILE", "ENFILE"})
+# Why a run has no result. Only the first three are outages, which may be repeated. The
+# others would come back, so they are a real result.
+Cause = Literal[
+    "network", "docker", "sleep", "time", "too-large", "no-lockfile", "other"
+]
+OUTAGES: frozenset[Cause] = frozenset({"network", "docker", "sleep"})
 
 
 class _Known(NamedTuple):
@@ -116,3 +126,12 @@ def classify_install(stderr: bytes) -> FailureClassification:
         package,
         reason="Matched the error code of npm",
     )
+
+
+def install_cause(stderr: bytes) -> Cause:
+    """Say why an install has no result, from the last code that npm printed."""
+    found = CODE.findall(stderr)
+    code = found[-1].decode("ascii", errors="replace") if found else ""
+    if NETWORK.fullmatch(code):
+        return "network"
+    return "too-large" if code in TOO_LARGE else "other"

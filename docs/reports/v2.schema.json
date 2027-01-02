@@ -1069,6 +1069,147 @@
       "title": "ManifestEdit",
       "type": "object"
     },
+    "NpmChange": {
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "title": "Package",
+          "type": "string"
+        },
+        "before": {
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "title": "After",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package",
+        "before",
+        "after"
+      ],
+      "title": "NpmChange",
+      "type": "object"
+    },
+    "NpmReport": {
+      "additionalProperties": false,
+      "description": "What only an npm job has to say. The search itself is in `search`.",
+      "properties": {
+        "test": {
+          "enum": [
+            "not declared",
+            "not run",
+            "failed",
+            "passed"
+          ],
+          "title": "Test",
+          "type": "string"
+        },
+        "unavailable": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NpmUnavailable"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NpmChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "changed_files": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Changed Files",
+          "type": "array"
+        },
+        "skipped": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NpmSkipped"
+          },
+          "title": "Skipped",
+          "type": "array"
+        },
+        "skipped_count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Skipped Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "test"
+      ],
+      "title": "NpmReport",
+      "type": "object"
+    },
+    "NpmSkipped": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "reason"
+      ],
+      "title": "NpmSkipped",
+      "type": "object"
+    },
+    "NpmUnavailable": {
+      "additionalProperties": false,
+      "description": "Why an npm job has no result. Only an outage may be repeated.\n\nEverything else would come back, so it is a real result: not repaired by the search.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "outage",
+            "result"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "cause": {
+          "enum": [
+            "network",
+            "docker",
+            "sleep",
+            "time",
+            "too-large",
+            "no-lockfile",
+            "other"
+          ],
+          "title": "Cause",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "cause"
+      ],
+      "title": "NpmUnavailable",
+      "type": "object"
+    },
     "ObservedTarget": {
       "additionalProperties": false,
       "properties": {
@@ -2437,6 +2578,17 @@
       ],
       "default": null,
       "title": "Ipv4 Fallbacks"
+    },
+    "npm": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NpmReport"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

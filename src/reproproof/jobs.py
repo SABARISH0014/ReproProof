@@ -16,7 +16,13 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from reproproof.acquisition import AcquisitionError, acquire_local, exclusion_category
+from reproproof.acquisition import (
+    AcquiredProject,
+    AcquisitionError,
+    acquire_local,
+    exclusion_category,
+)
+from reproproof.adapters.node import LOCKFILE, MANIFEST, NodeAdapter
 from reproproof.adapters.python import READ_LIMIT, ManifestParseError, PythonAdapter
 from reproproof.ai_failover import AiJob, Breaker, Mode, providers_for
 from reproproof.ai_http import Answer, Target, noting_post
@@ -63,6 +69,8 @@ from reproproof.job_output import (
     JobOutcome,
     JobReport,
     JobReportDraft,
+    NpmReport,
+    NpmUnavailable,
     PackageError,
     SearchReport,
     ai_report,
@@ -77,6 +85,8 @@ from reproproof.key_guard import (
     refuse_api_keys,
     without_key,
 )
+from reproproof.npm_registry import NpmRegistryClient, RegistryClient
+from reproproof.npm_repair import repair_npm_project
 from reproproof.output_safety import credential_content
 from reproproof.python_index import IndexClient, PyPIClient
 from reproproof.repair import (
@@ -85,6 +95,7 @@ from reproproof.repair import (
     WALL_SECONDS,
     Attempt,
     ProfileMismatch,
+    RepairReport,
     SuppliedValidation,
     _input_digest,
     repair_project,
@@ -97,11 +108,17 @@ from reproproof.requirements_files import (
 )
 from reproproof.search_loop import DEFAULT_LIMITS
 from reproproof.source_tree import SourceMismatch, is_link, read_regular_file
-from reproproof.targets import resolve_python_target
+from reproproof.system_sleep import SLEPT_SECONDS, asleep_seconds
+from reproproof.targets import resolve_node_target, resolve_python_target
 
 # The strategies that need the loaded keys and the consent of the user.
 AI_STRATEGIES = ("ai", "hybrid")
 CASE_ROOT = Path(__file__).resolve().parents[2] / "benchmarks/cases"
+PYTHON_MANIFESTS = ("requirements.txt", "pyproject.toml")
+NPM_RULE_ONLY = (
+    "npm projects can only be repaired with --strategy rule. The strategies ai and "
+    "hybrid do not support npm yet"
+)
 # Only hashes. The limits and the index data themselves are outside the repository.
 FIXED_HASHES = CASE_ROOT.parent / "fixed-versions.json"
 PROFILE_AGE = timedelta(hours=24)
@@ -113,6 +130,14 @@ AiStarter = Callable[
 
 class JobInputError(ValueError):
     """The caller supplied invalid job input."""
+
+
+def is_npm(project: Path, ecosystem: str | None) -> bool:
+    """A project with both manifests stays a Python project, unless the user says so."""
+    if ecosystem is not None:
+        return ecosystem == "node"
+    names = {item.name for item in project.iterdir() if item.is_file()}
+    return MANIFEST in names and not names.intersection(PYTHON_MANIFESTS)
 
 
 class JobCancelled(KeyboardInterrupt):
@@ -166,6 +191,13 @@ def _check_manifest(
     scan(project / manifest.path, 0)
 
 
+def _check_npm_files(project: Path) -> None:
+    for name in (MANIFEST, LOCKFILE):
+        path = project / name
+        if path.is_file() and credential_content(read_regular_file(path, READ_LIMIT)):
+            raise PackageError(f"Credential-shaped source file: {name}")
+
+
 class SavedProfile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     profile_version: Literal["1"] = "1"
@@ -203,6 +235,8 @@ class JobRequest:
     total_timeout: int = WALL_SECONDS
     # Folder with upper limits for pip and saved index data, only for `case`.
     fixed_versions: Path | None = None
+    # Empty: found out from the files of the project, or given by the case.
+    ecosystem: Literal["python", "node"] | None = None
 
 
 @dataclass
@@ -221,6 +255,10 @@ class _Job:
     cancelled: Event = field(default_factory=Event)
     report: JobReport | None = None
     active: bool = False
+
+    @property
+    def npm(self) -> bool:
+        return self.target.runtime.startswith("node ")
 
 
 def _output_path(path: Path, source: Path | None = None) -> Path:
@@ -244,6 +282,7 @@ class JobService:
         *,
         executor: CommandExecutor | None = None,
         index: IndexClient | None = None,
+        registry: RegistryClient | None = None,
         clock: Callable[[], float] = monotonic,
         own_keys: KeyRing | None = None,
         start_ai: AiStarter | None = None,
@@ -259,6 +298,7 @@ class JobService:
         # Shared by all jobs, so that a payment demand stops every later one.
         self._breaker = Breaker()
         self._index = index
+        self._registry = registry
         self._clock = clock
         self._lock = Lock()
         self._job: _Job | None = None
@@ -372,6 +412,10 @@ class JobService:
             raise JobInputError("Unknown job mode")
         if request.strategy not in ("rule", *AI_STRATEGIES):
             raise JobInputError("Only the strategies rule, ai and hybrid exist")
+        if request.ecosystem not in (None, "python", "node"):
+            raise JobInputError("Only the ecosystems python and node exist")
+        if request.strategy in AI_STRATEGIES and self.npm_request(request):
+            raise JobInputError(NPM_RULE_ONLY)
         if request.strategy in AI_STRATEGIES:
             if request.mode != "repair":
                 raise JobInputError(
@@ -418,6 +462,11 @@ class JobService:
             project, target, image, allowed, oracle = case_settings(
                 request.case, self._case_root(request.case)
             )
+            npm = target.runtime.startswith("node ")
+            if npm:
+                self._npm_only(request)
+            if request.ecosystem not in (None, "node" if npm else "python"):
+                raise JobInputError("The case belongs to another ecosystem")
             if request.fixed_versions is not None:
                 try:
                     fixed = load_fixed_versions(
@@ -429,8 +478,20 @@ class JobService:
             if request.project is None:
                 raise JobInputError("Provide a local project directory or --case")
             project = request.project
+            npm = project.is_dir() and is_npm(project, request.ecosystem)
+            if npm:
+                self._npm_only(request)
+            editable = (
+                tuple(
+                    name
+                    for name in (MANIFEST, LOCKFILE)
+                    if name == MANIFEST or (project / name).is_file()
+                )
+                if npm
+                else ("requirements.txt",)
+            )
             allowed = request.allowed_edits or (
-                ("requirements.txt",) if request.mode == "repair" else ()
+                editable if request.mode == "repair" else ()
             )
             target_label = request.target
             image = request.image
@@ -497,7 +558,8 @@ class JobService:
                     ) from error
             if target_label is None:
                 raise JobInputError("Provide --target or --profile")
-            target, image = resolve_python_target(target_label, image)
+            resolve = resolve_node_target if npm else resolve_python_target
+            target, image = resolve(target_label, image)
             if profile is not None and target != profile.requested:
                 raise JobInputError("Saved profile does not match the requested target")
         if (
@@ -519,10 +581,12 @@ class JobService:
         if not project.is_dir():
             raise JobInputError("Project must be a local directory")
         if not any(
-            item.name in ("requirements.txt", "pyproject.toml") and item.is_file()
+            item.name in ((MANIFEST,) if npm else PYTHON_MANIFESTS) and item.is_file()
             for item in project.iterdir()
         ):
-            raise JobInputError("No supported Python manifest found")
+            raise JobInputError(
+                "No package.json found" if npm else "No supported Python manifest found"
+            )
         return _Job(
             uuid4().hex,
             replace(request, output=output),
@@ -534,6 +598,31 @@ class JobService:
             profile,
             fixed,
         )
+
+    def npm_request(self, request: JobRequest) -> bool:
+        """Whether this is an npm job. Anything unclear is refused later as before."""
+        try:
+            if request.case is not None:
+                target = case_settings(request.case, self._case_root(request.case))[1]
+                return target.runtime.startswith("node ")
+            return request.project is not None and is_npm(
+                request.project, request.ecosystem
+            )
+        except (OSError, ValueError):
+            return False
+
+    @staticmethod
+    def _npm_only(request: JobRequest) -> None:
+        if request.install_policy != "wheel-only":
+            raise JobInputError(
+                "--install-policy allow-source is not for npm. Install scripts never run"
+            )
+        for name, value in (
+            ("--fixed-versions", request.fixed_versions),
+            ("--profile", request.profile),
+        ):
+            if value is not None:
+                raise JobInputError(f"{name} is not supported for npm projects")
 
     def submit(self, request: JobRequest) -> str:
         with self._lock:
@@ -628,8 +717,40 @@ class JobService:
             with self._lock:
                 job.active = False
 
+    def _npm_engine(
+        self,
+        job: _Job,
+        acquired: AcquiredProject,
+        destination: Path,
+        started: float,
+        attempts: list[Attempt],
+    ) -> RepairReport:
+        request = job.request
+        return repair_npm_project(
+            acquired.workspace,
+            job.target,
+            job.image,
+            job.allowed,
+            destination,
+            executor=self._command(job.cancelled, tail=False),
+            step_executor=self._command(job.cancelled, tail=True),
+            registry=self._registry
+            if self._registry is not None
+            else NpmRegistryClient(job.fallbacks.note),
+            clock=self._clock,
+            wall_seconds=request.total_timeout,
+            started_at=started,
+            step_timeout=request.step_timeout,
+            supplied_validation=job.oracle,
+            analyse_only=request.mode == "analyse",
+            job_id=job.id,
+            own_keys=self._own_keys,
+            searched=(acquired.source_tree_sha256, self._own_keys),
+            on_attempt=attempts.append,
+        )
+
     def _run(self, job: _Job) -> JobReport:
-        started = self._clock()
+        started, slept_before = self._clock(), asleep_seconds()
         spec = None
         engine = None
         exclusions: dict[str, int] = {}
@@ -665,6 +786,30 @@ class JobService:
                 return ai_report(engine.ai, engine.ai_chosen)
             # The job was cancelled or failed, but its requests still count.
             return ai_report({"ai": ai_jobs[-1].record()}) if ai_jobs else None
+
+        def npm_report(outcome: JobOutcome) -> NpmReport | None:
+            if not job.npm:
+                return None
+            value = (
+                NpmReport.model_validate(engine.npm)
+                if engine is not None and engine.npm is not None
+                else NpmReport(
+                    test="not run" if check_mode == "declared-tests" else "not declared"
+                )
+            )
+            reason = value.unavailable if outcome == "unavailable" else None
+            if outcome == "unavailable" and reason is None:
+                # The result could not be published, or the project was refused.
+                left = remaining_seconds(request.total_timeout, started, self._clock())
+                slept = asleep_seconds() - slept_before >= SLEPT_SECONDS
+                reason = (
+                    NpmUnavailable(kind="result", cause="other")
+                    if left > 0
+                    else NpmUnavailable(kind="outage", cause="sleep")
+                    if slept
+                    else NpmUnavailable(kind="result", cause="time")
+                )
+            return value.model_copy(update={"unavailable": reason})
 
         def report(
             outcome: JobOutcome,
@@ -712,6 +857,8 @@ class JobService:
                 else None,
                 search=SearchReport.model_validate(engine.search.record())
                 if engine and engine.search
+                else SearchReport.model_validate(engine.npm_search)
+                if engine and engine.npm_search
                 else None,
                 fallback=FallbackReport.model_validate(engine.fallback.record())
                 if engine and engine.fallback
@@ -733,6 +880,7 @@ class JobService:
                 ipv4_fallbacks=tuple(
                     Ipv4Fallback.model_validate(item) for item in job.fallbacks.record()
                 ),
+                npm=npm_report(outcome),
             )
 
         def publish(value: JobReportDraft, repaired: Path | None = None) -> JobReport:
@@ -773,7 +921,7 @@ class JobService:
                             exclusions[category] = exclusions.get(category, 0) + 1
                     spec = JobSpec(
                         job_id=job.id,
-                        ecosystem="python",
+                        ecosystem="node" if job.npm else "python",
                         target=job.target,
                         source_tree_sha256=acquired.source_tree_sha256,
                         input_sha256=_input_digest(acquired.workspace),
@@ -790,9 +938,13 @@ class JobService:
                     packed = refuse_api_keys(
                         acquired.workspace, self._own_keys, checkpoint
                     )
-                    adapter = PythonAdapter()
-                    _check_manifest(acquired.workspace, adapter, checkpoint)
-                    plan = adapter.commands(acquired.workspace, job.target)
+                    if job.npm:
+                        _check_npm_files(acquired.workspace)
+                        plan = NodeAdapter().commands(acquired.workspace, job.target)
+                    else:
+                        adapter = PythonAdapter()
+                        _check_manifest(acquired.workspace, adapter, checkpoint)
+                        plan = adapter.commands(acquired.workspace, job.target)
                     check_mode = (
                         "supplied-oracle"
                         if job.oracle
@@ -801,33 +953,37 @@ class JobService:
                         else "install-only"
                     )
                     destination = Path(temporary) / "repair"
-                    engine = repair_project(
-                        acquired.workspace,
-                        job.target,
-                        job.image,
-                        job.allowed,
-                        destination,
-                        executor=self._command(job.cancelled, tail=False),
-                        step_executor=self._command(job.cancelled, tail=True),
-                        index=self._index
-                        if self._index is not None
-                        else PyPIClient(job.fallbacks.note),
-                        clock=self._clock,
-                        wall_seconds=request.total_timeout,
-                        started_at=started,
-                        step_timeout=request.step_timeout,
-                        install_policy=request.install_policy,
-                        supplied_validation=job.oracle,
-                        analyse_only=request.mode == "analyse",
-                        job_id=job.id,
-                        expected_profile=job.profile,
-                        own_keys=self._own_keys,
-                        searched=(acquired.source_tree_sha256, self._own_keys),
-                        on_attempt=attempts.append,
-                        search=DEFAULT_LIMITS,
-                        ai=start_ai if uses_ai else None,
-                        hybrid=request.strategy == "hybrid",
-                        fixed=job.fixed,
+                    engine = (
+                        self._npm_engine(job, acquired, destination, started, attempts)
+                        if job.npm
+                        else repair_project(
+                            acquired.workspace,
+                            job.target,
+                            job.image,
+                            job.allowed,
+                            destination,
+                            executor=self._command(job.cancelled, tail=False),
+                            step_executor=self._command(job.cancelled, tail=True),
+                            index=self._index
+                            if self._index is not None
+                            else PyPIClient(job.fallbacks.note),
+                            clock=self._clock,
+                            wall_seconds=request.total_timeout,
+                            started_at=started,
+                            step_timeout=request.step_timeout,
+                            install_policy=request.install_policy,
+                            supplied_validation=job.oracle,
+                            analyse_only=request.mode == "analyse",
+                            job_id=job.id,
+                            expected_profile=job.profile,
+                            own_keys=self._own_keys,
+                            searched=(acquired.source_tree_sha256, self._own_keys),
+                            on_attempt=attempts.append,
+                            search=DEFAULT_LIMITS,
+                            ai=start_ai if uses_ai else None,
+                            hybrid=request.strategy == "hybrid",
+                            fixed=job.fixed,
+                        )
                     )
                     # The same, unless an own key was found in some output.
                     attempts[:] = engine.attempts
@@ -836,7 +992,7 @@ class JobService:
                     acquired.cleanup()
                 checkpoint()
                 reason = engine.reason
-                if engine.outcome == "unavailable":
+                if engine.outcome == "unavailable" and not job.npm:
                     reason = f"Execution environment unavailable. {reason}"
                 elif check_mode == "install-only" and engine.outcome == "compatible":
                     reason += ". No test oracle detected; install-only validation."

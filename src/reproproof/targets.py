@@ -44,12 +44,17 @@ def resolve_python_target(
     return TargetSpec(os="linux", cpu=cpu, runtime=PYTHON_RUNTIME, abi="any"), image
 
 
-def resolve_node_target(platform: str) -> tuple[TargetSpec, str]:
+def resolve_node_target(
+    platform: str, image: str | None = None
+) -> tuple[TargetSpec, str]:
     os_name, _, cpu = platform.partition("/")
-    digest = NODE_DIGESTS.get(cpu)
-    if os_name != "linux" or digest is None:
-        raise ValueError("No pinned Node image for this target")
-    return (
-        TargetSpec(os="linux", cpu=cpu, runtime=NODE_RUNTIME, abi="any"),
-        f"{NODE_REPOSITORY}@{digest}",
-    )
+    if os_name != "linux" or cpu not in {"amd64", "arm64", "ppc64le", "s390x"}:
+        raise ValueError("No Node target; expected linux/ARCH")
+    if image is None:
+        digest = NODE_DIGESTS.get(cpu)
+        if digest is None:
+            raise ValueError("No pinned Node image for this target; supply --image")
+        image = f"{NODE_REPOSITORY}@{digest}"
+    if len(image) > 256 or not PINNED_IMAGE.fullmatch(image):
+        raise ValueError("--image requires a digest-pinned repository@sha256 reference")
+    return TargetSpec(os="linux", cpu=cpu, runtime=NODE_RUNTIME, abi="any"), image
