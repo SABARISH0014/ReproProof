@@ -248,7 +248,7 @@ def test_real_repository_passes_gate(capsys: pytest.CaptureFixture[str]) -> None
     assert status == 0, output.err
     report = json.loads(output.out)
     assert report["passed"] and report["errors"] == []
-    assert report["cases_checked"] == 16
+    assert report["cases_checked"] == 17
     python_repairs = {
         (row["platform"], row["execution"]): row["cases"]
         for row in report["coverage"]

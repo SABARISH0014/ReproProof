@@ -1,7 +1,7 @@
 # Golden cases
 
-The inventory has 16 cases, including five Python cases. The two native
-`linux/arm64` repair cases are `py-psutil-arm64-repair` and
+The inventory has 17 cases, including five Python cases. The two native
+`linux/arm64` Python repair cases are `py-psutil-arm64-repair` and
 `py-ormsgpack-arm64-repair`. They use the committed Python arm64 image pin.
 The [arm64 wheel evidence](../docs/evidence/s5_gaps_arm64_python.json) records
 the index scan and binary-only pip dry runs. Both cases passed live native arm64 verification with two baseline failures, two successful fix runs, and a failing negative control.
@@ -55,6 +55,17 @@ The wheel-gap finder reports release candidates from PyPI metadata. Linux matchi
 Supply package names as positional arguments, with `--packages-file PATH`, or both. The file accepts one package name per line, blank lines, and `#` comments. The built-in list is used when neither input is supplied.
 
 `candidates` reports packages with a wheel gap after an older compatible release. The latest release is summarized by `latest_wheel_count` and, when nonzero, `latest_other_platform_wheel_count`. An incompatible Python ABI alone does not make a wheel count as another platform. `never_available` reports packages with no compatible wheel under the same policy, with `releases_checked` and `latest_version` for each. If no releases are eligible, the count is zero and the version is `null`.
+
+### npm case with a lockfile
+
+`npm-swc-arm64-repair` runs on native `linux/arm64` with the Node image pin of
+[the toolchain evidence](../docs/evidence/s4_node_arm64.json). Its project has a
+`package-lock.json`, and the oracle installs with `npm ci`, so `package.json` and the
+lockfile must match. The oracle refuses a project with `.npmrc`, `npm-shrinkwrap.json`,
+scripts, overrides, links or aliases. Every download must be the named package from
+`registry.npmjs.org` and have a SHA-512 hash. A network error is inconclusive and not
+a failure of the project, also if npm silently leaves out an optional package. The starting lockfile was written from registry metadata with
+npm 11.21.3 and `--force`, because npm refuses to lock the project on arm64.
 
 ### npm platform gaps
 

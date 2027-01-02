@@ -1,0 +1,40 @@
+{
+  "id": "npm-swc-arm64-repair",
+  "ecosystem": "node",
+  "outcome_class": "repair",
+  "target": {
+    "os": "linux",
+    "cpu": "arm64",
+    "runtime": "26.15.0",
+    "label": "linux/arm64",
+    "image": "node:26.15.0-bookworm-slim"
+  },
+  "failure_description": "The locked native dependency excludes arm64, so npm rejects the installation.",
+  "expected_failure_class": "EBADPLATFORM",
+  "allowed_edits": [
+    "package.json",
+    "package-lock.json"
+  ],
+  "executable_files": [],
+  "oracle": {
+    "files": [
+      "oracle.js"
+    ],
+    "command": [
+      "node",
+      "{oracle}/oracle.js"
+    ],
+    "expected_exit_status": 0
+  },
+  "pins": {
+    "source_tree_sha256": "0a95f0bd8bd91e80592c453764d502cddf87cdc06684dd79c60e1cdf6baa9f89",
+    "oracle_sha256": {
+      "oracle.js": "524bd0cb1ed70483f2e964f64cba30994872fb2a85de1462deb1a632d7f7e807"
+    },
+    "dependency_artifacts": [],
+    "runner_image_digest": "sha256:a0e1c1ed992a6d4cd095b532032e594cc2f8429fafc572762afcc6e30194ada0"
+  },
+  "synthetic": true,
+  "notes": "The project has a package-lock.json and is installed with npm ci. The lockfile must match package.json.",
+  "negative_patch": "npm-swc-arm64-repair-negative.patch"
+}

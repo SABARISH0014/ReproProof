@@ -29,6 +29,7 @@ VERIFIED_CASES = (
     "s7_verify_npm-esbuild-ppc64le-repair",
     "s7_verify_npm-esbuild-ppc64le-compatible",
     "s7_verify_npm-lightningcss-ppc64le-unrepairable",
+    "d32_verify_npm-swc-arm64-repair",
     "cargo_verify_cargo-tokio-arm64-repair",
     "cargo_verify_cargo-tokio-arm64-compatible",
     "go_verify_go-chi-arm64-repair",

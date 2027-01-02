@@ -101,10 +101,10 @@ def test_reports_missing_required_evidence_file(signoff: Path) -> None:
 
 def test_required_evidence_covers_s4_rust_and_tracks_the_case_inventory() -> None:
     cases = {path.name for path in (gate.ROOT / "benchmarks/cases").iterdir()}
-    assert len(cases) == 16
+    assert len(cases) == 17
     verified = {name.split("_verify_", 1)[1] for name in gate.VERIFIED_CASES}
     assert cases == verified
-    assert len(gate.VERIFIED_CASES) == 16
+    assert len(gate.VERIFIED_CASES) == 17
     for name in (
         "s4_summary.json",
         "s4_rust_amd64.json",

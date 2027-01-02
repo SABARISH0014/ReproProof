@@ -591,7 +591,7 @@ def test_benchmark_and_g2_projects_are_not_refused(case: Path, tmp_path: Path) -
 def test_all_benchmark_projects_are_checked() -> None:
     names = {path.name for path in CASES}
     g2 = {path.name for path in (ROOT / "docs/evidence/g2").iterdir() if path.is_dir()}
-    assert len(names) == 16 and len(g2) == 5 and g2 <= names
+    assert len(names) == 17 and len(g2) == 5 and g2 <= names
 
 
 # The check at the end

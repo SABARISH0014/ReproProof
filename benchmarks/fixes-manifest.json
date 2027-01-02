@@ -30,5 +30,9 @@
   "py-ormsgpack-arm64-repair": {
     "py-ormsgpack-arm64-repair.patch": "2b9e77bdf0b14dd2b0b68ad3c11af8af76a251f997ed87a2c5833a95bbf997e1",
     "py-ormsgpack-arm64-repair-negative.patch": "3697f9519a9264c965358109346a671a5e65cd4d977f0c7ac09ce42126dcb4b8"
+  },
+  "npm-swc-arm64-repair": {
+    "npm-swc-arm64-repair.patch": "3de0c3a025a98979f511088fef9541f0a3c5c4ac704d08b2965f9f2f12242f5f",
+    "npm-swc-arm64-repair-negative.patch": "ff41674538a43a8d7257de972f02379eacdc2f2b32075d1851af734390d465f0"
   }
 }

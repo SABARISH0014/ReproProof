@@ -3097,3 +3097,41 @@ Suspected, not proven: the `build` step takes the network away from a container 
 
 - `doctor` without `--json` writes its text directly, so a letter outside cp1252 would stop it in a file or a pipe. Today its texts are fixed English sentences, so this needs a made-up check.
 - `detect` without a target now reads the host facts before it opens the file. If reading them fails and the file also exists, the exit code is 4 instead of 2. The existing file is kept in both cases, and a new path no longer leaves an empty file.
+
+## Day 32, part 1: an npm case with a lockfile, `p72` (1 January 2027)
+
+Full process, because the case is evidence for G5a. This part changes no code of the product.
+
+- New golden case `npm-swc-arm64-repair`: native `linux/arm64`, `package-lock.json`, and `npm ci` stops with EBADPLATFORM. The three older npm cases are for ppc64le and have no lockfile.
+- `package.json` and `package-lock.json` may be changed. Both must match, or `npm ci` stops.
+- The oracle accepts only the named packages from `registry.npmjs.org` with a SHA-512 hash. It refuses `.npmrc`, `npm-shrinkwrap.json`, an existing `node_modules`, scripts, overrides, links, aliases and lockfiles of another version than 3. Install scripts are off.
+- The known network errors, also 408, 429, 5xx and certificate errors, end as `INFRASTRUCTURE_ERROR` and not as a failure of the project. npm gives no error if the download of an optional package fails. So if the program fails and a fitting optional package is missing, the run is also inconclusive. The older npm oracles do this only for the first connection test.
+- The program of the case compiles a small TypeScript text with the native package and runs the result, so a package that installs but does not load fails.
+- The known fix and the wrong fix are only in the private folder. This session knows the fix, so parts 2 and 3 are written in new sessions. The plan for these parts names neither the fix nor its version.
+
+**Verified by the user** with `verify_case.py` on 2 January 2027 at 00:10 in India (1 January, 18:40 UTC), after the last change of the oracle: both baselines and the wrong fix failed with EBADPLATFORM, and both runs of the known fix passed. Every container was removed. Record: `docs/evidence/d32_verify_npm-swc-arm64-repair.json`.
+
+**Decisions of the user for parts 2 and 3:**
+
+- Candidates, lockfile and validation must not depend on the strategy, so that `ai` and `hybrid` can use them later. On Day 35 the user decides, with a written estimate, when these two are added for npm.
+- Part 3 builds the change of a version with its new lockfile first. The switch to the package for the matching CPU comes last. If it does not fit into Day 33, it becomes a known limit with a deadline. Only packages with a scope may be switched, and the new package is tested like every other candidate.
+
+**Known limits**
+
+| | Limit | Decision |
+|---|---|---|
+| 1 | Packages that need an install script cannot be repaired, because install scripts are always off. | accepted: such a script would run code of a stranger during the search |
+| 2 | The case depends on packages that stay available in the public registry. | accepted, as for all golden cases: the hashes in the lockfile show a changed package |
+| 3 | The oracle refuses some normal lockfiles: aliases and bundled packages inside other packages, names with capitals, SHA-1 hashes, entries without address or hash, versions with `+build`, `npm:` or `workspace:` in a dependency of a package, and ranges other than `^` and `~` in `package.json`. | accepted: the known fix needs none of them. A repair that brings in such a package counts as invalid, never as verified. |
+| 4 | npm also leaves out an optional package silently if its hash in the lockfile is wrong, if it does not allow this Node version, or if a package that it needs does not fit. If the program then fails, the run ends as inconclusive instead of failed, also when repeated. | accepted: it cannot make a failing program count as a success |
+| 5 | The record of the run holds no hash of the case files. | accepted, as for all golden cases: `verify_case.py` checks the hashes before it starts a container |
+| 6 | The program of the case runs with network access, so the oracle limits what npm installs, not what the program contacts. | accepted, as for all golden cases |
+| 7 | The oracle refuses a lockfile in which a package named `node_modules` inside a scope, such as `@fixture/node_modules`, has another package nested in it. Found by Codex with a made-up package. | accepted by the user on 2 January 2027: it can only refuse a valid repair, never accept a wrong one |
+
+**Independent review:** nothing blocks. Before the commit it led to the wider handling of network errors, a stricter check of paths and addresses in the lockfile, and more tests. A recheck of these fixes by the same reviewer also found nothing that blocks.
+
+**Codex review (run 1):** three findings, all fixed before the commit. A missing optional package was searched by its name only, so an unrelated package could turn a real failure into an inconclusive run. A scope such as `@team-node_modules` was refused. `EHOSTDOWN` counted as a failure of the project; npm's own timeout codes were missing too and were added from its source. None of them could give a wrong success.
+
+**Codex recheck (run 2):** the three fixes work. One new finding, which Codex called blocking: the fix for the scope refuses the lockfile of limit 7, so a valid repair could count as invalid. The user decided to accept it as a known limit and not to change the oracle again.
+
+The user's last run was made after the last change of the oracle: both baselines and the wrong fix failed with EBADPLATFORM, both runs of the known fix passed, and every container was removed. Earlier runs belong to older versions of the oracle and were replaced.

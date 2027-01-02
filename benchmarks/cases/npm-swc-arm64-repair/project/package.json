@@ -1,0 +1,8 @@
+{
+  "name": "typescript-step",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@swc/core": "1.2.36"
+  }
+}
